@@ -1238,3 +1238,31 @@ Autorizado pelo Gate `XANDEFLIX-CI-AND-VERCEL-RECOVERY-01` em 2026-12-23: adicio
   "hash": "88e66dc777f6718153f924cd06ab26b1c6d08339"
 }
 ```
+
+## CANON-01-VERCEL-A22B — alinhamento do contrato de build/atestacao a branch main
+
+Autorizado pela Fase C do Gate `XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01` em 2026-12-23: atualiza `POLICY.ref` em `scripts/vercel-prebuilt-contract.mjs` para `refs/heads/main`, preservando `baseline`, `receivedHead`, `projectId`, `teamId`, pinagem do CLI, hash do workflow e `publicationAuthorized=false`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "CANON-01-VERCEL-A22B",
+  "path": "docs/governance/authorizations/CANON-01-VERCEL-A22B.json",
+  "hash": "1441ed86c215457ea717780065a0963d3601263e"
+}
+```
+
+## CANON-01-VERCEL-PREVIEW-DEPLOY-01 — contrato separado de publicacao exclusivamente Preview
+
+Autorizado pela Fase E do Gate `XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01` em 2026-12-23: adiciona workflow manual separado (`.github/workflows/vercel-preview-deploy.yml`), contrato fail-closed (`scripts/vercel-preview-deploy-contract.mjs`) e 38 testes positivos/negativos (`scripts/test-vercel-preview-deploy-contract.mjs`) restritos a Preview em `xandeflix-prebuilt-nm3x`, proibindo comandos e dominios de producao.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "CANON-01-VERCEL-PREVIEW-DEPLOY-01",
+  "path": "docs/governance/authorizations/CANON-01-VERCEL-PREVIEW-DEPLOY-01.json",
+  "hash": "2ef19918448291c23a7298339bcf63c4d081b190"
+}
+```

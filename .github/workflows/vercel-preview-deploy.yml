@@ -1,0 +1,69 @@
+name: Vercel Prebuilt Preview deploy (attested only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Exact GitHub Actions run ID from vercel-prebuilt-attested.yml
+        required: true
+        type: string
+      build_run_attempt:
+        description: Run attempt number from vercel-prebuilt-attested.yml
+        required: true
+        default: '1'
+        type: string
+      source_sha:
+        description: Exact attested 40-char commit SHA on main
+        required: true
+        type: string
+      artifact_sha256:
+        description: Exact 64-char SHA-256 of prebuilt.tar
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  VERCEL_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preview
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Download attested artifact from approved build run
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: attested-prebuilt-${{ inputs.build_run_id }}-${{ inputs.build_run_attempt }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+          path: tmp/preview-deploy-package
+      - name: Install reviewed CLI outside source tree
+        run: npm install --prefix "$RUNNER_TEMP/xandeflix-vercel" --no-save --package-lock=false --ignore-scripts vercel@64.7.0
+      - name: Verify cryptographic attestation and deploy Preview only
+        run: node scripts/vercel-preview-deploy-contract.mjs deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_PREVIEW_DEPLOY_TOKEN }}
+          EXPECTED_SOURCE_SHA: ${{ inputs.source_sha }}
+          EXPECTED_ARTIFACT_SHA256: ${{ inputs.artifact_sha256 }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          BUILD_RUN_ATTEMPT: ${{ inputs.build_run_attempt }}
+          DEPLOY_ENVIRONMENT: preview
+          TARGET_PROJECT_ID: prj_OJcEZDNVPI3NV8Z1GfHOB02v20TF
+          TARGET_TEAM_ID: team_gHZGQz2zRhEWsyK2jfOLLD5t
