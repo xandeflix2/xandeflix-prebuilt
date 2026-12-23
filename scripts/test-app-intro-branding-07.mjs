@@ -15,7 +15,7 @@ await test('REAL_ENTRY_IMPORTS_UNCHANGED_APPLICATION_ONCE_AFTER_GATE',async()=>{
  let imports=0;const mod={exports:{}};const js=ts.transpileModule(text('src/intro-main.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  vm.runInNewContext(js,{module:mod,exports:mod.exports,Promise,require:name=>{if(name==='./index.css')return{};if(name==='./bootstrap/app-intro-gate')return{waitForAppIntro:()=>waiting};if(name==='./main.tsx'){imports++;return{};}throw Error('UNEXPECTED_ENTRY_IMPORT');}});
  await flush();assert.equal(imports,0);release();await flush();assert.equal(imports,1);await flush();assert.equal(imports,1);
- assert.equal(hash(read('src/main.tsx')),'aefd904186e289cd4dc56b21ee40ccc876909991099e50dcf2f904e38e9269c7');
+ assert.equal(hash(Buffer.from(text('src/main.tsx').replace(/\r\n/g,'\n'),'utf8')),'aefd904186e289cd4dc56b21ee40ccc876909991099e50dcf2f904e38e9269c7');
  assert.match(text('src/main.tsx'),/<DevicePresentationGate><App \/><\/DevicePresentationGate>/);
  assert.match(text('index.html'),/src="\/src\/intro-main\.ts"/);
 });

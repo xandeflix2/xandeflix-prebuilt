@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+  "parentGate": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+  "amendment": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "EXPLICIT_GATE_ORDER_20261223_XANDEFLIX_CI_AND_VERCEL_RECOVERY_01",
+  "authorizationRequestSha256": "ca8c24938926cbed0f526da0e103988c6848bc4c5fafae8fa7986ad1639650d5",
+  "reason": "Fix Ubuntu Chrome path/startup portability across browser-backed canon:test suites and fix Windows CRLF raw-byte SHA-256 sensitivity in test-app-intro-branding-07.mjs without weakening any test assertions.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Changes are restricted exclusively to Node test scripts and canonical governance evidence; zero application runtime or Android binary changes.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/validate-direct-playback.mjs"
+  ],
+  "mandatoryCommands": [
+    "node scripts/test-resolve-chrome.mjs",
+    "npm run canon:check",
+    "npm run c11:new-device:lock",
+    "npm run canon:test",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/CI_AND_VERCEL_RECOVERY_01.md",
+  "compatibilityRisk": "None to production runtime. Test runner strictly fails closed if no real Chrome/Chromium executable is found.",
+  "changes": [
+    {
+      "path": "scripts/resolve-chrome.mjs",
+      "before": null,
+      "after": "e02b6ddf1b0467321e6b1a2194305f6967436104"
+    },
+    {
+      "path": "scripts/test-resolve-chrome.mjs",
+      "before": null,
+      "after": "ecd22ebfad1b05b986f221ecfad8f78127f5027c"
+    },
+    {
+      "path": "scripts/test-series-episode-return.mjs",
+      "before": "918a51e401dd89461c75fb469b67d0fa599cb6c7",
+      "after": "160b06e75d800fe968acc575a23e1fbfba4cab2d"
+    },
+    {
+      "path": "scripts/test-episode-general-identity.mjs",
+      "before": "58b877dbe229b968964aff2b39fa6708c027e925",
+      "after": "240fd68e857d43ed273a59cbb160c25309e17f88"
+    },
+    {
+      "path": "scripts/test-detail-hero-refinement.mjs",
+      "before": "64c7630492ff8ab985d8efab4b098c1a3042f241",
+      "after": "e8cb56efc263e1f83a07cc2089f07db6d63640b9"
+    },
+    {
+      "path": "scripts/test-actor-profile.mjs",
+      "before": "c50ba98ac68cd1ca371ae9eb547772ea82c83506",
+      "after": "bb1a465e722ab0f7ac636574a5147d4a315592af"
+    },
+    {
+      "path": "scripts/test-identity-hero-recovery.mjs",
+      "before": "73ed710249db72d9d1d1529fa2449064ee7b540b",
+      "after": "c883632869a6c369b0493bdd100be4b6d9a3e25e"
+    },
+    {
+      "path": "scripts/test-app-intro-branding-07.mjs",
+      "before": "4729aae9f8e5e2fc2e4ef7640bc4867378372b3c",
+      "after": "c894f1154189cb32dd0aef20cbe9455e768a5a09"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "73adce7846bdad58e7a98cef556821b177a672b0",
+      "after": "9470719499abf97bf778657b301c20c2d16b5479"
+    }
+  ],
+  "supersedes": {
+    "scripts/test-series-episode-return.mjs": "CANON-01-IDENTITY-HERO-RECOVERY",
+    "scripts/test-episode-general-identity.mjs": "CANON-01-EPISODE-GENERAL-IDENTITY",
+    "scripts/test-detail-hero-refinement.mjs": "CANON-01-IDENTITY-HERO-RECOVERY",
+    "scripts/test-actor-profile.mjs": "CANON-01-IDENTITY-HERO-RECOVERY",
+    "scripts/test-identity-hero-recovery.mjs": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "scripts/test-app-intro-branding-07.mjs": "CANON-01-XANDEFLIX-INTRO-VIDEO-ONLY-07-R1",
+    "scripts/test-canonical-regression.mjs": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01"
+  },
+  "testChangesReviewed": true,
+  "gitCommitAuthorized": true,
+  "gitPushAuthorized": true,
+  "androidBuildAuthorized": false,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}
