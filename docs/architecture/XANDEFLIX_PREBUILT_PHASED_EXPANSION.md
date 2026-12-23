@@ -1224,3 +1224,17 @@ Autorizado expressamente pelo operador em 2026-12-22 sobre o worktree isolado: a
   "hash": "16e7344095ec68273e4f0d8c9e1e06ffaff222db"
 }
 ```
+
+## XANDEFLIX-CI-AND-VERCEL-RECOVERY-01 — portabilidade de CI (Ubuntu/Windows) e auditoria Vercel
+
+Autorizado pelo Gate `XANDEFLIX-CI-AND-VERCEL-RECOVERY-01` em 2026-12-23: adiciona descoberta portatil de Chrome/Chromium (`scripts/resolve-chrome.mjs`) para as suites de browser do `canon:test` em Linux/Windows e normaliza LF na verificacao SHA-256 de `src/main.tsx` em `scripts/test-app-intro-branding-07.mjs`, preservando integralmente o contrato funcional e todas as assertivas.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-CI-AND-VERCEL-RECOVERY-01.json",
+  "hash": "88e66dc777f6718153f924cd06ab26b1c6d08339"
+}
+```
