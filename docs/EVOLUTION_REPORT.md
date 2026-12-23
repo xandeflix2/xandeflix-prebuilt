@@ -4732,6 +4732,6 @@ Foi autorizado o gate de verificação de mídia. A auditoria identificou a obse
 A política de orientação do tablet usa a janela de tamanho normal e libera o bloqueio transitório ao retornar do PiP. Canais em tela cheia usa uma lista contínua com carregamento local por blocos e escopo próprio. C11, TypeScript, 262 testes Java e 204 controles em 46 suítes de regressão passaram. Evidência em docs/evidence/TABLET_PIP_LIVE_01.md.
 
 
-## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 ? 2026-12-23
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
 
-Especifica??o e proveni?ncia em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_REV02.md. A22B preserva build/atesta??o; Preview usa identidade autenticada da API e metadata vinculada ? assinatura/digest/run, com prote??o can?nica do workflow e compara??o de produ??o. CLI 64.7.0 retorna JSON em modo n?o interativo; contrato adaptado ao formato inspecionado no pacote fixado.
+Especificação e proveniência em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_REV02.md. A22B preserva build e atestação. Preview usa identidade autenticada da API e metadata vinculada à assinatura, digest e run, com proteção canônica do workflow e comparação de produção. CLI 64.7.0 retorna JSON em modo não interativo. Contrato adaptado ao formato inspecionado no pacote fixado e staging fora do checkout Git.

@@ -4291,6 +4291,6 @@ Autorizada a investigação do novo gate. Fallback final indicado: Hoje → Sema
 APK de teste 1.0.53 instalado no SM-X610. Rolagem física verificada do primeiro ao último canal e de volta ao início. Os 100 canais de Filmes e Séries em Canais ao Vivo coincidiram, na mesma ordem, com o catálogo ativo. O painel abriu sem botões Anterior e Próxima. O último canal foi selecionado pelo painel e o Media3 voltou ao estado READY. O player de Canais ao Vivo entrou em PiP e voltou em paisagem. A orientação da Activity principal ficou sem bloqueio de retrato. A rede corporativa informada pelo usuário restringe a reprodução de filmes e séries. A validação física de VOD para este APK fica pendente. Resultado `TABLET_PIP_LIVE_CONTINUOUS_INSTALLED_AND_LIVE_VERIFIED`.
 
 
-## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 ? 2026-12-23
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
 
-Retomada nominal na branch feat/vercel-prebuilt-deploy-01, PR #4. Corre??es REV02 de CI/CD, credenciais, TMDB e identidade Preview incorporadas sob emenda registrada. Homologa??o local/remota e revis?o independente pendentes neste registro; nenhum deploy real autorizado.
+Retomada nominal na branch feat/vercel-prebuilt-deploy-01, PR #4. Correções REV02 de CI/CD, credenciais, TMDB e identidade Preview incorporadas sob emenda registrada. Regressão local canônica aprovada (51 suítes, 209 controles), com divergência adicional preexistente C125 registrada. Homologação remota do SHA final e revisão independente pendentes; nenhum deploy real autorizado.

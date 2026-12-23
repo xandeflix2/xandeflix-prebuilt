@@ -4796,9 +4796,9 @@ O usuário autorizou novo gate e definiu fallback Hoje → Semana → 2026 → 2
 A última faixa de canais ficava inacessível por compartilhar o estado de posição da lista atrás do player. O PiP alterava o tamanho reportado e podia acionar a regra de retrato do celular no tablet. A validação Java também encontrou consulta de Media3 anterior à conferência dos IDs do evento. As correções estão no APK de teste. A rede corporativa informada pelo usuário restringe a reprodução de filmes e séries. A validação física de VOD para este APK fica pendente.
 
 
-## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 ? 2026-12-23
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
 
-GitHub API retornou zero Environments e HTTP 403 a permiss?es administrativas de Actions; conta com push e sem admin. Configura??o de reviewers, branch e secrets aguarda propriet?rio. CLI 64.7.0 em modo n?o interativo retorna payload JSON; o parser anterior esperava URL textual. Corrigido com teste de fixture e verifica??o do ID na API. Primeiro ensaio p?s-patch interrompido para corrigir essa incompatibilidade antes da regress?o definitiva. A execu??o real de build atestado e Preview continua pendente.
+GitHub API retornou zero Environments e HTTP 403 a permissões administrativas de Actions. Conta com push e sem admin. Configuração de reviewers, branch e secrets aguarda proprietário. CLI 64.7.0 em modo não interativo retorna payload JSON. O parser anterior esperava URL textual; contrato corrigido com teste de fixture e verificação do ID na API. Primeiro ensaio pós-patch interrompido para corrigir essa incompatibilidade antes da regressão definitiva. A execução real de build atestado e Preview continua pendente.
 
 ### Evidência adicional TMDB — teste legado C125
 
