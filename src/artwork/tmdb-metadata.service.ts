@@ -81,7 +81,8 @@ export function tmdbPosterPath(uri?: string): string | undefined {
 }
 
 const RELEASE_TOKEN = String.raw`(?:4k|8k|uhd|fhd|hd|sd|2160p|1080[pi]|720p|576p|480p|dv|dolby[ ._-]*vision|hdr10\+?|hdr|hlg|h[.]?26[45]|x26[45]|hevc|avc|av1|(?:8|10|12)[ ._-]*bit|blu[ ._-]*ray|b[dr]rip|remux|web[ ._-]*dl|webrip|hdtv|dvd(?:rip)?|dublado|legendado|dual[ ._-]*audio|dolby[ ._-]*atmos|atmos|dts(?:[ ._-]*hd)?|eac3|ac3|aac|[257][.]1)`;
-const RELEASE_GROUP = new RegExp(`^(?:${RELEASE_TOKEN})(?:[\\s,|/+_.-]+(?:${RELEASE_TOKEN}))*$`, 'i');
+const BRACKET_RELEASE_TOKEN = String.raw`(?:${RELEASE_TOKEN}|lan[cç]amentos?(?:\s+(?:19|20)\d{2})?|estreias?(?:\s+(?:19|20)\d{2})?|novidades?|hdcam|cam|ts|telesync|telecine|nacional|nac|dub|leg)`;
+const RELEASE_GROUP = new RegExp(`^(?:${BRACKET_RELEASE_TOKEN})(?:[\\s,|/+_.-]+(?:${BRACKET_RELEASE_TOKEN}))*$`, 'i');
 const RELEASE_SUFFIX = new RegExp(`^(.*\\S)[\\s|,;:_.-]+${RELEASE_TOKEN}\\s*$`, 'i');
 const RELEASE_PREFIX = new RegExp(`^${RELEASE_TOKEN}\\s*[|:–—-]\\s*(.+)$`, 'i');
 const validYear = (value: unknown): number | undefined => {

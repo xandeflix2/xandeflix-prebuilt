@@ -48,6 +48,7 @@ import { HomeCollectionPage, isHomeCollectionId } from './ui/pages/HomeCollectio
 import { MoviesPage } from './ui/pages/MoviesPage.tsx';
 import { SeriesPage } from './ui/pages/SeriesPage.tsx';
 import { SearchPage } from './ui/pages/SearchPage.tsx';
+import { SavedPage } from './ui/pages/SavedPage.tsx';
 import { isSearchReturnRoute } from './ui/navigation/search-return.ts';
 import { MovieDetailPage } from './ui/pages/MovieDetailPage.tsx';
 import { SeriesDetailPage, type SeriesEpisodeReturnState } from './ui/pages/SeriesDetailPage.tsx';
@@ -638,6 +639,17 @@ export default function App(): React.JSX.Element {
         // The search visit is mounted separately while its content is open.
         return null;
 
+      case 'saved':
+        return readModel && isExistingRealCatalog ? (
+          <SavedPage
+            readModel={readModel}
+            onSelectItem={handleSelectItem}
+            onSelectLive={handleSelectLive}
+          />
+        ) : (
+          <EmptyState message="Nenhum conteúdo salvo disponível no momento." />
+        );
+
       case 'activation':
         return (
           <ActivationPage
@@ -762,7 +774,8 @@ export default function App(): React.JSX.Element {
       {readModel && isExistingRealCatalog && isSearchReturnRoute(routeState) ? (
         <SearchPage key={activeCatalog?.metadata.snapshotId} readModel={readModel}
           active={routeState.current.view === 'search'}
-          onSelectItem={handleSelectItem} onSelectLive={handleSelectLive} />
+          onSelectItem={handleSelectItem} onSelectLive={handleSelectLive}
+          onSelectCategory={(kind, id) => handleNavigate(kind, id)} />
       ) : null}
       {routeState.current.view === 'search' ? null : renderCurrentView()}
     </AppShell>

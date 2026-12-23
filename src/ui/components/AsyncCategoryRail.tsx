@@ -19,7 +19,7 @@ import type { Movie, Series } from '../../contracts/catalog.ts';
 import { MediaRail } from './MediaRail.tsx';
 import {ProgressiveCategoryRail} from './ProgressiveCategoryRail.tsx';
 import { observeArtwork } from '../../artwork/artwork-visibility.ts';
-import { isReleaseCategory } from '../../catalog/category-presentation.ts';
+import { isReleaseCategory, curateCategoryFromCatalog, getCachedCuratedCategory, hasTmdbCurationCredential } from '../../catalog/category-presentation.ts';
 import { useParentalControl } from '../hooks/useParentalControl.ts';
 import { canShowParentalGroup } from '../../parental/parental-content.ts';
 import type { CategoryPreviewIndex } from '../../catalog/category-preview-index.ts';
@@ -111,6 +111,7 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
   );
   const [items, setItems] = useState<CatalogItemViewModel[]>(() => latestSourceFirst ? [] : initialItems || []);
   const [loaded, setLoaded] = useState<boolean>(hasSufficientInitial);
+  const [curatedReady, setCuratedReady] = useState<boolean>(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -133,6 +134,45 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
       setLoaded(true);
     }
   }, [initialItems, latestSourceFirst]);
+
+  useEffect(() => {
+    if (
+      !nearViewport ||
+      typeof hasTmdbCurationCredential !== 'function' ||
+      !hasTmdbCurationCredential() ||
+      typeof curateCategoryFromCatalog !== 'function'
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    const snapshotId = readModel.catalog.metadata.snapshotId;
+    const applyCurated = (curated: CatalogItemViewModel[]) => {
+      if (cancelled || !mountedRef.current || !curated.length) return;
+      const focusedInside = typeof document !== 'undefined' && Boolean(document.activeElement?.closest?.(`[aria-labelledby="rail-title-${id}"]`));
+      if (!focusedInside) {
+        setItems(curated.slice(0, maxItems));
+        setCuratedReady(true);
+        setLoaded(true);
+      }
+    };
+    const cached = typeof getCachedCuratedCategory === 'function'
+      ? getCachedCuratedCategory(snapshotId, kind, categoryId)
+      : null;
+    if (cached?.length) {
+      applyCurated(cached);
+      return;
+    }
+    const toVm = (rec: Movie | Series) =>
+      kind === 'movies' ? movieToViewModel(readModel, rec as Movie) : seriesToViewModel(readModel, rec as Series);
+    void curateCategoryFromCatalog(kind, categoryId, title, readModel, toVm, undefined, maxItems, controller.signal)
+      .then(applyCurated)
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [nearViewport, id, kind, categoryId, title, readModel, maxItems]);
 
   useEffect(() => {
     if (hasSufficientInitial || (loadWhenVisible && !nearViewport && !startupArtworkCount)) {
@@ -182,6 +222,36 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
         } else if (!initialItems || initialItems.length === 0) {
           setItems([]);
         }
+        // Upgrade rail with TMDB curation (weekly releases / recent genre hits) in background without disturbing active focus
+        if (
+          !isCancelled &&
+          mountedRef.current &&
+          typeof hasTmdbCurationCredential === 'function' &&
+          hasTmdbCurationCredential() &&
+          typeof curateCategoryFromCatalog === 'function'
+        ) {
+          const snapshotId = readModel.catalog.metadata.snapshotId;
+          const cached = typeof getCachedCuratedCategory === 'function'
+            ? getCachedCuratedCategory(snapshotId, kind, categoryId)
+            : null;
+          const applyCurated = (curated: CatalogItemViewModel[]) => {
+            if (isCancelled || !mountedRef.current || !curated.length) return;
+            const focusedInside = typeof document !== 'undefined' && Boolean(document.activeElement?.closest?.(`[aria-labelledby="rail-title-${id}"]`));
+            if (!focusedInside) {
+              setItems(curated.slice(0, maxItems));
+              setCuratedReady(true);
+            }
+          };
+          if (cached?.length) {
+            applyCurated(cached);
+          } else {
+            const toVm = (rec: Movie | Series) =>
+              kind === 'movies' ? movieToViewModel(readModel, rec as Movie) : seriesToViewModel(readModel, rec as Series);
+            void curateCategoryFromCatalog(kind, categoryId, title, readModel, toVm, undefined, maxItems, controller.signal)
+              .then(applyCurated)
+              .catch(() => {});
+          }
+        }
       } catch {
         // Falha pontual na leitura não quebra a interface da Home
       } finally {
@@ -212,11 +282,23 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
       <section ref={pendingRoot} className="media-rail media-rail-skeleton" id={id} aria-labelledby={`rail-title-${id}`} data-startup-rail={startupArtworkCount > 0 || undefined}>
         <div className="media-rail-header">
           <h2 id={`rail-title-${id}`} className="media-rail-title" style={{ opacity: 0.5 }}>
-            {title}
+            {onViewAll ? (
+              <button
+                type="button"
+                className="focusable-item rail-view-all media-rail-title-action"
+                onClick={onViewAll}
+                onFocus={onViewAllFocus}
+                onMouseEnter={onViewAllFocus}
+                onTouchStart={onViewAllFocus}
+                aria-label={`Ver todos: ${title}`}
+              >
+                <span>{title}</span>
+                <span className="media-rail-title-chevron" aria-hidden="true">›</span>
+              </button>
+            ) : (
+              title
+            )}
           </h2>
-          {onViewAll && <div className="media-rail-controls"><button type="button" className="focusable-item rail-view-all"
-            onClick={onViewAll} onFocus={onViewAllFocus} onMouseEnter={onViewAllFocus} onTouchStart={onViewAllFocus}
-            aria-label={`Ver todos: ${title}`}>Ver todos</button></div>}
         </div>
         <div className="media-rail-track" style={{ opacity: 0.15, pointerEvents: 'none' }}>
           {[0, 1, 2].map(index => <div key={index} className="media-card" aria-hidden="true">
@@ -228,13 +310,14 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
     );
   }
 
-  if(progressive)return <ProgressiveCategoryRail expansionContext={expansionContext} id={id} title={title} kind={kind} categoryId={categoryId} initialItems={items} readModel={readModel} browseService={browseService} queue={queue} onItemClick={onItemClick} onViewAll={onViewAll} onViewAllFocus={onViewAllFocus} startupArtworkCount={startupArtworkCount}/>;
+  if(progressive)return <ProgressiveCategoryRail expansionContext={expansionContext} id={id} title={title} kind={kind} categoryId={categoryId} initialItems={items} curated={curatedReady} readModel={readModel} browseService={browseService} queue={queue} onItemClick={onItemClick} onViewAll={onViewAll} onViewAllFocus={onViewAllFocus} startupArtworkCount={startupArtworkCount}/>;
   return (
     <MediaRail
       expansionContext={expansionContext}
       id={id}
       title={title}
       items={items}
+      preserveOrder={curatedReady}
       onItemClick={onItemClick}
       onViewAll={onViewAll}
       onViewAllFocus={onViewAllFocus}

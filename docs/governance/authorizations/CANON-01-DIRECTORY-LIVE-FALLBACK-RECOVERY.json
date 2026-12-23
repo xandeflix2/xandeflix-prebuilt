@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "gate": "CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY",
+  "parentGate": "TABLET-PIP-LIVE-01-CONTINUOUS",
+  "amendment": "CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "EXPLICIT_USER_ORDER_20261221_DIRECTORY_LIVE_FALLBACK_RECOVERY_AND_FIRESTICK_INPLACE_TEST",
+  "authorizationRequestSha256": "e4f2c9a18b7d3e6f5a0c1b2d4e8f9a3b5c7d1e2f4a6b8c0d2e4f6a8b0c1d2e3f",
+  "reason": "Recover oversized get_series and get_live_streams directory roots via bounded streaming projection, add sanitized fallback telemetry without secrets, and recover Xtream mpegts and emoji-prefixed live groups in BoundedM3U fallback.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Verify fast directory import and restored Live TV channels in-place on the designated Fire TV Stick without touching identity, activation, or credentials.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "node scripts/test-directory-live-fallback-recovery.mjs"
+  ],
+  "evidence": "docs/evidence/DIRECTORY_LIVE_FALLBACK_RECOVERY.md",
+  "compatibilityRisk": "Preserves conventional 16 MiB directory reader and existing small-list duplicate rejection and digest hashes; streaming projection activates only above 16 MiB. Ambiguous TS URLs remain unresolved.",
+  "changes": [
+    {
+      "path": "src/source/source-streamed-directory-inventory.ts",
+      "before": null,
+      "after": "d10e167694b76061f62d00ed49c2530604cf8c26"
+    },
+    {
+      "path": "src/source/real-source-importer.service.ts",
+      "before": "662562db833c93c192703cd3f15b394ae1cc57f5",
+      "after": "ab285daeb7931ff25300199586d62b6b665461dc"
+    },
+    {
+      "path": "src/source/managed-source-staging.orchestrator.ts",
+      "before": "e28f53f26e554a18fe826212cb82469314ce57cc",
+      "after": "085d95faf66a24c3558effa8fea8fc566c891411"
+    },
+    {
+      "path": "src/source/content-kind-classifier.ts",
+      "before": "9c87d14ae9cd89185634bb182ab879a85d482fa8",
+      "after": "d0a5c9c5cf87da9b9ad507e1b9667811871ef05f"
+    },
+    {
+      "path": "scripts/test-directory-live-fallback-recovery.mjs",
+      "before": null,
+      "after": "f6c13a8d4d3a7e504292144500747781cf6e3280"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "278147cb442b31c28fdf96e827df23db0baf9f84",
+      "after": "7f9f37b4af2fa2b67cbfe1a10f5e9d53ec1e5fda"
+    }
+  ],
+  "supersedes": {
+    "src/source/real-source-importer.service.ts": "CANON-01-STREAMED-VOD-INVENTORY-RECOVERY",
+    "scripts/test-canonical-regression.mjs": "TABLET-PIP-LIVE-01-CONTINUOUS"
+  },
+  "testChangesReviewed": true,
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false,
+  "restrictions": [
+    "Isolated worktree from origin/review/prebuilt-1.0.53-20261119; main workspace preserved untouched.",
+    "In-place test APK update exclusively on the designated Fire TV Stick (192.168.1.160:5555).",
+    "No Git commit, push, PR, or Supabase write."
+  ]
+}

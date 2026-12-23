@@ -39,7 +39,7 @@ export function classifyCanonicalSourceContent({
   const normalizedUrl = streamUrl.trim().toLowerCase();
   const urlPath = normalizedUrl.split(/[?#]/, 1)[0];
   const normGroup = (groupName || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-  const groupFamily = normGroup.split('|', 1)[0].trim();
+  const groupFamily = normGroup.split('|', 1)[0].replace(/^[^A-Z0-9]+/, '').trim();
 
   if (!cleanTitle || containsRawM3uAttributes(cleanTitle)) return 'unresolved';
   if (isExplicit24HourChannel({ title: cleanTitle, groupName, streamUrl })) return 'live';
@@ -112,6 +112,28 @@ export function classifyCanonicalSourceContent({
 
   if (hasMovieExtension) {
     return 'movie';
+  }
+
+  // E. Padrão estrutural Xtream MPEG-TS ao vivo: /<user>/<pass>/<numericId>.ts
+  // (3 segmentos sem prefixo /movie/, /series/, /play/; filmes/séries/episódios já foram capturados acima)
+  try {
+    const parsedUrl = new URL(streamUrl.trim());
+    if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
+      const parts = parsedUrl.pathname.replace(/^\/+/, '').split('/');
+      if (
+        parts.length === 3 &&
+        parts[0] &&
+        parts[1] &&
+        !['movie', 'series', 'live', 'play', 'hls', 'vod'].includes(parts[0].toLowerCase()) &&
+        !/\.[a-z0-9]{1,5}$/i.test(parts[0]) &&
+        !/\.[a-z0-9]{1,5}$/i.test(parts[1]) &&
+        /^[1-9]\d{0,18}\.(?:ts|mpegts)$/i.test(parts[2])
+      ) {
+        return 'live';
+      }
+    }
+  } catch {
+    // URL inválida permanece unresolved.
   }
 
   // F. Grupos explícitos

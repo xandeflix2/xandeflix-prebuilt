@@ -37,6 +37,7 @@ import { yieldToEventLoop } from '../diagnostics/boot-telemetry.ts';
 import { createSha256Stream } from '../security/artifact-hash.ts';
 import { DIRECTORY_ROOTS_MODE, deriveDirectoryRuntimeConfig, fetchDirectoryJson, buildDirectoryStreamUrl } from './source-directory-api.ts';
 import { fetchStreamedVodInventory } from './source-streamed-vod-inventory.ts';
+import { fetchStreamedDirectoryInventory } from './source-streamed-directory-inventory.ts';
 import { XuiM3uKindResolver, XuiM3uResolutionError, opaqueXuiTransport } from './xui-m3u-kind-resolver.ts';
 import type {
   LocalCatalogStorage,
@@ -248,6 +249,70 @@ function emitMemoryCheckpoint(
   }
 }
 
+type DirectoryListDetail = 'NOT_ARRAY' | 'ROW_NOT_OBJECT' | 'INVALID_ID' | 'INVALID_TITLE' | 'DUPLICATE_ID'
+  | 'DUPLICATE_SAME_CATEGORY' | 'DUPLICATE_CONFLICT';
+
+const SERIES_MERGE_CONFLICT_KEYS = ['name', 'cover', 'year'] as const;
+const SERIES_MERGE_MAX_MEMBERSHIPS = 512;
+
+interface DirectoryFailureSummary {
+  action: string;
+  errorCode: string;
+  detail?: DirectoryListDetail;
+  rowCount?: number;
+  rawBytes?: number;
+  badCount?: number;
+  detailCounts?: Partial<Record<DirectoryListDetail, number>>;
+}
+
+function tagDirectoryAction(
+  action: string,
+  error: unknown,
+  meta?: {
+    detail?: DirectoryListDetail;
+    rowCount?: number;
+    rawBytes?: number;
+    badCount?: number;
+    detailCounts?: Partial<Record<DirectoryListDetail, number>>;
+    failures?: DirectoryFailureSummary[];
+  },
+): never {
+  if (error instanceof Error) {
+    const target = error as Error & {
+      directoryAction?: string;
+      directoryDetail?: DirectoryListDetail;
+      directoryRowCount?: number;
+      directoryRawBytes?: number;
+      directoryBadCount?: number;
+      directoryDetailCounts?: Partial<Record<DirectoryListDetail, number>>;
+      directoryFailures?: DirectoryFailureSummary[];
+    };
+    target.directoryAction = action;
+    if (meta?.detail !== undefined) target.directoryDetail = meta.detail;
+    if (meta?.rowCount !== undefined) target.directoryRowCount = meta.rowCount;
+    if (meta?.rawBytes !== undefined) target.directoryRawBytes = meta.rawBytes;
+    if (meta?.badCount !== undefined) target.directoryBadCount = meta.badCount;
+    if (meta?.detailCounts !== undefined) target.directoryDetailCounts = meta.detailCounts;
+    if (meta?.failures !== undefined) target.directoryFailures = meta.failures;
+  }
+  throw error;
+}
+
+/** Structural proof of an Xtream M3U live stream URL matching the playlist credentials (3-segment /<user>/<pass>/<id>[.ts]). */
+function isXtreamM3uLiveStreamUrl(streamUrl: string, xuiRuntime: SourceRuntimeConfig): boolean {
+  if (!xuiRuntime.username || !xuiRuntime.password) return false;
+  try {
+    const media = new URL(streamUrl);
+    if ((media.protocol !== 'http:' && media.protocol !== 'https:') || media.username || media.password) return false;
+    const parts = media.pathname.replace(/^\/+/, '').split('/');
+    if (parts.length !== 3) return false;
+    if (decodeURIComponent(parts[0]) !== xuiRuntime.username || decodeURIComponent(parts[1]) !== xuiRuntime.password) return false;
+    return /^[1-9]\d{0,18}(?:\.(?:ts|mpegts))?$/i.test(parts[2]);
+  } catch {
+    return false;
+  }
+}
+
 export class RealSourceImporterService {
   private static normalizeHost(host: string): string {
     let clean = host.trim();
@@ -286,8 +351,12 @@ export class RealSourceImporterService {
     const fetchApi = options?.fetchImpl || fetch;
     let handshake: any;
     if (directoryConfig) {
-      handshake = await fetchDirectoryJson(directoryConfig, undefined, undefined,
-        { headers: requestHeaders, fetchImpl: options?.fetchImpl });
+      try {
+        handshake = await fetchDirectoryJson(directoryConfig, undefined, undefined,
+          { headers: requestHeaders, fetchImpl: options?.fetchImpl });
+      } catch (err) {
+        tagDirectoryAction('handshake', err);
+      }
     } else {
       const handshakeRes = await fetchApi(handshakeUrl, { headers: requestHeaders });
       if (!handshakeRes.ok) {
@@ -304,36 +373,130 @@ export class RealSourceImporterService {
     const sourceConnectionMs = sourceDetectionMs;
 
     let streamedVodInventory = false;
+    let streamedSeriesInventory = false;
+    let streamedLiveInventory = false;
+    let mergedSeriesCategories = false;
     const fetchJson = async (action: string) => {
       if (directoryConfig) {
         let data: unknown;
-        if (action === 'get_vod_streams') {
-          const inventory = await fetchStreamedVodInventory(directoryConfig,
-            { headers: requestHeaders, fetchImpl: options?.fetchImpl, nativeTransport: options?.nativeTransport })
-            .catch((error: unknown) => {
-              if (error instanceof Error && error.message === 'STREAMED_VOD_FETCH_FAILED') throw new Error('DIRECTORY_JSON_FETCH_FAILED');
-              throw error;
-            });
-          data = inventory.rows;
-          streamedVodInventory = inventory.usedProjection;
-          if (streamedVodInventory) console.info('DIRECTORY_STREAMED_VOD_VERIFIED', { records: inventory.rows.length, rawRows: inventory.rawRows, duplicateRows: inventory.duplicateRows, rawBytes: inventory.rawBytes, projectedBytes: inventory.projectedBytes });
-        } else data = await fetchDirectoryJson(directoryConfig, action, undefined,
-          { headers: requestHeaders, fetchImpl: options?.fetchImpl });
-        if (!Array.isArray(data)) throw new Error('XTREAM_LIST_INVALID');
-        const categoryList = action.endsWith('_categories');
-        const idField = categoryList ? 'category_id' : action === 'get_series' ? 'series_id' : 'stream_id';
-        const titleField = categoryList ? 'category_name' : 'name';
-        const ids = new Set<string>();
-        for (const row of data) {
-          const id = String(row?.[idField] ?? '');
-          const validId = categoryList ? /^\d+$/.test(id) : /^[1-9]\d{0,18}$/.test(id);
-          if (!row || typeof row !== 'object' || Array.isArray(row) || !validId
-              || typeof row[titleField] !== 'string' || !row[titleField].trim() || ids.has(id)) {
-            throw new Error('XTREAM_LIST_INVALID');
+        let rawBytes: number | undefined;
+        try {
+          if (action === 'get_vod_streams') {
+            const inventory = await fetchStreamedVodInventory(directoryConfig,
+              { headers: requestHeaders, fetchImpl: options?.fetchImpl, nativeTransport: options?.nativeTransport })
+              .catch((error: unknown) => {
+                if (error instanceof Error && error.message === 'STREAMED_VOD_FETCH_FAILED') throw new Error('DIRECTORY_JSON_FETCH_FAILED');
+                throw error;
+              });
+            data = inventory.rows;
+            rawBytes = inventory.rawBytes;
+            streamedVodInventory = inventory.usedProjection;
+            if (streamedVodInventory) console.info('DIRECTORY_STREAMED_VOD_VERIFIED', { records: inventory.rows.length, rawRows: inventory.rawRows, duplicateRows: inventory.duplicateRows, rawBytes: inventory.rawBytes, projectedBytes: inventory.projectedBytes });
+          } else if (action === 'get_series' || action === 'get_live_streams') {
+            const inventory = await fetchStreamedDirectoryInventory(directoryConfig, action,
+              { headers: requestHeaders, fetchImpl: options?.fetchImpl, nativeTransport: options?.nativeTransport })
+              .catch((error: unknown) => {
+                if (error instanceof Error && error.message === 'STREAMED_DIR_FETCH_FAILED') throw new Error('DIRECTORY_JSON_FETCH_FAILED');
+                throw error;
+              });
+            data = inventory.rows;
+            rawBytes = inventory.rawBytes;
+            if (action === 'get_series') streamedSeriesInventory = inventory.usedProjection;
+            if (action === 'get_live_streams') streamedLiveInventory = inventory.usedProjection;
+            if (inventory.usedProjection) console.info('DIRECTORY_STREAMED_INVENTORY_VERIFIED', { action, records: inventory.rows.length, rawRows: inventory.rawRows, duplicateRows: inventory.duplicateRows, rawBytes: inventory.rawBytes, projectedBytes: inventory.projectedBytes });
+          } else {
+            data = await fetchDirectoryJson(directoryConfig, action, undefined,
+              { headers: requestHeaders, fetchImpl: options?.fetchImpl });
           }
-          ids.add(id);
+          if (!Array.isArray(data)) {
+            const err = new Error('XTREAM_LIST_INVALID');
+            tagDirectoryAction(action, err, { detail: 'NOT_ARRAY', rawBytes });
+          }
+          const categoryList = action.endsWith('_categories');
+          const idField = categoryList ? 'category_id' : action === 'get_series' ? 'series_id' : 'stream_id';
+          const titleField = categoryList ? 'category_name' : 'name';
+          const ids = new Set<string>();
+          // Small get_series lists: the same provider series listed in another
+          // category with identical content is merged (as the streamed reader does).
+          // Identical same-category rows and conflicting content still fail closed.
+          const mergeSeries = action === 'get_series';
+          const firstById = new Map<string, Record<string, unknown>>();
+          const mergedRows = new Set<unknown>();
+          let firstDetail: DirectoryListDetail | undefined;
+          let badCount = 0;
+          const detailCounts: Partial<Record<DirectoryListDetail, number>> = {};
+          const bump = (reason: DirectoryListDetail) => {
+            if (!firstDetail) firstDetail = reason;
+            badCount++;
+            detailCounts[reason] = (detailCounts[reason] ?? 0) + 1;
+          };
+          for (const row of data) {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+              bump('ROW_NOT_OBJECT');
+              continue;
+            }
+            const id = String(row?.[idField] ?? '');
+            const validId = categoryList ? /^\d+$/.test(id) : /^[1-9]\d{0,18}$/.test(id);
+            if (!validId) {
+              bump('INVALID_ID');
+              continue;
+            }
+            if (typeof row[titleField] !== 'string' || !row[titleField].trim()) {
+              bump('INVALID_TITLE');
+              continue;
+            }
+            if (ids.has(id)) {
+              if (!mergeSeries) {
+                bump('DUPLICATE_ID');
+                continue;
+              }
+              const previous = firstById.get(id)!;
+              if (SERIES_MERGE_CONFLICT_KEYS.some(key => (previous[key] ?? null) !== (row[key] ?? null))) {
+                bump('DUPLICATE_CONFLICT');
+                continue;
+              }
+              const oldCategory = String(previous.category_id ?? ''), newCategory = String(row.category_id ?? '');
+              if (!/^\d{1,19}$/.test(oldCategory) || !/^\d{1,19}$/.test(newCategory)) {
+                bump('DUPLICATE_CONFLICT');
+                continue;
+              }
+              const memberships = Array.isArray(previous.__directoryCategoryIds)
+                ? previous.__directoryCategoryIds as string[] : [oldCategory];
+              if (memberships.includes(newCategory)) {
+                bump('DUPLICATE_SAME_CATEGORY');
+                continue;
+              }
+              if (memberships.length >= SERIES_MERGE_MAX_MEMBERSHIPS) {
+                bump('DUPLICATE_CONFLICT');
+                continue;
+              }
+              previous.__directoryCategoryIds = [...memberships, newCategory];
+              mergedRows.add(row);
+              continue;
+            }
+            ids.add(id);
+            if (mergeSeries) firstById.set(id, row);
+          }
+          if (firstDetail) {
+            tagDirectoryAction(action, new Error('XTREAM_LIST_INVALID'), {
+              detail: firstDetail,
+              rowCount: data.length,
+              rawBytes,
+              badCount,
+              detailCounts,
+            });
+          }
+          if (mergedRows.size > 0) {
+            mergedSeriesCategories = true;
+            console.info('DIRECTORY_SERIES_CATEGORY_MERGE', { mergedRows: mergedRows.size, records: data.length - mergedRows.size });
+            return data.filter(row => !mergedRows.has(row));
+          }
+          return data;
+        } catch (err) {
+          const already = err as { directoryAction?: string };
+          if (already?.directoryAction === action) throw err;
+          tagDirectoryAction(action, err, rawBytes !== undefined ? { rawBytes } : undefined);
         }
-        return data;
       }
       const url = `${baseApi}&action=${action}`;
       const res = await fetchApi(url, { headers: requestHeaders });
@@ -353,7 +516,34 @@ export class RealSourceImporterService {
         fetchJson('get_vod_streams').then(rows => { vodPrefetchMs = Math.round(performance.now() - started); return rows; }),
         fetchJson('get_series').then(rows => { seriesPrefetchMs = Math.round(performance.now() - started); return rows; }),
       ]);
-      for (const result of roots) if (result.status === 'rejected') throw result.reason;
+      const rejected = roots.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (rejected.length > 0) {
+        const summaries: DirectoryFailureSummary[] = rejected.map(r => {
+          const e = r.reason as {
+            message?: unknown;
+            directoryAction?: string;
+            directoryDetail?: DirectoryListDetail;
+            directoryRowCount?: number;
+            directoryRawBytes?: number;
+            directoryBadCount?: number;
+            directoryDetailCounts?: Partial<Record<DirectoryListDetail, number>>;
+          } | null;
+          return {
+            action: e?.directoryAction ?? 'unknown',
+            errorCode: typeof e?.message === 'string' ? e.message : 'UNKNOWN_DIRECTORY_ERROR',
+            ...(e?.directoryDetail ? { detail: e.directoryDetail } : {}),
+            ...(e?.directoryRowCount !== undefined ? { rowCount: e.directoryRowCount } : {}),
+            ...(e?.directoryRawBytes !== undefined ? { rawBytes: e.directoryRawBytes } : {}),
+            ...(e?.directoryBadCount !== undefined ? { badCount: e.directoryBadCount } : {}),
+            ...(e?.directoryDetailCounts ? { detailCounts: e.directoryDetailCounts } : {}),
+          };
+        });
+        const firstReason = rejected[0].reason;
+        if (firstReason instanceof Error) {
+          (firstReason as Error & { directoryFailures?: DirectoryFailureSummary[] }).directoryFailures = summaries;
+        }
+        throw firstReason;
+      }
       if (roots[0].status === 'fulfilled' && roots[1].status === 'fulfilled') {
         prefetchedVod = roots[0].value; prefetchedSeries = roots[1].value;
       }
@@ -382,6 +572,9 @@ export class RealSourceImporterService {
 
     const hasher = createSha256Stream(), encoder = new TextEncoder();
     if (streamedVodInventory) hasher.update(encoder.encode('[DIRECTORY_STREAMED_VOD_V1]'));
+    if (streamedSeriesInventory) hasher.update(encoder.encode('[DIRECTORY_STREAMED_SERIES_V1]'));
+    if (streamedLiveInventory) hasher.update(encoder.encode('[DIRECTORY_STREAMED_LIVE_V1]'));
+    if (mergedSeriesCategories) hasher.update(encoder.encode('[DIRECTORY_SERIES_CATEGORY_MERGE_V1]'));
     // Rebuild old TS directory checkpoints once; HLS/legacy digests stay compatible.
     if (directoryConfig && directoryLiveExtension === 'ts') hasher.update(encoder.encode('[DIRECTORY_LIVE_TS_V1]'));
     for (const list of [liveCategories, liveStreams, vodCategories, vodStreams, seriesCategories, seriesStreams]) {
@@ -449,12 +642,13 @@ export class RealSourceImporterService {
           if (!isNaN(y) && y > 1900 && y < 2100) year = y;
         }
 
+        const containerExtension = String(m.container_extension || 'mp4').trim().replace(/^\./, '') || 'mp4';
         const stream: StreamRef = {
           id: streamId,
           sourceItemId: String(m.stream_id),
           contentKind: 'movie',
-          containerExtension: m.container_extension || 'mp4',
-          ...(directoryConfig ? { directStreamUrl: buildDirectoryStreamUrl(directoryConfig, 'movie', String(m.stream_id), m.container_extension || 'mp4') } : {}),
+          containerExtension,
+          ...(directoryConfig ? { directStreamUrl: buildDirectoryStreamUrl(directoryConfig, 'movie', String(m.stream_id), containerExtension) } : {}),
         };
 
         const movieObj: Movie = {
@@ -487,6 +681,8 @@ export class RealSourceImporterService {
         const seriesId = `series:${s.series_id}`;
         const title = String(s.name || 'Sem T�tulo').trim();
         const catId = `cat:series:${s.category_id}`;
+        const seriesCategoryIds = (streamedSeriesInventory || mergedSeriesCategories) && Array.isArray(s.__directoryCategoryIds)
+          ? s.__directoryCategoryIds.map((id: string) => `cat:series:${id}`) : [catId];
 
         let year: number | undefined = undefined;
         if (s.year) {
@@ -499,7 +695,7 @@ export class RealSourceImporterService {
           title,
           year,
           genreIds: ['genre:1'],
-          categoryIds: [catId],
+          categoryIds: seriesCategoryIds,
           artworkIds: [],
           seasonIds: [],
           externalIds: { sourceItemId: String(s.series_id) },
@@ -861,6 +1057,8 @@ export class RealSourceImporterService {
             }
           }
         }
+      } else if (classification.canonicalKind === 'unresolved' && xuiRuntime && isXtreamM3uLiveStreamUrl(streamUrl, xuiRuntime)) {
+        classification = classifySourceItemWithProfile({ explicitKind: 'live', title: displayTitle, groupName: groupTitle, streamUrl });
       }
 
       if (classification.canonicalKind === 'live') {

@@ -1,7 +1,7 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogReadModel } from '../../catalog/catalog-read-model.ts';
 import type { CatalogItemViewModel } from '../../catalog/catalog-view-model.ts';
-import { movieToViewModel, seriesToViewModel } from '../../catalog/catalog-selectors.ts';
+import { movieToViewModel, seriesToViewModel, getCachedCuratedFeatured, curateFeaturedFromCatalog, TMDB_CURATION_EVENT } from '../../catalog/catalog-selectors.ts';
 import { VirtualCatalogGrid } from '../components/VirtualCatalogGrid.tsx';
 import { CategoryHero } from '../components/CategoryHero.tsx';
 import { RecentTitles } from '../components/RecentTitles.tsx';
@@ -21,10 +21,39 @@ export function HomeCollectionPage({ collection, readModel, onSelectItem, onBack
 }): React.ReactElement {
   const root = useRef<HTMLElement>(null);
   const recentSeries = useSeriesHighlights();
-  const items = useMemo(() => collection === 'featured-movies'
-    ? readModel.catalog.movies.slice(0, 20).map(movie => movieToViewModel(readModel, movie))
-    : collection === 'featured-series'
-      ? prioritizeSeries(recentSeries, readModel.catalog.series.slice(0, 20).map(series => seriesToViewModel(readModel, series)), 20) : [], [collection, readModel, recentSeries]);
+  const snapshotId = readModel.catalog.metadata.snapshotId;
+  const featuredKind = collection === 'featured-movies' ? 'movies' : collection === 'featured-series' ? 'series' : null;
+  const [curatedFeatured, setCuratedFeatured] = useState<CatalogItemViewModel[] | null>(() =>
+    featuredKind && typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshotId, featuredKind) : null
+  );
+  useEffect(() => {
+    if (!featuredKind) { setCuratedFeatured(null); return; }
+    const cached = typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshotId, featuredKind) : null;
+    if (cached?.length) { setCuratedFeatured(cached); return; }
+    const controller = new AbortController();
+    const onReady = () => {
+      const next = typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshotId, featuredKind) : null;
+      if (next?.length) setCuratedFeatured(next);
+    };
+    window.addEventListener(TMDB_CURATION_EVENT, onReady);
+    if (typeof curateFeaturedFromCatalog === 'function') {
+      const toVm = (row: any) => featuredKind === 'movies' ? movieToViewModel(readModel, row) : seriesToViewModel(readModel, row);
+      void curateFeaturedFromCatalog(featuredKind, readModel, toVm, undefined, controller.signal)
+        .then(next => { if (!controller.signal.aborted && next.length) setCuratedFeatured(next); })
+        .catch(() => {});
+    }
+    return () => { controller.abort(); window.removeEventListener(TMDB_CURATION_EVENT, onReady); };
+  }, [featuredKind, snapshotId, readModel]);
+  const items = useMemo(() => {
+    if (collection === 'featured-movies') {
+      return curatedFeatured?.length ? curatedFeatured : readModel.catalog.movies.slice(0, 20).map(movie => movieToViewModel(readModel, movie));
+    }
+    if (collection === 'featured-series') {
+      const base = curatedFeatured?.length ? curatedFeatured : readModel.catalog.series.slice(0, 20).map(series => seriesToViewModel(readModel, series));
+      return prioritizeSeries(recentSeries, base, 20);
+    }
+    return [];
+  }, [collection, readModel, recentSeries, curatedFeatured]);
   useLayoutEffect(() => {
     const element = root.current; if (!element) return;
     const frame = requestAnimationFrame(() => {

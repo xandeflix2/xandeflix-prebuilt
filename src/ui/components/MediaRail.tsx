@@ -110,12 +110,24 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
     <section ref={preparation.root} className="media-rail" aria-labelledby={`rail-title-${id}`} data-startup-rail={startupArtworkCount > 0 || undefined}>
       <div className="media-rail-header">
         <h2 id={`rail-title-${id}`} className="media-rail-title">
-          {title}
+          {onViewAll ? (
+            <button
+              type="button"
+              className="focusable-item rail-view-all media-rail-title-action"
+              onClick={onViewAll}
+              onFocus={onViewAllFocus}
+              onMouseEnter={onViewAllFocus}
+              onTouchStart={onViewAllFocus}
+              aria-label={`Ver todos: ${title}`}
+            >
+              <span>{title}</span>
+              <span className="media-rail-title-chevron" aria-hidden="true">›</span>
+            </button>
+          ) : (
+            title
+          )}
         </h2>
-        <div className="media-rail-controls">
-          {onViewAll ? <button type="button" className="focusable-item rail-view-all" onClick={onViewAll}
-            onFocus={onViewAllFocus} onMouseEnter={onViewAllFocus} onTouchStart={onViewAllFocus}
-            aria-label={`Ver todos: ${title}`}>Ver todos</button> : <>
+        {!onViewAll && <div className="media-rail-controls">
           <button
             type="button"
             className="rail-scroll-btn"
@@ -134,8 +146,7 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
           >
             ›
           </button>
-          </>}
-        </div>
+        </div>}
       </div>
       <div className="media-rail-track" data-card-expansion-context={expansionContext} data-card-dpad-size={enlargedDpad||undefined} ref={scrollContainerRef} data-rail-window={virtualized||undefined} data-rail-current-index={virtualized?focusedIndex:undefined} onKeyDownCapture={move}
         onFocusCapture={event=>{const card=(event.target as HTMLElement).closest<HTMLElement>('[data-rail-index]');if(card){const index=Number(card.dataset.railIndex);setFocusedIndex(index);onApproachEnd?.(index);}}}

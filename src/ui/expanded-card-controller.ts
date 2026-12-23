@@ -1,6 +1,7 @@
 import type {CatalogItemViewModel} from '../catalog/catalog-view-model.ts';
 import {cardPreviewSession} from './card-preview-session.ts';
 export const CARD_FOCUS='xandeflix:card-focus',CARD_LEAVE='xandeflix:card-leave';
+export const EXPAND_DWELL_MS=2000,PRELOAD_DWELL_MS=350;
 export interface CardSelection {element:HTMLButtonElement;item:CatalogItemViewModel;generation:number;identity:string;focusedAt?:number}
 let mode:'dpad'|'pointer'='pointer';
 export function eligibleExpansionRail(element:Element):HTMLElement|null {
@@ -14,28 +15,82 @@ export function cardRowGeometry(available:number,base:number,gap:number){
   const expanded=Math.min(available,height*16/9),delta=Math.max(0,expanded-width);
   return {width,height,expanded,delta,columns:Math.max(1,Math.floor((available-delta+gap)/(width+gap)))};
 }
+/** Compensates unexpected vertical layout shifts above an active expanded card/trailer. */
+export function compensateVerticalLayoutShift(
+  element: Pick<HTMLElement, 'getBoundingClientRect' | 'parentElement'>,
+  anchorTop: number,
+  explicitContainer?: { scrollTop: number } | null,
+): number {
+  const rect = element.getBoundingClientRect();
+  const deltaY = rect.top - anchorTop;
+  if (!Number.isFinite(deltaY) || Math.abs(deltaY) < 4) return 0;
+  let container: { scrollTop: number } | null | undefined = explicitContainer;
+  if (!container && typeof getComputedStyle === 'function') {
+    let cur = element.parentElement;
+    while (cur) {
+      const oy = getComputedStyle(cur).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 1) {
+        container = cur;
+        break;
+      }
+      cur = cur.parentElement;
+    }
+    if (!container && typeof document !== 'undefined') container = document.scrollingElement as HTMLElement | null;
+  }
+  if (!container) return 0;
+  container.scrollTop = Math.max(0, container.scrollTop + deltaY);
+  return deltaY;
+}
 /** Event delegation keeps startup and render cost independent of the number of cards. */
-export function installExpandedCards(enabled:boolean,select:(value:CardSelection|null)=>void):()=>void {
+export function installExpandedCards(enabled:boolean,select:(value:CardSelection|null)=>void,onPreload?:(item:CatalogItemViewModel)=>void):()=>void {
   const page=enabled?document.querySelector<HTMLElement>('main[data-card-expansion-page]'):null;
   if(!page)return()=>{};
-  let current:CardSelection|null=null,generation=0,frame=0,anchorFrame=0,disposed=false;
+  let current:CardSelection|null=null,pending:CardSelection|null=null,preloadTimer:ReturnType<typeof setTimeout>|null=null,expandTimer:ReturnType<typeof setTimeout>|null=null,generation=0,frame=0,anchorFrame=0,stabilizeFrame=0,anchorTop:number|null=null,disposed=false;
   const prepared=new Set<HTMLElement>(),observed=new Set<HTMLElement>(),near=new Set<HTMLElement>();
   const container=eligibleExpansionRail;
   const shapes=new Map<HTMLElement,ReturnType<typeof cardRowGeometry>&{gap:number}>();
   const sizing=(root:HTMLElement)=>container(root)===root||Boolean(root.matches('.media-rail-track[data-card-dpad-size]')&&root.closest('main[data-card-expansion-page]')&&!root.closest('.home-collection-page,.category-collection-page'));
+  const alignRail=(element:HTMLButtonElement)=>{
+    const root=container(element);if(!root?.classList.contains('media-rail-track'))return;
+    const shape=shapes.get(root);if(!shape)return;
+    const index=element.hasAttribute('data-rail-index')?Number(element.dataset.railIndex):Array.from(root.children).filter(child=>child.matches('.media-card')).indexOf(element);
+    if(index>=0)root.scrollLeft=index*(shape.width+shape.gap);
+  };
   const alignAnchor=()=>{
     if(anchorFrame||!current||disposed)return;
     const selection=current;
     anchorFrame=requestAnimationFrame(()=>{
       anchorFrame=0;if(current!==selection||!selection.element.isConnected||document.activeElement!==selection.element)return;
-      const root=container(selection.element);if(!root?.classList.contains('media-rail-track'))return;
-      const shape=shapes.get(root);if(!shape)return;
-      const index=selection.element.hasAttribute('data-rail-index')?Number(selection.element.dataset.railIndex):Array.from(root.children).filter(child=>child.matches('.media-card')).indexOf(selection.element);
-      if(index>=0)root.scrollLeft=index*(shape.width+shape.gap);
+      alignRail(selection.element);
+      // Capture anchorTop one frame AFTER useDpadNavigation's scrollIntoView has settled.
+      requestAnimationFrame(()=>{
+        if(current!==selection||!selection.element.isConnected||document.activeElement!==selection.element||disposed)return;
+        if(typeof selection.element.getBoundingClientRect==='function'){
+          const top=selection.element.getBoundingClientRect().top;
+          const vh=typeof window!=='undefined'&&window.innerHeight?window.innerHeight:1080;
+          anchorTop=top>=0&&top<vh?top:null;
+        }
+      });
     });
   };
+  const stabilizeVerticalPosition=()=>{
+    if(stabilizeFrame||!current||anchorTop===null||disposed)return;
+    const selection=current,expectedTop=anchorTop;
+    stabilizeFrame=requestAnimationFrame(()=>{
+      stabilizeFrame=0;
+      if(current!==selection||!selection.element.isConnected||document.activeElement!==selection.element)return;
+      const currentTop=selection.element.getBoundingClientRect().top;
+      // Only compensate downward layout shifts caused by async rails mounting above; never undo upward/downward D-pad scroll.
+      if(currentTop<=expectedTop+4)return;
+      compensateVerticalLayoutShift(selection.element,expectedTop);
+    });
+  };
+  const cancelPending=()=>{if(preloadTimer!==null){clearTimeout(preloadTimer);preloadTimer=null;}if(expandTimer!==null){clearTimeout(expandTimer);expandTimer=null;}pending=null;};
   const clearSelection=(notify=true)=>{
+    cancelPending();
     if(anchorFrame)cancelAnimationFrame(anchorFrame);anchorFrame=0;
+    if(stabilizeFrame)cancelAnimationFrame(stabilizeFrame);stabilizeFrame=0;
+    anchorTop=null;
     cardPreviewSession.cancel();
     if(current){current.element.removeAttribute('data-card-expanded');current=null;if(notify)select(null);}
   };
@@ -51,6 +106,7 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
     root.style.setProperty('--card-dpad-expanded',shape.expanded+'px');root.style.setProperty('--card-dpad-delta',shape.delta+'px');root.style.setProperty('--card-dpad-columns',String(shape.columns));
     root.style.setProperty('--card-dpad-gap',gap+'px');root.style.setProperty('--card-dpad-tail',Math.max(0,available-shape.expanded-gap-(parseFloat(rootStyle.paddingLeft)||0)-(parseFloat(rootStyle.paddingRight)||0))+'px');
     shapes.set(root,{...shape,gap});root.setAttribute('data-card-dpad-ready','');prepared.add(root);
+    if(current&&container(current.element)!==root)stabilizeVerticalPosition();
   };
   const expand=(selection:CardSelection)=>{
     const root=container(selection.element);if(!root)return;
@@ -90,15 +146,39 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
     const element=event.target,item=(event as CustomEvent<{item:CatalogItemViewModel}>).detail?.item;
     if(element instanceof HTMLButtonElement&&element===document.activeElement){const root=element.closest<HTMLElement>('.media-rail-track');if(root&&sizing(root))prepare(root);}
     if(!(element instanceof HTMLButtonElement)||element!==document.activeElement||!container(element)||!item||!['movie','series'].includes(item.kind))return;
-    clearSelection(false);current={element,item,generation:++generation,identity:element.dataset.cardPreviewIdentity||'',focusedAt:performance.now()};expand(current);alignAnchor();select(current);
+    clearSelection(true);
+    requestAnimationFrame(()=>{if(!disposed&&element.isConnected&&document.activeElement===element)alignRail(element);});
+    const next:CardSelection={element,item,generation:++generation,identity:element.dataset.cardPreviewIdentity||'',focusedAt:performance.now()};
+    pending=next;
+    // Warm the horizontal backdrop after 350ms so it is already cached & decoded before the 2s slide-open starts.
+    if(onPreload){
+      preloadTimer=setTimeout(()=>{
+        preloadTimer=null;
+        if(disposed||pending!==next||!next.element.isConnected||document.activeElement!==next.element)return;
+        onPreload(next.item);
+      },PRELOAD_DWELL_MS);
+    }
+    // Wait 2s of dwell on the card before expanding horizontally so vertical/horizontal navigation stays completely fluid.
+    expandTimer=setTimeout(()=>{
+      expandTimer=null;
+      if(disposed||pending!==next||!next.element.isConnected||document.activeElement!==next.element||!container(next.element)||next.element.dataset.cardPreviewIdentity!==next.identity)return;
+      pending=null;
+      current=next;
+      expand(current);
+      alignAnchor();
+      select(current);
+    },EXPAND_DWELL_MS);
   };
-  const leave=(event:Event)=>{if(event.type!==CARD_LEAVE||!current||event.target===current.element)clearSelection();};
+  const leave=(event:Event)=>{if(event.type!==CARD_LEAVE||(!current&&!pending)||event.target===current?.element||event.target===pending?.element)clearSelection();};
   const resize=()=>{for(const root of prepared)root.removeAttribute('data-card-dpad-ready');for(const root of near)prepare(root);if(current){expand(current);alignAnchor();}};
   const hidden=()=>{if(document.hidden)clearSelection();};
   const mutation=new MutationObserver(entries=>{
     if(current&&(!current.element.isConnected||!container(current.element)||current.element.dataset.cardPreviewIdentity!==current.identity))clearSelection();
     // Artwork/text changes do not change the rail inventory. Scan only new/removed tracks or opt-in changes.
-    if(entries.some(entry=>entry.type==='attributes'&&entry.attributeName!=='data-card-preview-identity'||Array.from([...entry.addedNodes,...entry.removedNodes]).some(node=>node instanceof Element&&(node.matches('.media-rail-track')||node.querySelector('.media-rail-track')))))scheduleScan();
+    if(entries.some(entry=>entry.type==='attributes'&&entry.attributeName!=='data-card-preview-identity'||Array.from([...entry.addedNodes,...entry.removedNodes]).some(node=>node instanceof Element&&(node.matches('.media-rail-track')||node.querySelector('.media-rail-track'))))){
+      scheduleScan();
+      if(current)stabilizeVerticalPosition();
+    }
   });mutation.observe(page,{childList:true,subtree:true,attributes:true,attributeFilter:['data-card-preview-identity','data-card-expansion-context','data-card-expansion-page','data-card-dpad-size']});
   document.documentElement.dataset.cardInput=mode;
   document.addEventListener('keydown',key,true);document.addEventListener('pointerdown',pointer,true);document.addEventListener('touchstart',pointer,{capture:true,passive:true});

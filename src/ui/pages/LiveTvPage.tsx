@@ -106,6 +106,13 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
   const nativeWindowEpoch = useRef(0);
   const [nativeWindow, setNativeWindow] = useState<{ key: string; page: LiveChannelPage; failedOffset?: number } | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
+  useEffect(() => {
+    if (!liveMessage || !/^Sinal interrompido\b/i.test(liveMessage)) return;
+    const timer = window.setTimeout(() => {
+      setLiveMessage((current) => (current === liveMessage ? '' : current));
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [liveMessage]);
   const [liveBusy, setLiveBusy] = useState(false);
   const [controlsReady, setControlsReady] = useState(0);
   const [groupsOffset, setGroupsOffset] = useState(0);
@@ -1611,7 +1618,14 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>
                   <span>Tela cheia</span>
                 </button>}
-                {liveMessage && <p className="live-action-message" role="status">{liveMessage}</p>}
+                {liveMessage && (
+                  <p
+                    className={`live-action-message${/^Sinal interrompido\b/i.test(liveMessage) ? ' live-action-message--signal-alert' : ''}`}
+                    role="status"
+                  >
+                    {liveMessage}
+                  </p>
+                )}
               </div>
 
               {/* SEÇÃO INFERIOR: GUIA DE PROGRAMAÇÃO (EPG) */}

@@ -6,7 +6,7 @@ import { loadRelatedTitles } from '../../catalog/related-titles.service.ts';
 import { movieToViewModel, seriesToViewModel } from '../../catalog/catalog-selectors.ts';
 import { getClientBootstrapService } from '../../bootstrap/client.ts';
 import { tmdbMetadataService, tmdbPosterPath } from '../../artwork/tmdb-metadata.service.ts';
-import { tmdbSimilarService, similarGenreLookup } from '../../artwork/tmdb-similar.service.ts';
+import { tmdbSimilarService, similarGenreLookup, similarRankLookup } from '../../artwork/tmdb-similar.service.ts';
 import { meaningfulDetailGenres } from '../detail-genres.ts';
 import { isAdultCatalogItem } from '../../playback/content-adult-policy.ts';
 import { MediaRail } from './MediaRail.tsx';
@@ -36,6 +36,7 @@ export function RelatedTitles({ kind, itemId, readModel, onSelectItem, layout = 
       const similar = metadata ? await tmdbSimilarService.resolve(kind, metadata.tmdbId) : [];
       if (controller.signal.aborted) return;
       const lookup = similarGenreLookup(similar);
+      const rankLookup = similarRankLookup(similar);
       const genresFor = (row: Movie | Series) => {
         if (isAdultCatalogItem(row, readModel)) return [];
         const candidate = view(row), local = meaningfulDetailGenres(candidate.genreLabels);
@@ -43,8 +44,12 @@ export function RelatedTitles({ kind, itemId, readModel, onSelectItem, layout = 
         const cached = meaningfulDetailGenres(tmdbMetadataService.peek(identity(candidate))?.genres || []);
         return cached.length ? cached : meaningfulDetailGenres(lookup(identity(candidate)));
       };
+      const similarRankFor = (row: Movie | Series) => {
+        if (isAdultCatalogItem(row, readModel)) return undefined;
+        return rankLookup(identity(view(row)));
+      };
       const rows = await loadRelatedTitles(readModel, kind, reference, getClientBootstrapService().getStorage(), controller.signal,
-        { referenceGenres, genresFor });
+        { referenceGenres, genresFor, similarRankFor, requireSameCategoryWhenNotSimilar: true });
       if (!controller.signal.aborted) setState({ selection, items: rows.map(row => ({ ...view(row), genreLabels: genresFor(row) })), failed: false });
     })().catch(() => { if (!controller.signal.aborted) setState({ selection, items: [], failed: true }); });
     return () => controller.abort();
@@ -53,6 +58,6 @@ export function RelatedTitles({ kind, itemId, readModel, onSelectItem, layout = 
   if (state.failed) return <div role="status"><p>Não foi possível carregar os títulos semelhantes.</p>
     <button type="button" className="focusable-item btn-secondary" onClick={() => retry(v => v + 1)}>Tentar novamente</button></div>;
   return layout === 'grid' ? <div className="series-phone-related"><CatalogGrid items={state.items} onItemClick={onSelectItem} emptyMessage="Nenhum título semelhante disponível nesta fonte."/></div>
-    : state.items.length ? <MediaRail id={`related-${kind}-${itemId}`} title="Títulos semelhantes" items={state.items} onItemClick={onSelectItem} />
+    : state.items.length ? <MediaRail id={`related-${kind}-${itemId}`} title="Títulos semelhantes" items={state.items} preserveOrder onItemClick={onSelectItem} />
       : <p>Nenhum título semelhante disponível nesta fonte.</p>;
 }

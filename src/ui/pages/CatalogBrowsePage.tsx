@@ -4,7 +4,7 @@ import type { CatalogReadModel } from '../../catalog/catalog-read-model.ts';
 import type { CatalogItemViewModel } from '../../catalog/catalog-view-model.ts';
 import { movieToViewModel, seriesToViewModel } from '../../catalog/catalog-selectors.ts';
 import { SegmentedBrowseService, type BrowseKind } from '../../catalog/segmented-browse.service.ts';
-import { createPresentationSeed, orderCategoryItems, isReleaseCategory } from '../../catalog/category-presentation.ts';
+import { createPresentationSeed, orderCategoryItems, isReleaseCategory, curateFeaturedFromCatalog, curateCategoryFromCatalog, getCachedCuratedFeatured, getCachedCuratedCategory, setCurationStorage, hasTmdbCurationCredential, TMDB_CURATION_EVENT } from '../../catalog/category-presentation.ts';
 import { getClientBootstrapService } from '../../bootstrap/client.ts';
 import { prefetchCatalogArtwork } from '../../artwork/artwork-preload.service.ts';
 import { useSegmentedBrowse } from '../hooks/useSegmentedBrowse.ts';
@@ -50,9 +50,34 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
   const toViewModel = useCallback((row: Movie | Series) => movie
     ? movieToViewModel(readModel, row as Movie) : seriesToViewModel(readModel, row as Series), [readModel, movie]);
   const gridSeed=categoryGridSeed(snapshot,kind,categoryId);
-  const ordered = useMemo(() => orderCategoryItems(browse.items.map(toViewModel), heading, collection?gridSeed:seed), [browse.items, toViewModel, heading, seed, collection, gridSeed]);
+  const [curatedCategory, setCuratedCategory] = useState<CatalogItemViewModel[] | null>(() =>
+    collection && categoryId && typeof getCachedCuratedCategory === 'function'
+      ? getCachedCuratedCategory(snapshot, kind, categoryId)
+      : null
+  );
+  useEffect(() => {
+    const storage = getClientBootstrapService().getStorage();
+    if (typeof setCurationStorage === 'function') setCurationStorage(storage);
+    if (!collection || !categoryId || !category) { setCuratedCategory(null); return; }
+    if (typeof hasTmdbCurationCredential !== 'function' || !hasTmdbCurationCredential()) return;
+    const cached = typeof getCachedCuratedCategory === 'function' ? getCachedCuratedCategory(snapshot, kind, categoryId) : null;
+    if (cached?.length) { setCuratedCategory(cached); return; }
+    const controller = new AbortController();
+    if (typeof curateCategoryFromCatalog === 'function') {
+      void curateCategoryFromCatalog(kind, categoryId, category.name, readModel, toViewModel, storage, 48, controller.signal)
+        .then(next => { if (!controller.signal.aborted && next.length) setCuratedCategory(next); })
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, [collection, categoryId, category, snapshot, kind, readModel, toViewModel]);
+  const ordered = useMemo(() => {
+    const base = orderCategoryItems(browse.items.map(toViewModel), heading, collection ? gridSeed : seed);
+    if (!collection || !curatedCategory?.length) return base;
+    const curatedIds = new Set(curatedCategory.map(item => item.id));
+    return [...curatedCategory, ...base.filter(item => !curatedIds.has(item.id))];
+  }, [browse.items, toViewModel, heading, seed, collection, gridSeed, curatedCategory]);
   const [seenOrder,setSeenOrder]=useState<{key:string;ids:string[]}>({key:'',ids:[]});
-  const orderKey=JSON.stringify([snapshot,kind,categoryId]);
+  const orderKey=JSON.stringify([snapshot,kind,categoryId,Boolean(curatedCategory?.length)]);
   const items=useMemo(()=>{
     if(!collection||seenOrder.key!==orderKey)return ordered;
     const byId=new Map(ordered.map(item=>[item.id,item])),retained=seenOrder.ids.filter(id=>byId.has(id)),known=new Set(retained);
@@ -80,11 +105,36 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
     initialItems: (movie ? readModel.moviesByCategoryId.get(cat.id) : readModel.seriesByCategoryId.get(cat.id))
       ?.slice(0, 20).map(toViewModel),
   })), [categories, movie, readModel, toViewModel]);
+  const [curatedFeatured, setCuratedFeatured] = useState<CatalogItemViewModel[] | null>(() =>
+    !collection && typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshot, kind) : null
+  );
+  useEffect(() => {
+    if (collection) return;
+    const storage = getClientBootstrapService().getStorage();
+    if (typeof setCurationStorage === 'function') setCurationStorage(storage);
+    const cached = typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshot, kind) : null;
+    if (cached?.length) { setCuratedFeatured(cached); return; }
+    if (typeof hasTmdbCurationCredential !== 'function' || !hasTmdbCurationCredential()) return;
+    const controller = new AbortController();
+    const onReady = () => {
+      const next = typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshot, kind) : null;
+      if (next?.length) setCuratedFeatured(next);
+    };
+    window.addEventListener(TMDB_CURATION_EVENT, onReady);
+    if (typeof curateFeaturedFromCatalog === 'function') {
+      void curateFeaturedFromCatalog(kind, readModel, toViewModel, storage, controller.signal)
+        .then(next => { if (!controller.signal.aborted && next.length) setCuratedFeatured(next); })
+        .catch(() => {});
+    }
+    return () => { controller.abort(); window.removeEventListener(TMDB_CURATION_EVENT, onReady); };
+  }, [collection, snapshot, kind, readModel, toViewModel]);
   const featured = useMemo(() => {
     if (collection) return [];
-    const initial = (movie ? readModel.catalog.movies : readModel.catalog.series).slice(0, 20).map(toViewModel);
-    return movie ? initial : prioritizeSeries(recentSeries, initial, 20);
-  }, [collection, movie, readModel, toViewModel, recentSeries]);
+    const base = curatedFeatured?.length
+      ? curatedFeatured
+      : (movie ? readModel.catalog.movies : readModel.catalog.series).slice(0, 20).map(toViewModel);
+    return movie ? base : prioritizeSeries(recentSeries, base, 20);
+  }, [collection, movie, readModel, toViewModel, recentSeries, curatedFeatured]);
   const renderRail = ({ category: cat, initialItems }: typeof rails[number]) => <AsyncCategoryRail key={`${snapshot}:${kind}:${cat.id}`}
     id={`browse-${kind}-${cat.id}`} title={cat.name} kind={kind} categoryId={cat.id} initialItems={initialItems}
     readModel={readModel} browseService={railService} queue={queue} maxItems={20} loadWhenVisible

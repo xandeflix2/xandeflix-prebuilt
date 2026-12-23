@@ -3,7 +3,7 @@ import { chooseArtworkUri, displayArtworkUri } from '../../artwork/artwork-uri.t
 import { artworkIdentityKey, tmdbPosterPath, type ArtworkIdentity } from '../../artwork/tmdb-metadata.service.ts';
 import { useArtworkMetadataState } from '../hooks/useArtworkMetadata.ts';
 import { loadImage, reserveHeroImageSlot, isImageReady, invalidateLoadedImage } from '../../artwork/image-load-queue.ts';
-import { invalidateCachedArtworkUri } from '../../artwork/artwork-file-cache.ts';
+import { invalidateCachedArtworkUri, peekCachedArtworkUri } from '../../artwork/artwork-file-cache.ts';
 import { observeArtwork } from '../../artwork/artwork-visibility.ts';
 import { seriesPosterClaims } from '../../artwork/series-poster-claims.ts';
 import { chooseDetailBackdropUri, isHorizontalDetailBackdrop } from '../../artwork/detail-backdrop.ts';
@@ -114,6 +114,25 @@ function ArtworkImage({ uri, fallbackUri, identity, title, kind = 'poster', clas
     <div className="artwork-fallback-icon">{kind === 'backdrop' ? '🎬' : kind === 'thumbnail' ? '📺' : '🎥'}</div>
     <span className="artwork-fallback-title">{title}</span>
   </div>;
+}
+
+export function searchArtworkReadinessRank(posterUri: string | undefined): 0 | 1 | 2 | 3 {
+  const uri = displayArtworkUri(posterUri, 'poster');
+  if (!uri) return 3;
+  if (isImageReady(uri) || Boolean(peekCachedArtworkUri(uri))) return 0;
+  if (tmdbPosterPath(uri)) return 1;
+  return 2;
+}
+
+export function prioritizeSearchArtwork(posterUris: readonly (string | undefined)[], limit = 15): void {
+  let queued = 0;
+  for (const raw of posterUris) {
+    if (queued >= limit) break;
+    const uri = displayArtworkUri(raw, 'poster');
+    if (!uri || isImageReady(uri)) continue;
+    queued++;
+    void loadImage(uri, true);
+  }
 }
 
 export const Artwork = React.memo<ArtworkProps>(function Artwork(props) {

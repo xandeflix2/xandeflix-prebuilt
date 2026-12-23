@@ -1,4 +1,4 @@
-﻿import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {CastMember} from '../../artwork/series-presentation.service.ts';
 import {personMetadataService,type PersonProfile} from '../../artwork/tmdb-person.service.ts';
@@ -47,7 +47,12 @@ export function ActorDetailPage({person,readModel,onClose,onSelectItem}:Props):R
   };
   const again=<button type="button" className="focusable-item btn-secondary" onClick={()=>retry(n=>n+1)}>Tentar novamente</button>;
   const dateLabel=(value:string)=>value.split('-').reverse().join('/');
+  const eligibleCredits=(data?.credits||[]).filter(c=>Boolean(c.backdropPath)&&!c.uncredited);
+  const leadCredits=eligibleCredits.filter(c=>typeof c.order==='number'&&c.order<=2);
+  const bestCredit=[...(leadCredits.length?leadCredits:eligibleCredits)].sort((a,b)=>(b.popularity??0)-(a.popularity??0)||(a.order??999)-(b.order??999))[0];
+  const backdropUri=(bestCredit?.backdropPath?'https://image.tmdb.org/t/p/w780'+bestCredit.backdropPath:undefined)||local?.items?.find(i=>i.backdropUri)?.backdropUri||data?.profileUri||person.profileUri;
   return createPortal(<main ref={page} className="actor-detail-page" aria-label={'Sobre '+(data?.name||person.name)} onKeyDown={keyboard} onFocusCapture={event=>{lastFocus.current=event.target as HTMLElement;}}>
+    {backdropUri?<div className="actor-page-backdrop" aria-hidden="true"><img className="actor-page-backdrop-img" src={backdropUri} alt="" referrerPolicy="no-referrer" onError={event=>{event.currentTarget.style.display='none';}}/><div className="actor-page-backdrop-scrim"/></div>:null}
     <div className="actor-profile-top">
       {(data?.profileUri||person.profileUri)?<img key={data?.profileUri||person.profileUri} className="actor-portrait" src={data?.profileUri||person.profileUri} alt={data?.name||person.name} referrerPolicy="no-referrer" onError={event=>{event.currentTarget.style.visibility='hidden';}}/>:null}
       <div className="actor-biography"><h1 ref={entry} className="focusable-item actor-name" tabIndex={0}>{data?.name||person.name}</h1>

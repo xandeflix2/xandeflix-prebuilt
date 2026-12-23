@@ -25,3 +25,14 @@ export function orderCategoryItems<T>(items: readonly T[], categoryName: string,
   }
   return ordered;
 }
+
+export {
+  curateFeaturedFromCatalog,
+  curateCategoryFromCatalog,
+  curateItemsWithTmdb,
+  getCachedCuratedFeatured,
+  getCachedCuratedCategory,
+  setCurationStorage,
+  hasTmdbCurationCredential,
+  TMDB_CURATION_EVENT,
+} from './tmdb-curation.service.ts';

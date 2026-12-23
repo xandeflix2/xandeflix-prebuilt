@@ -14,6 +14,7 @@ export type AppView =
   | 'series'
   | 'live'
   | 'search'
+  | 'saved'
   | 'movie-detail'
   | 'series-detail'
   | 'debug-source-setup'
@@ -49,6 +50,7 @@ export function createInitialRoute(): NavigationState {
       'series',
       'live',
       'search',
+      'saved',
     'activation',
     'activate-device',
     'settings',

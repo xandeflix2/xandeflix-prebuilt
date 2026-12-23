@@ -1,7 +1,10 @@
 package com.xandeflix.prebuilt.artwork;
 
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.Build;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.*;
@@ -13,11 +16,63 @@ public class ArtworkCachePlugin extends Plugin {
     private final ThreadPoolExecutor executor=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(64),new ThreadPoolExecutor.AbortPolicy());
     private ArtworkDiskCache cache;
+    private boolean isFireTvLowRamDevice() {
+        return "Amazon".equalsIgnoreCase(Build.MANUFACTURER)
+                && getContext() != null
+                && (getContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+    private static void downsampleForFireTv(File image, int width, int height) {
+        int maxDim = height >= width ? 360 : 780;
+        if (width <= maxDim && height <= maxDim) return;
+        int sample = 1;
+        while ((width / (sample * 2)) >= maxDim || (height / (sample * 2)) >= maxDim) sample *= 2;
+        Bitmap decoded = null;
+        Bitmap scaled = null;
+        try {
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = sample;
+            decodeOpts.inPreferredConfig = Bitmap.Config.RGB_565;
+            decoded = BitmapFactory.decodeFile(image.getAbsolutePath(), decodeOpts);
+            if (decoded == null) return;
+            int dw = decoded.getWidth(), dh = decoded.getHeight();
+            Bitmap outBitmap = decoded;
+            if (dw > maxDim || dh > maxDim) {
+                float scale = Math.min((float) maxDim / dw, (float) maxDim / dh);
+                int tw = Math.max(1, Math.round(dw * scale));
+                int th = Math.max(1, Math.round(dh * scale));
+                scaled = Bitmap.createScaledBitmap(decoded, tw, th, true);
+                outBitmap = scaled;
+            }
+            File tmp = new File(image.getAbsolutePath() + ".down");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                if (outBitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)) {
+                    fos.flush();
+                } else {
+                    tmp.delete();
+                    return;
+                }
+            }
+            if (tmp.length() > 0 && tmp.length() < image.length()) {
+                if (!tmp.renameTo(image)) {
+                    image.delete();
+                    tmp.renameTo(image);
+                }
+            } else {
+                tmp.delete();
+            }
+        } catch (Throwable ignored) {
+            // Keep original validated image if downsampling fails.
+        } finally {
+            if (scaled != null && scaled != decoded) scaled.recycle();
+            if (decoded != null) decoded.recycle();
+        }
+    }
     @PluginMethod public void get(PluginCall call) {
         String uri=call.getString("uri");
         String scope=call.getString("scope", "legacy");
         if(scope==null || !(scope.equals("legacy") || scope.matches("s_[A-Za-z0-9_-]{8,80}"))) {call.reject("CACHE_INVALID_SCOPE");return;}
         if(uri==null || !(uri.startsWith("https://") || uri.startsWith("http://"))) {call.reject("CACHE_INVALID_URI");return;}
+        final boolean fireTvLowRam = isFireTvLowRamDevice();
         synchronized(this) { if(cache==null)cache=new ArtworkDiskCache(new File(getContext().getCacheDir(),"artwork-v1"),
                 150L*1024*1024,1000,30L*24*60*60*1000,8L*1024*1024); }
         try {File hit=cache.getCached(uri,scope,System.currentTimeMillis());if(hit!=null){resolve(call,hit);return;}}
@@ -27,7 +82,9 @@ public class ArtworkCachePlugin extends Plugin {
                 File file=cache.get(uri,scope,System.currentTimeMillis(),ArtworkCachePlugin::fetch,image -> {
                     BitmapFactory.Options options=new BitmapFactory.Options(); options.inJustDecodeBounds=true;
                     BitmapFactory.decodeFile(image.getAbsolutePath(),options);
-                    return options.outWidth>0 && options.outHeight>0 && (long)options.outWidth*options.outHeight<=80_000_000;
+                    boolean valid = options.outWidth>0 && options.outHeight>0 && (long)options.outWidth*options.outHeight<=80_000_000;
+                    if (valid && fireTvLowRam) downsampleForFireTv(image, options.outWidth, options.outHeight);
+                    return valid;
                 });
                 resolve(call,file);
             } catch(Exception ignored) {

@@ -25,6 +25,7 @@ import {
   type SanitizedTransportObservation,
 } from './device-direct-fetch.ts';
 import type { SegmentedCatalogProvenance } from '../bootstrap/storage/storage.interface.ts';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { deriveDirectoryRuntimeConfig } from './source-directory-api.ts';
 
 export const MANAGED_FETCH_TO_STAGING_LOCK_ID = 'MANAGED_FETCH_TO_STAGING_LOCK_V1';
@@ -35,6 +36,113 @@ export const DOUBLE_STAGING_REMOVED = true;
 
 // TEMPORARY C11 pre-import diagnostic; remove after master adjudication.
 const TEMPORARY_SUPPRESS_CATALOG_IMPORT_AT_PRE_IMPORT_BOUNDARY = false;
+
+const DIRECTORY_FALLBACK_ACTIONS = new Set([
+  'handshake', 'get_vod_streams', 'get_series', 'get_live_categories',
+  'get_live_streams', 'get_vod_categories', 'get_series_categories', 'normalize',
+]);
+const DIRECTORY_FALLBACK_CODES = new Set([
+  'DIRECTORY_JSON_TOO_LARGE', 'DIRECTORY_JSON_FETCH_FAILED', 'DIRECTORY_JSON_INVALID',
+  'DIRECTORY_STREAM_INVALID', 'DIRECTORY_SOURCE_UNSUPPORTED', 'DIRECTORY_ACTION_INVALID',
+  'XTREAM_LIST_INVALID', 'XTREAM_LIST_FETCH_FAILED', 'HANDSHAKE_AUTH_REJECTED',
+  'STREAMED_VOD_RAW_LIMIT', 'STREAMED_VOD_ROW_LIMIT', 'STREAMED_VOD_PROJECTED_LIMIT',
+  'STREAMED_VOD_COUNT_LIMIT', 'STREAMED_VOD_DEPTH_LIMIT', 'STREAMED_VOD_ROW_INVALID',
+  'STREAMED_VOD_JSON_INVALID', 'STREAMED_VOD_FETCH_FAILED', 'STREAMED_VOD_CLEANUP_FAILED',
+  'STREAMED_DIR_RAW_LIMIT', 'STREAMED_DIR_ROW_LIMIT', 'STREAMED_DIR_PROJECTED_LIMIT',
+  'STREAMED_DIR_COUNT_LIMIT', 'STREAMED_DIR_DEPTH_LIMIT', 'STREAMED_DIR_ROW_INVALID',
+  'STREAMED_DIR_JSON_INVALID', 'STREAMED_DIR_FETCH_FAILED', 'STREAMED_DIR_CLEANUP_FAILED',
+]);
+
+const DIRECTORY_FALLBACK_DETAILS = new Set([
+  'NOT_ARRAY', 'ROW_NOT_OBJECT', 'INVALID_ID', 'INVALID_TITLE', 'DUPLICATE_ID',
+  'DUPLICATE_SAME_CATEGORY', 'DUPLICATE_CONFLICT',
+]);
+
+interface SanitizedDirectoryFallbackEntry {
+  action: string;
+  errorCode: string;
+  detail?: string;
+  rowCount?: number;
+  rawBytes?: number;
+  badCount?: number;
+  detailCounts?: Record<string, number>;
+}
+
+function sanitizeSafeInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function sanitizeDetailCounts(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const n = sanitizeSafeInt(v);
+    if (DIRECTORY_FALLBACK_DETAILS.has(k) && n !== undefined && n > 0) out[k] = n;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeDirectoryFallbackCode(code: unknown): string {
+  return typeof code === 'string' && DIRECTORY_FALLBACK_CODES.has(code) ? code : 'UNKNOWN_DIRECTORY_ERROR';
+}
+
+function sanitizeDirectoryFallbackEntry(raw: {
+  directoryAction?: unknown;
+  action?: unknown;
+  message?: unknown;
+  errorCode?: unknown;
+  directoryDetail?: unknown;
+  detail?: unknown;
+  directoryRowCount?: unknown;
+  rowCount?: unknown;
+  directoryRawBytes?: unknown;
+  rawBytes?: unknown;
+  directoryBadCount?: unknown;
+  badCount?: unknown;
+  directoryDetailCounts?: unknown;
+  detailCounts?: unknown;
+} | null | undefined): SanitizedDirectoryFallbackEntry {
+  const rawAction = raw?.directoryAction ?? raw?.action;
+  const action = typeof rawAction === 'string' && DIRECTORY_FALLBACK_ACTIONS.has(rawAction) ? rawAction : 'unknown';
+  const errorCode = sanitizeDirectoryFallbackCode(raw?.message ?? raw?.errorCode);
+  const rawDetail = raw?.directoryDetail ?? raw?.detail;
+  const detail = typeof rawDetail === 'string' && DIRECTORY_FALLBACK_DETAILS.has(rawDetail) ? rawDetail : undefined;
+  const rowCount = sanitizeSafeInt(raw?.directoryRowCount ?? raw?.rowCount);
+  const rawBytes = sanitizeSafeInt(raw?.directoryRawBytes ?? raw?.rawBytes);
+  const badCount = sanitizeSafeInt(raw?.directoryBadCount ?? raw?.badCount);
+  const detailCounts = sanitizeDetailCounts(raw?.directoryDetailCounts ?? raw?.detailCounts);
+  return {
+    action,
+    errorCode,
+    ...(detail ? { detail } : {}),
+    ...(rowCount !== undefined ? { rowCount } : {}),
+    ...(rawBytes !== undefined ? { rawBytes } : {}),
+    ...(badCount !== undefined ? { badCount } : {}),
+    ...(detailCounts ? { detailCounts } : {}),
+  };
+}
+
+function sanitizeDirectoryFallbackTelemetry(error: unknown): SanitizedDirectoryFallbackEntry & { failures?: SanitizedDirectoryFallbackEntry[] } {
+  const err = error as Record<string, unknown> | null;
+  const base = sanitizeDirectoryFallbackEntry(err);
+  const rawFailures = err?.directoryFailures;
+  const failures = Array.isArray(rawFailures)
+    ? rawFailures.slice(0, 6).map(item => sanitizeDirectoryFallbackEntry(item as Record<string, unknown>))
+    : undefined;
+  return { ...base, ...(failures && failures.length > 0 ? { failures } : {}) };
+}
+
+function recordSanitizedDirectoryFallback(payload: { hasDirectoryConfig: boolean } & SanitizedDirectoryFallbackEntry & { failures?: SanitizedDirectoryFallbackEntry[] }): void {
+  const safe = { ...payload, at: new Date().toISOString() };
+  console.warn('[DIRECTORY_ROOTS_FALLBACK]', JSON.stringify(safe));
+  void Filesystem.writeFile({
+    path: 'prebuilt/last_directory_fallback.json',
+    directory: Directory.Data,
+    data: JSON.stringify(safe),
+    encoding: Encoding.UTF8,
+    recursive: true,
+  }).catch(() => {});
+}
 
 export type ManagedStagingErrorCode =
   | 'SOURCE_MODE_NOT_MANAGED'
@@ -287,7 +395,16 @@ export class ManagedSourceStagingOrchestrator {
           imported = await this.importer.importXtream(directoryConfig, {
             ...requestOptions, directoryRoots: true,
           });
-        } catch {
+          if (!imported.success) {
+            recordSanitizedDirectoryFallback({
+              hasDirectoryConfig: true,
+              action: 'handshake',
+              errorCode: sanitizeDirectoryFallbackCode(imported.error),
+            });
+          }
+        } catch (directoryError) {
+          const telemetry = sanitizeDirectoryFallbackTelemetry(directoryError);
+          recordSanitizedDirectoryFallback({ hasDirectoryConfig: true, ...telemetry });
           imported = { success: false, error: 'REAL_SOURCE_FETCH_FAILED', errorStage: 'FETCH' };
         }
         if (!imported.success && inventory?.directoryRoots === 'PREFER') {
@@ -298,6 +415,13 @@ export class ManagedSourceStagingOrchestrator {
       } else if (inventory?.directoryRoots === 'REQUIRE') {
         imported = { success: false, error: 'REAL_SOURCE_FETCH_FAILED', errorStage: 'FETCH' };
       } else {
+        if (inventory?.directoryRoots === 'PREFER') {
+          recordSanitizedDirectoryFallback({
+            hasDirectoryConfig: false,
+            action: 'derive',
+            errorCode: 'DIRECTORY_SOURCE_UNSUPPORTED',
+          });
+        }
         imported = record.protocol === 'M3U'
           ? await this.importer.importM3u(runtimeConfig, requestOptions)
           : await this.importer.importXtream(runtimeConfig, requestOptions);

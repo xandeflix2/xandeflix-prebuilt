@@ -40,19 +40,26 @@ export class TmdbSimilarService {
           this.genreLists.set(type, genres);
         }
         const rows: SimilarMetadata[] = [];
-        for (let page = 1; page <= 3; page++) {
-          const result = await this.request(`${type}/${id}/similar`, page);
+        const seenIds = new Set<number>();
+        const ingest = (result: Json) => {
           const values = Array.isArray(result.results) ? result.results.slice(0, 20) : [];
           for (const raw of values) {
             const v = object(raw);
-            if (!Number.isSafeInteger(v.id) || Number(v.id) <= 0 || v.adult === true) continue;
+            if (!Number.isSafeInteger(v.id) || Number(v.id) <= 0 || v.adult === true || seenIds.has(Number(v.id))) continue;
+            seenIds.add(Number(v.id));
             const text = (field: string) => typeof v[field] === 'string' ? String(v[field]).slice(0, 200) : '';
             rows.push({ id: Number(v.id), title: text('title'), original_title: text('original_title'),
               release_date: text('release_date'), name: text('name'), original_name: text('original_name'),
               first_air_date: text('first_air_date'), poster_path: /^\/[\w.-]+$/.test(text('poster_path')) ? text('poster_path') : undefined,
               genres: Array.isArray(v.genre_ids) ? v.genre_ids.slice(0, 10).flatMap(id => genres!.has(Number(id)) ? [genres!.get(Number(id))!] : []) : [] });
           }
-          if (values.length < 20 || page >= Number(result.total_pages || 1)) break;
+          return values.length;
+        };
+        try { ingest(await this.request(`${type}/${id}/recommendations`, 1)); } catch { /* fall back to similar */ }
+        for (let page = 1; page <= 2; page++) {
+          const result = await this.request(`${type}/${id}/similar`, page);
+          const count = ingest(result);
+          if (count < 20 || page >= Number(result.total_pages || 1)) break;
         }
         this.cache.delete(identity); this.cache.set(identity, { expires: this.now() + (rows.length ? 1800000 : 180000), rows });
         while (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value!);
@@ -95,6 +102,20 @@ export function similarGenreLookup(rows: readonly SimilarMetadata[]) {
     const candidates = [...new Set(names.get(key(identity.title)) || [])];
     const match = selectTmdbMatch(identity, candidates as unknown as Json[]);
     return match ? ids.get(Number(match.id))?.genres || [] : [];
+  };
+}
+
+export function similarRankLookup(rows: readonly SimilarMetadata[]) {
+  const rankById = new Map(rows.map((row, idx) => [row.id, idx]));
+  const names = new Map<string, SimilarMetadata[]>();
+  for (const row of rows) for (const title of new Set([row.title, row.original_title, row.name, row.original_name].filter(Boolean))) {
+    const normalized = key(title); names.set(normalized, [...(names.get(normalized) || []), row]);
+  }
+  return (identity: ArtworkIdentity): number | undefined => {
+    if (identity.tmdbId && rankById.has(Number(identity.tmdbId))) return rankById.get(Number(identity.tmdbId));
+    const candidates = [...new Set(names.get(key(identity.title)) || [])];
+    const match = selectTmdbMatch(identity, candidates as unknown as Json[]);
+    return match ? rankById.get(Number(match.id)) : undefined;
   };
 }
 

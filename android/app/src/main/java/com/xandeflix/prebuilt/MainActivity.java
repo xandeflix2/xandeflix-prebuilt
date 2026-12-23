@@ -284,9 +284,42 @@ public class MainActivity extends BridgeActivity {
         if (hasWindowFocus()) restoreUiOrientation();
     }
 
+    private boolean isFireTvDevice() {
+        return "Amazon".equalsIgnoreCase(Build.MANUFACTURER)
+                && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    private void unbindIdleCustomTabsOnFireTv() {
+        if (!isFireTvDevice() || getBridge() == null) return;
+        try {
+            com.getcapacitor.PluginHandle handle = getBridge().getPlugin("Browser");
+            if (handle == null || handle.getInstance() == null) return;
+            java.lang.reflect.Method pause = handle.getInstance().getClass().getDeclaredMethod("handleOnPause");
+            pause.setAccessible(true);
+            pause.invoke(handle.getInstance());
+        } catch (Throwable ignored) {
+            // Optional Fire TV RAM relief; Browser.open() still launches normally without pre-binding.
+        }
+    }
+
+    @Override
+    public void unbindService(android.content.ServiceConnection conn) {
+        try {
+            super.unbindService(conn);
+        } catch (IllegalArgumentException e) {
+            if (isFireTvDevice() && e.getMessage() != null && e.getMessage().contains("Service not registered")) {
+                Log.i("XF_FIRETV_TRIM", "Ignored duplicate unbindService after Fire TV CustomTabs relief");
+                return;
+            }
+            throw e;
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        XandeflixApplication.setFireTvForeground(isFireTvDevice());
+        unbindIdleCustomTabsOnFireTv();
         restoreUiOrientation();
         applyAppSystemUiPolicy(getWindow(), !appIntroComplete);
         if (appIntro != null && !appIntroComplete) appIntro.onResume();
@@ -346,15 +379,18 @@ public class MainActivity extends BridgeActivity {
         if (!pip && hasWindowFocus()) restoreUiOrientation();
     }
     @Override public void onStop() {
+        XandeflixApplication.setFireTvForeground(false);
         if (appIntro != null && !appIntroComplete) appIntro.background();
         super.onStop();NativeAndroidPlayerPlugin plugin=nativePlayerPlugin();
         if(plugin!=null)plugin.onHostStopped();
     }
     @Override public void onPause() {
+        XandeflixApplication.setFireTvForeground(false);
         if (appIntro != null && !appIntroComplete) appIntro.background();
         super.onPause();
     }
     @Override public void onDestroy() {
+        XandeflixApplication.setFireTvForeground(false);
         destroying = true;
         if (appIntro != null) appIntro.background();
         introCompletionListener = null;
@@ -362,8 +398,12 @@ public class MainActivity extends BridgeActivity {
         super.onDestroy();
     }
     @Override public void onTrimMemory(int level) {
-        super.onTrimMemory(level);
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && appIntro != null && !appIntroComplete)
             appIntro.finish(AppIntroPolicy.Reason.LOW_MEMORY, true);
+        if (isFireTvDevice() && XandeflixApplication.isFireTvForeground()) {
+            Log.i("XF_FIRETV_TRIM", "Suppressed foreground Activity.onTrimMemory level=" + level);
+            return;
+        }
+        super.onTrimMemory(level);
     }
 }

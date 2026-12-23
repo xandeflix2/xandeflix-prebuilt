@@ -134,7 +134,8 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     if (key === 'ArrowDown') return focusableSibling(current, true);
     if (key === 'ArrowUp') return focusableSibling(current, false);
   }
-  const pageBack = sideMenu ? sideShell?.querySelector<HTMLElement>('.page-back-row .focusable-item') : null;
+  const rawPageBack = sideMenu ? sideShell?.querySelector<HTMLElement>('.page-back-row .focusable-item') : null;
+  const pageBack = rawPageBack && isFocusable(rawPageBack) && rawPageBack.getClientRects().length > 0 ? rawPageBack : null;
   const parentalPage = !current.closest('.modal-content, .player-overlay')
     ? current.closest('.parental-page') : null;
   if (parentalPage && !current.closest('.catalog-grid')) return parentalDpadTarget(parentalPage, current, key, pageBack || null, sideMenu);
@@ -220,7 +221,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     if (key === 'ArrowDown') return rail?rememberedRailCard(rail):null;
     if (key === 'ArrowLeft') return sideMenu || rail?.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])') || null;
     if (key === 'ArrowUp') {
-      return adjacentRailTarget(current, false, true) || pageHeroTarget(current) || sideMenu || null;
+      return adjacentRailTarget(current, false, false) || pageHeroTarget(current) || sideMenu || null;
     }
   }
   // 1. FAST-PATH: Trilhas Horizontais de Mídia (.media-rail-track)
@@ -230,7 +231,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     if (key === 'ArrowLeft') return focusableSibling(current, false) || sideMenu;
 
     if (key === 'ArrowDown') {
-      return adjacentRailTarget(current, true);
+      return adjacentRailTarget(current, true, true);
     }
 
     if (key === 'ArrowUp') {
@@ -238,7 +239,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
       if (currentRail) {
         const viewAll = currentRail.querySelector<HTMLElement>('.rail-view-all');
         if (isFocusable(viewAll)) return viewAll;
-        const previous = adjacentRailTarget(current, false);
+        const previous = adjacentRailTarget(current, false, false);
         if (previous) return previous;
 
         // Não há rail anterior: subida para o Hero ou Header
@@ -253,6 +254,33 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
       }
       return null;
     }
+  }
+
+  // 0. FAST-PATH: Prime Video TV top bar (.tv-top-nav)
+  const tvTopNav = current.closest('.tv-top-nav');
+  if (tvTopNav) {
+    const items = Array.from(tvTopNav.querySelectorAll<HTMLElement>('.focusable-item')).filter(isFocusable);
+    const idx = items.indexOf(current);
+    if (key === 'ArrowRight') return idx >= 0 && idx + 1 < items.length ? items[idx + 1] : current;
+    if (key === 'ArrowLeft') {
+      if (idx > 0) return items[idx - 1];
+      const railMenu = document.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn')
+        || document.querySelector<HTMLElement>('.tv-side-rail .focusable-item');
+      return railMenu && isFocusable(railMenu) ? railMenu : current;
+    }
+    if (key === 'ArrowUp') return current;
+    if (key === 'ArrowDown') {
+      if (previousContent?.isConnected && isFocusable(previousContent) && !previousContent.closest('.tv-top-nav, .tv-side-rail') && previousContent.getClientRects().length > 0) {
+        return previousContent;
+      }
+      const heroBtn = document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled])');
+      if (heroBtn && isFocusable(heroBtn)) return heroBtn;
+      const firstRailCard = document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])');
+      if (firstRailCard && isFocusable(firstRailCard)) return firstRailCard;
+      const firstMain = document.querySelector<HTMLElement>('main .focusable-item:not([disabled])');
+      if (firstMain && isFocusable(firstMain)) return firstMain;
+    }
+    return null;
   }
 
   // 2. FAST-PATH: Header / Navegação Superior (.header-nav, .app-header)
@@ -314,6 +342,10 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
   // 3. FAST-PATH: Hero Banner (.hero-banner)
   if (current.closest('.hero-banner')) {
     if (key === 'ArrowUp') {
+      const tvTopActive = document.querySelector<HTMLElement>('.tv-top-nav .nav-link.active')
+        || document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]');
+      if (tvTopActive && isFocusable(tvTopActive)) return tvTopActive;
+      if (sideShell) return current;
       const headerActive = document.querySelector<HTMLElement>('.header-nav .nav-link.active');
       if (headerActive && isFocusable(headerActive)) return headerActive;
 
@@ -322,8 +354,12 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     }
 
     if (key === 'ArrowDown') {
+      const firstRailTitle = document.querySelector<HTMLElement>('.media-rail .rail-view-all:not([disabled])');
+      if (firstRailTitle && isFocusable(firstRailTitle)) return firstRailTitle;
       const firstRailCard = document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])');
       if (firstRailCard && isFocusable(firstRailCard)) return firstRailCard;
+      const firstGridCard = document.querySelector<HTMLElement>('.catalog-grid .focusable-item:not([disabled])');
+      if (firstGridCard && isFocusable(firstGridCard)) return firstGridCard;
     }
   }
 
@@ -361,6 +397,8 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
         if (index - columns >= 0) {
           return cards[index - columns];
         }
+        const heroBtn = pageHeroTarget(current);
+        if (heroBtn && isFocusable(heroBtn)) return heroBtn;
         const firstFilter = document.querySelector<HTMLElement>('.filter-bar .focusable-item');
         if (firstFilter && isFocusable(firstFilter)) return firstFilter;
         if (pageBack && isFocusable(pageBack)) return pageBack;
@@ -441,6 +479,7 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
     scrollFrameRef.current = requestAnimationFrame(() => {
       scrollFrameRef.current = 0;
       if (!target.isConnected || document.activeElement !== target) return;
+      if (target.closest('.tv-top-nav, .tv-side-rail')) return;
       const sideShell = target.closest('.app-shell--side-nav');
       if (sideShell && target.closest('.app-header')) {
         const panel = target.closest<HTMLElement>('.app-header')!;
@@ -449,8 +488,12 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
         else if (rect.bottom > bounds.bottom - 6) panel.scrollTop += rect.bottom - bounds.bottom + 6;
         return;
       }
-      const pageHero = target.closest<HTMLElement>('.home-page .hero-banner, .movies-page .hero-banner, .series-page .hero-banner')
+      const pageHero = target.closest<HTMLElement>('.home-page .hero-banner, .movies-page .hero-banner, .series-page .hero-banner, .home-collection-page .hero-banner, .category-collection-page .hero-banner')
         || (!target.closest('.modal-content, .player-overlay') ? target.closest<HTMLElement>('.detail-page--wide .detail-hero-wide') : null);
+      if (pageHero?.closest('.home-collection-page, .category-collection-page')) {
+        window.scrollTo({ top: 0, left: window.scrollX, behavior: 'auto' });
+        return;
+      }
       if (pageHero && target.closest('.app-shell--fire-stick')) {
         // Fire WebView can consume the page inset despite scroll-margin-top.
         const inset = parseFloat(getComputedStyle(pageHero).scrollMarginTop) || 0;
@@ -490,11 +533,12 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
 
       if (!isAlreadyFocused) {
         const first =
+          document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]:not([disabled])') ||
           document.querySelector<HTMLElement>('.header-nav .nav-link.active') ||
           document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled])') ||
           document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])') ||
           document.querySelector<HTMLElement>('.focusable-item:not([disabled]):not([aria-hidden="true"])');
-        first?.focus();
+        first?.focus({ preventScroll: true });
       }
     }, 50);
 
@@ -582,7 +626,7 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
     const handleHeroFocus = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLElement) || !target.closest('.app-shell--fire-stick')
-        || !(target.closest('.home-page .hero-banner, .movies-page .hero-banner, .series-page .hero-banner')
+        || !(target.closest('.home-page .hero-banner, .movies-page .hero-banner, .series-page .hero-banner, .home-collection-page .hero-banner, .category-collection-page .hero-banner')
           || (!target.closest('.modal-content, .player-overlay') && target.closest('.detail-page--wide .detail-hero-wide')))) return;
       scheduleScroll(target, 'ArrowUp', null);
     };

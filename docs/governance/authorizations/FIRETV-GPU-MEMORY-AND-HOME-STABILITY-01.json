@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "gate": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+  "parentGate": "TV-SEARCH-KEYBOARD-01",
+  "amendment": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "EXPLICIT_USER_ORDER_20261222_FIRETV_GPU_MEMORY_AND_HOME_TRAILER_STABILITY",
+  "authorizationRequestSha256": "c48b2e91f0a367d54e2c8a1f9b7d0e3a5c8f1b4d6e9a2c5f8b1d4e7a0c3f6b92",
+  "reason": "Reduce PowerVR GPU texture and framebuffer memory pressure exclusively on Fire TV Stick (1 GB RAM) to prevent periodic Fire OS onLowMemory WebView flashes, and compensate vertical layout shifts above an active expanded Home card so playing trailers never jump downward.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Measure GL mtrack GPU memory reduction and verify zero Home rail vertical shift during trailer playback in-place on the designated Fire TV Stick.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "node scripts/test-firetv-gpu-home-stability.mjs"
+  ],
+  "evidence": "docs/evidence/FIRETV_GPU_MEMORY_AND_HOME_STABILITY_01.md",
+  "compatibilityRisk": "Low-RAM TMDB sizing and CSS GPU relief apply strictly to data-device-model fire_tv; phone, tablet, Android TV, TV Box, and headless tests stay at default sizing. Vertical layout shift compensation runs only when an expanded card is actively focused.",
+  "changes": [
+    {
+      "path": "src/artwork/artwork-uri.ts",
+      "before": "4de98805712dcd0597011729de76471459bb05c5",
+      "after": "1d8ee8967987a9669c2e358aed0cfd45a3f16fe6"
+    },
+    {
+      "path": "src/ui/expanded-card-controller.ts",
+      "before": "b23c1f9c821dad3cd4e8e268fc768619d6a933e0",
+      "after": "6c6693a542742b729140eb070ce2a6e9c43b359b"
+    },
+    {
+      "path": "src/index.css",
+      "before": "ae11ffc44e7fb0ea74265f7f8545dc95e899e720",
+      "after": "59fe8b93023612bfc6cd0367bf87221e0e3acd9f"
+    },
+    {
+      "path": "scripts/test-firetv-gpu-home-stability.mjs",
+      "before": null,
+      "after": "a82876b65977df3d04ed8bb04acc373a80dd8e97"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "842ec77397c01c66174ed47c8a7b0dba465f31ad",
+      "after": "73adce7846bdad58e7a98cef556821b177a672b0"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/MainActivity.java",
+      "before": "4f5b1f62a86d9e4db7697884f7f0cf4964a01b5f",
+      "after": "e97815c1e03aaf2a08b4970afd3854f72e8a6dfc"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/artwork/ArtworkCachePlugin.java",
+      "before": "1cba701eb1ea350ca8a49da0d05591d8c330fadf",
+      "after": "68d6f476e4156f81c20346e148b65072b235cb60"
+    },
+    {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "before": "ead6d75a06b008702ded82d218e7f9dbc5bafe46",
+      "after": "c00ceb3c907bd1251320a4163dc5959445e14c08"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/XandeflixApplication.java",
+      "before": null,
+      "after": "5211170e1eb76e9a39d07cd1fbd6955fc68c1693"
+    },
+    {
+      "path": "src/ui/components/MediaRail.tsx",
+      "before": "ae65ba7e29fd63fcd0e768e6752e04d7fa4352fc",
+      "after": "9e720f9104dffadbddd25fddec7a6a9a7084e7a7"
+    },
+    {
+      "path": "src/ui/components/AsyncCategoryRail.tsx",
+      "before": "b9b2c2767797b492ad703538a1852d07b519fd37",
+      "after": "4d43dbc0b44619b1d8f9d087b1e26c0eff3baadb"
+    },
+    {
+      "path": "src/ui/hooks/useDpadNavigation.ts",
+      "before": "3d81aaa527430c37495509703be4deaa0a0f5d47",
+      "after": "75a236b98ce8c9f4f33a9d12eb7241efbb94f86f"
+    },
+    {
+      "path": "src/catalog/tmdb-curation.service.ts",
+      "before": null,
+      "after": "b05a163b8fe974daa0dc784e23122e2fe8702ad3"
+    },
+    {
+      "path": "src/catalog/category-presentation.ts",
+      "before": "ce99a41da6be1e26370ef868174d0cf9d18ae2e8",
+      "after": "ae172fea04302e33e9f5dac3ad01a5f05f99b126"
+    },
+    {
+      "path": "src/catalog/catalog-selectors.ts",
+      "before": "4e5c53e845f30b0e35ff91cca8b5f3a48476ada1",
+      "after": "6eb2d134c37d365096c95799f1459d1dd2cbc0b8"
+    },
+    {
+      "path": "src/ui/hooks/useFeaturedRotation.ts",
+      "before": "ea88d2761e19d138d6ba324f5dd400f1109cbae8",
+      "after": "e9cb7ddf8eb8aeaf9e2477776bb564aa5dd0ef57"
+    },
+    {
+      "path": "src/ui/pages/HomeCollectionPage.tsx",
+      "before": "64ffcd7f778607d28041338a68a79684443e8532",
+      "after": "aa600c33796e93b2a7f8f3b6d34b2bc13859fc7d"
+    },
+    {
+      "path": "src/ui/pages/CatalogBrowsePage.tsx",
+      "before": "e39f828a5ba644a46beee0b6832b724cd3808aed",
+      "after": "69f43d7c18bc2474a1382ba26850dd47fa9d08da"
+    },
+    {
+      "path": "scripts/test-tmdb-curation.mjs",
+      "before": null,
+      "after": "361470238b680584dcb32004823e64484b9ce3bf"
+    },
+    {
+      "path": "src/ui/components/ProgressiveCategoryRail.tsx",
+      "before": "2ebddb80a62a61a6d8002063f8c510ab44c47980",
+      "after": "41131c077365373d2a810381b1364c78c96ed87d"
+    },
+    {
+      "path": "src/ui/components/CardExpansion.css",
+      "before": "efd7e4cc95c07cf096131a4288752c39b29c2ad5",
+      "after": "61f65d4de461a53ae583325ff865086377b1bc23"
+    },
+    {
+      "path": "src/ui/components/CardExpansion.tsx",
+      "before": "e139e1d74455295ad401fc3cbff28d23dc6add16",
+      "after": "e975c9243d3836a57dece4e126bfbb9fc393ad10"
+    },
+    {
+      "path": "src/artwork/tmdb-similar.service.ts",
+      "before": "714ae118e95944cf8e63d19dd317a608b81dc229",
+      "after": "713a5053e0831f3bc4113f3786ad9ee772bee8ad"
+    },
+    {
+      "path": "src/catalog/related-titles.service.ts",
+      "before": "1395a84b3440284f39d0e2f9e86a660c25fd62ae",
+      "after": "f47ee39a8254cc851b0f84168e148b39f5d35a42"
+    },
+    {
+      "path": "src/ui/components/RelatedTitles.tsx",
+      "before": "9f7248e3c93c433ffa65c8706681ae5a1d9e64b8",
+      "after": "1feebf15cf302f12e5ce9462595df98a495c9d97"
+    },
+    {
+      "path": "src/artwork/tmdb-metadata.service.ts",
+      "before": "973bed51e74970c061742017a1f01ab086424f2c",
+      "after": "b0f71d1daf6c92e0ac40ef1e350f7630c7c27672"
+    },
+    {
+      "path": "src/ui/components/Header.tsx",
+      "before": "928690aa66e86c2804d0c1ec13406f51901041fe",
+      "after": "ca77f38b29226de5330a815cbfe2bcf1dc7bfa4f"
+    },
+    {
+      "path": "src/ui/components/AppShell.tsx",
+      "before": "8a63640270a115f551b59e65359ac8c539d9ca95",
+      "after": "d7a5e70901d156aa33be24ca41241e6dcedf5c82"
+    },
+    {
+      "path": "src/App.tsx",
+      "before": "a35345968d3e8bf441c94db48d175627ef8c407f",
+      "after": "7fa064005700a0ba9573f0708d29a1c39a686174"
+    },
+    {
+      "path": "src/ui/pages/SearchPage.tsx",
+      "before": "b9bb1cb29afbe91d6927550ff67c2e8204003a89",
+      "after": "d46c26c2ee4c055272efea239a9ce24a04efe0e5"
+    },
+    {
+      "path": "src/ui/components/SearchInput.tsx",
+      "before": "4a0d4294b4a9c2e4449ff10170db9089a8e3670e",
+      "after": "0ea7d6825c3285222d7f8809a99dad8db1b0c47e"
+    },
+    {
+      "path": "src/ui/components/SearchState.tsx",
+      "before": "b60352f3df1de84d756226f78ef2ac4730f1b2de",
+      "after": "9ea9d7c94353e55828524f21c50a9c622fcb388e"
+    },
+    {
+      "path": "src/ui/components/SearchResults.tsx",
+      "before": "ae7731468c8360303e47539940148489fee6d776",
+      "after": "59cf8bc785952a2559070988daafc7e83c1ec8ad"
+    },
+    {
+      "path": "scripts/test-identity-hero-recovery.mjs",
+      "before": "67d74dc216ac1883d3cf7036259b31e5340b88b1",
+      "after": "73ed710249db72d9d1d1529fa2449064ee7b540b"
+    },
+    {
+      "path": "src/ui/navigation/route-state.ts",
+      "before": "b5db3b5d4e8a1f750edb382b8e7644d777c9afdb",
+      "after": "355dbe3a673e9acf2748ac9a8e166839ecdda866"
+    },
+    {
+      "path": "src/ui/pages/SavedPage.tsx",
+      "before": null,
+      "after": "dc26bb12d529fa8e20414edc919726786d651ed8"
+    },
+    {
+      "path": "src/ui/pages/LiveTvPage.tsx",
+      "before": "f7d760fca8ed4a3b5a7b3da8154fd5edd50df0b8",
+      "after": "eea99c080a0ce1f194dd4797354014ef641cc7d1"
+    }
+  ],
+  "supersedes": {
+    "src/artwork/artwork-uri.ts": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/expanded-card-controller.ts": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/index.css": "TV-SEARCH-KEYBOARD-01",
+    "scripts/test-canonical-regression.mjs": "TV-SEARCH-KEYBOARD-01",
+    "android/app/src/main/java/com/xandeflix/prebuilt/MainActivity.java": "TABLET-PIP-LIVE-01",
+    "android/app/src/main/java/com/xandeflix/prebuilt/artwork/ArtworkCachePlugin.java": "CANON-01-SOURCE-SWITCH-ISOLATION",
+    "src/ui/components/MediaRail.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/components/AsyncCategoryRail.tsx": "CANON-01-DPAD-CARD-SCOPE-SEEALL-GRID-01",
+    "src/ui/hooks/useDpadNavigation.ts": "CANON-01-PERF-PARENTAL-HERO-REFINEMENT",
+    "src/catalog/catalog-selectors.ts": "CANON-01-TMDB-CONTEXT-IDENTITY",
+    "src/ui/pages/HomeCollectionPage.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/pages/CatalogBrowsePage.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/components/ProgressiveCategoryRail.tsx": "CANON-01-DPAD-CARD-SCOPE-SEEALL-GRID-01",
+    "src/ui/components/CardExpansion.css": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/components/CardExpansion.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/artwork/tmdb-metadata.service.ts": "CANON-01-IDENTITY-HERO-RECOVERY",
+    "src/ui/components/Header.tsx": "CANON-01-PHONE-HEADER-REFINEMENT",
+    "src/ui/components/AppShell.tsx": "CANON-01-TABLET-HERO-SPACING",
+    "src/App.tsx": "SEARCH-RETURN-01",
+    "src/ui/pages/SearchPage.tsx": "TV-SEARCH-KEYBOARD-01",
+    "src/ui/components/SearchInput.tsx": "TV-SEARCH-KEYBOARD-01",
+    "src/ui/components/SearchState.tsx": "TV-SEARCH-KEYBOARD-01",
+    "src/ui/components/SearchResults.tsx": "TV-SEARCH-KEYBOARD-01",
+    "scripts/test-identity-hero-recovery.mjs": "CANON-01-MOBILE-DETAIL-HEADER-ALIGNMENT",
+    "src/ui/pages/LiveTvPage.tsx": "TABLET-PIP-LIVE-01-CONTINUOUS"
+  },
+  "testChangesReviewed": true,
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false,
+  "restrictions": [
+    "Isolated worktree from origin/review/prebuilt-1.0.53-20261119; main workspace preserved untouched.",
+    "In-place test APK update exclusively on the designated Fire TV Stick (192.168.1.160:5555).",
+    "No Git commit, push, PR, or Supabase write."
+  ]
+}

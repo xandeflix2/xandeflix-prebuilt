@@ -11,14 +11,36 @@ export function normalizeArtworkUri(value: unknown): string | undefined {
   }
 }
 
+/** Fire TV Stick (1 GB RAM) usa variantes TMDB mais leves para reduzir pressão de GPU (GL mtrack). */
+const FIRE_TV_HARDWARE_UA_RE = /\bAFT\w*/i;
+if (typeof document !== 'undefined' && typeof navigator !== 'undefined' && FIRE_TV_HARDWARE_UA_RE.test(navigator.userAgent || '')) {
+  document.documentElement.dataset.firetvHardware = 'true';
+}
+
+export function isFireTvLowRamArtworkProfile(
+  model: string | null | undefined = typeof document !== 'undefined' ? document.documentElement?.dataset?.deviceModel : undefined,
+  userAgent: string | null | undefined = typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+): boolean {
+  return (model || '').toLowerCase() === 'fire_tv' || FIRE_TV_HARDWARE_UA_RE.test(userAgent || '');
+}
+
 /** Public TMDB resizes only; source filenames and non-TMDB URLs stay intact. */
-export function displayArtworkUri(value: string | undefined, kind: 'poster' | 'backdrop' | 'thumbnail', high = false, preview = false): string | undefined {
+export function displayArtworkUri(
+  value: string | undefined,
+  kind: 'poster' | 'backdrop' | 'thumbnail',
+  high = false,
+  preview = false,
+  lowRamProfile = isFireTvLowRamArtworkProfile(),
+): string | undefined {
   const normalized = normalizeArtworkUri(value);
   if (!normalized) return;
   const url = new URL(normalized);
   const path = url.pathname.match(/^\/t\/p\/[^/]+(\/[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp))$/i);
   if (url.hostname === 'image.tmdb.org' && path) {
-    url.pathname = `/t/p/${kind === 'backdrop' ? (preview ? 'w780' : 'w1280') : high && kind === 'poster' ? 'w780' : 'w342'}${path[1]}`;
+    const size = lowRamProfile
+      ? (kind === 'backdrop' ? (preview ? 'w300' : 'w780') : high && kind === 'poster' ? 'w342' : 'w185')
+      : (kind === 'backdrop' ? (preview ? 'w780' : 'w1280') : high && kind === 'poster' ? 'w780' : 'w342');
+    url.pathname = `/t/p/${size}${path[1]}`;
   }
   return url.href;
 }

@@ -10,7 +10,7 @@
  * - DPAD_NAVIGATION = SIM
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { CatalogReadModel } from '../../catalog/catalog-read-model.ts';
 import type { CatalogItemViewModel } from '../../catalog/catalog-view-model.ts';
 import type {
@@ -20,10 +20,11 @@ import type {
 } from '../../search/search-index.types.ts';
 import { SearchService } from '../../search/search.service.ts';
 import { getClientSearchService } from '../../search/search-client.ts';
-import { SearchInput } from '../components/SearchInput.tsx';
-import { SearchResults } from '../components/SearchResults.tsx';
+import { SearchInput, recordTvSearchHistory } from '../components/SearchInput.tsx';
+import { SearchResults, filterStrictSearchResults } from '../components/SearchResults.tsx';
 import { SearchState } from '../components/SearchState.tsx';
 import { captureSearchPosition, restoreSearchPosition, type SearchReturnPosition } from '../navigation/search-return.ts';
+import { devicePresentationStore } from '../device-presentation.ts';
 
 interface SearchPageProps {
   active?: boolean;
@@ -31,6 +32,7 @@ interface SearchPageProps {
   readModel: CatalogReadModel;
   onSelectItem: (item: CatalogItemViewModel) => void;
   onSelectLive?: (channelId: string) => void;
+  onSelectCategory?: (kind: 'movies' | 'series', categoryId: string) => void;
   searchServiceOverride?: SearchService;
 }
 
@@ -38,20 +40,30 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   readModel,
   onSelectItem,
   onSelectLive,
+  onSelectCategory,
   searchServiceOverride,
   parentalEditor = false,
   active = true,
 }) => {
+  const devicePresentation = useSyncExternalStore(
+    devicePresentationStore.subscribe,
+    devicePresentationStore.read,
+    devicePresentationStore.read,
+  );
+  const normalizedDevice = (devicePresentation || '').toLowerCase();
+  const phoneLayout = normalizedDevice === 'phone';
+  const tabletLayout = normalizedDevice === 'tablet' || phoneLayout;
   const searchService = useMemo(
     () => searchServiceOverride || getClientSearchService(),
     [searchServiceOverride]
   );
 
   const [query, setQuery] = useState('');
-  const [filterKind, setFilterKind] = useState<'all' | 'movie' | 'series'>('all');
+  const [filterKind, setFilterKind] = useState<'all' | 'movie' | 'series' | 'people'>('all');
   const [status, setStatus] = useState<SearchStatus>('SEARCH_INDEX_LOADING');
   const [results, setResults] = useState<SearchResultItem[]>([]);
-  const pendingQuery = useRef({ query: '', kind: 'all' as 'all' | 'movie' | 'series' });
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const pendingQuery = useRef({ query: '', kind: 'all' as 'all' | 'movie' | 'series' | 'people' });
 
   const rootRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<HTMLElement | null>(null);
@@ -93,7 +105,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
       if (isMounted) {
         setStatus(newStatus);
         setResults(newResults);
-        if (newStatus === 'SEARCH_READY' && pendingQuery.current.query.trim()) {
+        if (newStatus === 'SEARCH_READY' && pendingQuery.current.query.trim() && pendingQuery.current.kind !== 'people') {
           searchService.search(pendingQuery.current.query, { kind: pendingQuery.current.kind });
         }
       }
@@ -113,6 +125,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     (newQuery: string) => {
       setQuery(newQuery);
       pendingQuery.current = { query: newQuery, kind: filterKind };
+      if (filterKind === 'people') return;
       const filter: SearchFilter = {
         kind: filterKind,
       };
@@ -122,9 +135,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   );
 
   const handleFilterChange = useCallback(
-    (kind: 'all' | 'movie' | 'series') => {
+    (kind: 'all' | 'movie' | 'series' | 'people') => {
       setFilterKind(kind);
       pendingQuery.current = { query, kind };
+      if (kind === 'people') return;
       const filter: SearchFilter = {
         kind,
       };
@@ -136,31 +150,43 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const handleClear = useCallback(() => {
     setQuery('');
     pendingQuery.current.query = '';
-    if (searchService.isSearchReady()) searchService.search('');
-  }, [searchService]);
+    if (filterKind !== 'people' && searchService.isSearchReady()) searchService.search('');
+  }, [searchService, filterKind]);
 
-  const showResults = query.trim().length > 0 && status === 'SEARCH_RESULTS' && results.length > 0;
+  const filteredResults = useMemo(
+    () => (typeof filterStrictSearchResults === 'function' ? filterStrictSearchResults(query, results) : results),
+    [query, results],
+  );
+  const effectiveStatus: SearchStatus =
+    query.trim().length > 0 && status === 'SEARCH_RESULTS' && filteredResults.length === 0
+      ? 'SEARCH_NO_RESULTS'
+      : status;
+  const showResults = filterKind !== 'people' && query.trim().length > 0 && effectiveStatus === 'SEARCH_RESULTS' && filteredResults.length > 0;
 
   return (
-    <div ref={rootRef} className="search-page-container" hidden={!active}
+    <div ref={rootRef} className={`search-page-container${tabletLayout ? ' search-page-container--tablet' : ''}${phoneLayout ? ' search-page-container--phone' : ''}`} hidden={!active}
       style={active ? undefined : { display: 'none' }} aria-hidden={!active || undefined}
       onClickCapture={event => {
-        const card = (event.target as Element).closest<HTMLElement>('.media-card');
+        const card = (event.target as Element).closest<HTMLElement>('.media-card, .tablet-search-result-row');
         if (card && event.currentTarget.contains(card)) selectedRef.current = card;
       }}
       onFocusCapture={event => { selectedRef.current = event.target as HTMLElement; }}>
       <div className="search-page-top">
-        <h1 className="search-page-heading">Busca Local</h1>
-        <p className="search-page-subheading">
-          Pesquise no catálogo pré-construído instantaneamente, sem chamadas de rede.
-        </p>
+        <h1 className="search-page-heading">{tabletLayout ? 'Pesquisar' : 'Busca Local'}</h1>
+        {!tabletLayout && (
+          <p className="search-page-subheading">
+            Pesquise no catálogo pré-construído instantaneamente, sem chamadas de rede.
+          </p>
+        )}
 
         <div className="search-controls-container">
           <SearchInput
             query={query}
-            autoFocus={initialAutoFocus.current}
+            autoFocus={tabletLayout ? false : initialAutoFocus.current}
             onChange={handleQueryChange}
             onClear={handleClear}
+            historyVersion={historyVersion}
+            tabletLayout={tabletLayout}
             disabled={status === 'SEARCH_INDEX_UNAVAILABLE' || status === 'SEARCH_INDEX_INVALID'}
           />
 
@@ -193,6 +219,15 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             >
               Séries
             </button>
+            <button
+              type="button"
+              className={`focusable-item filter-chip ${filterKind === 'people' ? 'active' : ''}`}
+              onClick={() => handleFilterChange('people')}
+              role="tab"
+              aria-selected={filterKind === 'people'}
+            >
+              Elenco
+            </button>
           </div>
         </div>
       </div>
@@ -208,13 +243,41 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         {showResults ? (
           <SearchResults
             parentalEditor={parentalEditor}
-            results={results}
+            results={filteredResults}
             readModel={readModel}
-            onSelectItem={item => { rememberPosition(); onSelectItem(item); }}
+            tabletLayout={tabletLayout}
+            onApplyQuery={tabletLayout ? handleQueryChange : undefined}
+            onSelectItem={item => {
+              if (query.trim().length > 0 && item.title?.trim()) {
+                recordTvSearchHistory(item.title);
+                setHistoryVersion(v => v + 1);
+              }
+              rememberPosition();
+              onSelectItem(item);
+            }}
             onSelectLive={onSelectLive ? id => { rememberPosition(); onSelectLive(id); } : undefined}
           />
         ) : (
-          <SearchState status={status} query={query} />
+          <SearchState
+            active={active}
+            status={effectiveStatus}
+            query={query}
+            readModel={readModel}
+            filterKind={filterKind}
+            parentalEditor={parentalEditor}
+            tabletLayout={tabletLayout}
+            phoneLayout={phoneLayout}
+            historyVersion={historyVersion}
+            onApplyQuery={tabletLayout ? handleQueryChange : undefined}
+            onSelectCategory={onSelectCategory}
+            onSelectItem={item => { rememberPosition(); onSelectItem(item); }}
+            onSelectPersonName={name => {
+              if (name.trim()) {
+                recordTvSearchHistory(name);
+                setHistoryVersion(v => v + 1);
+              }
+            }}
+          />
         )}
       </div>
     </div>

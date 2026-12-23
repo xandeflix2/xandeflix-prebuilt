@@ -11,18 +11,18 @@ import {RailPagination} from '../rail-pagination.ts';
 import type {RailLoadQueue} from './AsyncCategoryRail.tsx';
 import {MediaRail} from './MediaRail.tsx';
 
-interface Props {expansionContext?:'home'|'movies'|'series';id:string;title:string;kind:BrowseKind;categoryId:string;initialItems:CatalogItemViewModel[];readModel:CatalogReadModel;browseService:SegmentedBrowseService;queue?:RailLoadQueue;onItemClick:(item:CatalogItemViewModel)=>void;onViewAll?:()=>void;onViewAllFocus?:()=>void;startupArtworkCount?:number}
+interface Props {expansionContext?:'home'|'movies'|'series';id:string;title:string;kind:BrowseKind;categoryId:string;initialItems:CatalogItemViewModel[];curated?:boolean;readModel:CatalogReadModel;browseService:SegmentedBrowseService;queue?:RailLoadQueue;onItemClick:(item:CatalogItemViewModel)=>void;onViewAll?:()=>void;onViewAllFocus?:()=>void;startupArtworkCount?:number}
 export function ProgressiveCategoryRail(props:Props):React.ReactElement{
-  const {kind,categoryId,readModel,browseService,queue}=props,parental=useParentalControl();
+  const {kind,categoryId,readModel,browseService,queue,curated}=props,parental=useParentalControl();
   const pager=useMemo(()=>new RailPagination(props.initialItems,async(cursor,size,signal)=>{
     const fetcher=()=>browseService.loadPage<Movie|Series>(kind,cursor,size,categoryId,{count:false,signal,order:kind==='movies'&&isReleaseCategory(props.title)?'source-desc':'source'});
     const page=await(queue?queue.add(fetcher,true):fetcher());
     return {...page,items:page.items.map(record=>kind==='movies'?movieToViewModel(readModel,record as Movie):seriesToViewModel(readModel,record as Series))};
-  },canShowParentalItem),[browseService,categoryId,kind,readModel,queue,parental.revision]);
+  },canShowParentalItem),[browseService,categoryId,kind,readModel,queue,parental.revision,curated]);
   useEffect(()=>()=>pager.dispose(),[pager]);
   const state=useSyncExternalStore(pager.subscribe,pager.snapshot,pager.snapshot);
   return <>
-    <MediaRail {...props} items={state.items as CatalogItemViewModel[]} virtualized onApproachEnd={index=>pager.approach(index)} onRequestNext={()=>pager.load()} moreAvailable={!state.done}/>
+    <MediaRail {...props} items={state.items as CatalogItemViewModel[]} preserveOrder={Boolean(curated)} virtualized onApproachEnd={index=>pager.approach(index)} onRequestNext={()=>pager.load()} moreAvailable={!state.done}/>
     {state.error&&<div className="rail-retry" role="status"><span>Não foi possível carregar mais títulos.</span><button className="focusable-item btn-secondary" onClick={()=>void pager.load(true)}>Tentar novamente</button></div>}
   </>;
 }

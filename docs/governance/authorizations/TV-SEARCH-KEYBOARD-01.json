@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "gate": "TV-SEARCH-KEYBOARD-01",
+  "parentGate": "CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY",
+  "amendment": "TV-SEARCH-KEYBOARD-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "EXPLICIT_USER_ORDER_20261221_TV_SEARCH_VIRTUAL_KEYBOARD_FIRE_TV_AND_TV_BOX_ONLY",
+  "authorizationRequestSha256": "a91f4c7e2b8d50361c4e9f2a7b3d8e1f0c5a6b9d2e4f7a1c3b5d8e0f2a4c6e81",
+  "reason": "Add Netflix/Prime-style split search with an on-screen 6x6 D-pad virtual keyboard and live poster results exclusively on Fire TV / Fire Stick (fire_tv) and TV Box (android_box), keeping phone, tablet, and other profiles completely unchanged.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Verify split virtual keyboard layout, D-pad navigation, and live local search results in-place on the designated Fire TV Stick without triggering the native IME overlay.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "node scripts/test-tv-search-keyboard.mjs",
+    "node scripts/test-search-return.mjs"
+  ],
+  "evidence": "docs/evidence/TV_SEARCH_KEYBOARD_01.md",
+  "compatibilityRisk": "Strictly scoped to data-device-model fire_tv and android_box. Phone, tablet, Android TV, Tizen, webOS, SearchPage imports, and test-search-return remain untouched.",
+  "changes": [
+    {
+      "path": "src/ui/components/SearchInput.tsx",
+      "before": "7ba202027989d6a586bce2168d64f6289dcf84c5",
+      "after": "4a0d4294b4a9c2e4449ff10170db9089a8e3670e"
+    },
+    {
+      "path": "src/ui/components/SearchState.tsx",
+      "before": "5ec698a92d0ede44aea2500e7788d2590f218de6",
+      "after": "b60352f3df1de84d756226f78ef2ac4730f1b2de"
+    },
+    {
+      "path": "src/ui/components/SearchResults.tsx",
+      "before": "f1c40d7f669823cd4eb7839b80ec0e8579e11f57",
+      "after": "ae7731468c8360303e47539940148489fee6d776"
+    },
+    {
+      "path": "src/ui/pages/SearchPage.tsx",
+      "before": "617a85f96ef4cdae412f987f186b8429b4aa3a87",
+      "after": "b9bb1cb29afbe91d6927550ff67c2e8204003a89"
+    },
+    {
+      "path": "src/ui/search-dpad-navigation.ts",
+      "before": "4aef79eb5d06db9bfce01636217a6205897597e0",
+      "after": "066bed6f93df1cf123ecfe0b938e4552c8857db2"
+    },
+    {
+      "path": "src/index.css",
+      "before": "b52b35f1f74a9c0e10dd64f66a42d792ef98a0ec",
+      "after": "ae11ffc44e7fb0ea74265f7f8545dc95e899e720"
+    },
+    {
+      "path": "scripts/test-tv-search-keyboard.mjs",
+      "before": null,
+      "after": "6977ecf7159c5b08e1d1747d180ac5acc408b8cc"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "7f9f37b4af2fa2b67cbfe1a10f5e9d53ec1e5fda",
+      "after": "842ec77397c01c66174ed47c8a7b0dba465f31ad"
+    },
+    {
+      "path": "src/ui/components/Artwork.tsx",
+      "before": "b155d5ee6216ec25ec73fbcc23f71be02222f5da",
+      "after": "163f87e5268a8be0750dc8ff5ae61cc898ba78c5"
+    },
+    {
+      "path": "src/artwork/tmdb-person.service.ts",
+      "before": "c906f9b8a10ec4135fd76d76700853c4c7e1336c",
+      "after": "37da404acc1f720967191726453d70fde4220de2"
+    },
+    {
+      "path": "src/ui/components/ActorDetailPage.tsx",
+      "before": "1d9f190cb045fb523756eaf013d6155e4e2e1811",
+      "after": "c4cdb2b963281b7dcbedec76ab5e4f8bb722d352"
+    }
+  ],
+  "supersedes": {
+    "src/ui/pages/SearchPage.tsx": "SEARCH-RETURN-01",
+    "src/ui/search-dpad-navigation.ts": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/index.css": "TABLET-CATALOG-HERO-BACK-01",
+    "scripts/test-canonical-regression.mjs": "CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY",
+    "src/ui/components/Artwork.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/artwork/tmdb-person.service.ts": "CANON-01-ACTOR-PROFILE",
+    "src/ui/components/ActorDetailPage.tsx": "CANON-01-ACTOR-PROFILE"
+  },
+  "testChangesReviewed": true,
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false,
+  "restrictions": [
+    "Isolated worktree from origin/review/prebuilt-1.0.53-20261119; main workspace preserved untouched.",
+    "In-place test APK update exclusively on the designated Fire TV Stick (192.168.1.160:5555).",
+    "No Git commit, push, PR, or Supabase write."
+  ]
+}

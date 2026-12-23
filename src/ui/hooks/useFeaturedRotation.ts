@@ -5,6 +5,7 @@ import type {LocalCatalogStorage} from '../../bootstrap/storage/storage.interfac
 import type {Movie,Series} from '../../contracts/catalog.ts';
 import type {BrowseKind,SegmentedBrowseService} from '../../catalog/segmented-browse.service.ts';
 import {movieToViewModel,seriesToViewModel} from '../../catalog/catalog-selectors.ts';
+import {curateFeaturedFromCatalog,hasTmdbCurationCredential,setCurationStorage} from '../../catalog/tmdb-curation.service.ts';
 
 const REFRESH='xandeflix:featured-refresh';
 interface Batch {revision:number;items:CatalogItemViewModel[];recent:string[];ready:boolean;cursor:number}
@@ -58,19 +59,32 @@ export function useFeaturedRotation(readModel:CatalogReadModel,storage:LocalCata
   const series=memory.batch(snapshot,'series',()=>selectFeatured(readModel.catalog.series,[]).map(s=>seriesToViewModel(readModel,s)));
   useEffect(()=>{const refresh=()=>redraw(n=>n+1);window.addEventListener(REFRESH,refresh);return()=>window.removeEventListener(REFRESH,refresh);},[]);
   useEffect(()=>{
+    if(typeof setCurationStorage==='function')setCurationStorage(storage);
     const controller=new AbortController();
     const timer=setTimeout(()=>{void(async()=>{
       for(const[kind,batch]of [['movies',movies],['series',series]] as const){
         if(controller.signal.aborted)return;if(batch.ready)continue;
-        try{const rows=await sampleFeaturedSegments(kind,storage,browse,batch.cursor,snapshot,controller.signal);
+        try{
+          let pool:CatalogItemViewModel[]=[];
+          if(typeof hasTmdbCurationCredential==='function'&&hasTmdbCurationCredential()&&typeof curateFeaturedFromCatalog==='function'){
+            const toVm=(row:Movie|Series)=>kind==='movies'?movieToViewModel(readModel,row as Movie):seriesToViewModel(readModel,row as Series);
+            pool=await curateFeaturedFromCatalog(kind,readModel,toVm,storage,controller.signal);
+          }
+          if(!pool.length){
+            const rows=await sampleFeaturedSegments(kind,storage,browse,batch.cursor,snapshot,controller.signal);
+            if(controller.signal.aborted)return;
+            pool=rows.map(row=>kind==='movies'?movieToViewModel(readModel,row as Movie):seriesToViewModel(readModel,row as Series));
+          }
           if(controller.signal.aborted)return;
-          const pool=rows.map(row=>kind==='movies'?movieToViewModel(readModel,row as Movie):seriesToViewModel(readModel,row as Series));
           const hero=document.querySelector('.home-page .hero-banner')?.getBoundingClientRect();
-          const safe=!!hero&&hero.bottom>0&&hero.top<window.innerHeight&&!document.activeElement?.closest('[aria-labelledby="rail-title-rail-movies"], [aria-labelledby="rail-title-rail-series"]');
-          if(memory.commit(snapshot,kind,batch,pool,safe))redraw(n=>n+1);
+          const railFocused=Boolean(document.activeElement?.closest('[aria-labelledby="rail-title-rail-movies"], [aria-labelledby="rail-title-rail-series"]'));
+          const safe=Boolean(pool.length&&!railFocused&&(hero&&hero.bottom>0&&hero.top<window.innerHeight));
+          if(pool.length&&safe&&typeof hasTmdbCurationCredential==='function'&&hasTmdbCurationCredential()){
+            batch.ready=true;batch.items=pool.slice(0,20);redraw(n=>n+1);
+          }else if(memory.commit(snapshot,kind,batch,pool,safe))redraw(n=>n+1);
         }catch{/* Optional local suggestions retain the immediately ready batch. */}
       }
-    })();},1500);
+    })();},600);
     return()=>{controller.abort();clearTimeout(timer);};
   },[readModel,storage,browse,snapshot,movies,series]);
   return{movies:movies.items,series:series.items};

@@ -1179,3 +1179,48 @@ O pedido explícito após a primeira instalação autoriza a revisão da lista l
   "hash": "ca3917248afe936a747a9d4c9d6f7376202b9e13"
 }
 ```
+
+
+## CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY — recuperação de diretórios grandes e canais ao vivo no fallback M3U
+
+Autorizado expressamente pelo operador em 2026-12-21 sobre a baseline isolada `1.0.53` (`af41b83`) em worktree separado: adiciona leitura streaming projetada para `get_series` e `get_live_streams` acima de 16 MiB, telemetria sanitizada `[DIRECTORY_ROOTS_FALLBACK]` sem segredos e recuperação estrutural de canais ao vivo `output=mpegts` / categorias com emojis no fallback `BoundedM3U`, preservando integralmente todos os controles, testes e a identidade local.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY",
+  "path": "docs/governance/authorizations/CANON-01-DIRECTORY-LIVE-FALLBACK-RECOVERY.json",
+  "hash": "c690b058fd8d5e3301fd0a8f917d27cf406ce111"
+}
+```
+
+
+## TV-SEARCH-KEYBOARD-01 — busca TV com teclado virtual lateral em tempo real
+
+Autorizado expressamente pelo operador em 2026-12-21 sobre o worktree isolado: implementa layout dividido de busca com teclado virtual D-pad 6×6 (estilo Netflix) e capas de resultado em tempo real exclusivamente para Fire TV / Fire Stick (`fire_tv`) e TV Box (`android_box`), preservando intactos celular, tablet, demais perfis, `SEARCH_QUERY_NETWORK = NONE` e `test-search-return.mjs`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "TV-SEARCH-KEYBOARD-01",
+  "path": "docs/governance/authorizations/TV-SEARCH-KEYBOARD-01.json",
+  "hash": "b4a6c5b4050ab1856df21c6bab0bbccc251a9388"
+}
+```
+
+
+## FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01 — redução de memória GPU no Fire TV e estabilidade do trailer na Home
+
+Autorizado expressamente pelo operador em 2026-12-22 sobre o worktree isolado: aplica variantes TMDB de menor pegada de textura GPU (`w185`/`w342`/`w300`/`w780`), remove `backdrop-filter` e aplica `content-visibility: auto` exclusivamente em `fire_tv` para eliminar purgas `onLowMemory` do WebView, e compensa deslocamentos verticais de layout acima de cards expandidos/trailers ativos na Home.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+  "path": "docs/governance/authorizations/FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01.json",
+  "hash": "16e7344095ec68273e4f0d8c9e1e06ffaff222db"
+}
+```

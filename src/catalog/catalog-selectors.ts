@@ -358,3 +358,9 @@ export function getSeriesDetail(
     seasons,
   };
 }
+
+export {
+  getCachedCuratedFeatured,
+  curateFeaturedFromCatalog,
+  TMDB_CURATION_EVENT,
+} from './tmdb-curation.service.ts';
