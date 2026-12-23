@@ -15,6 +15,13 @@ import {
   assertPreviewOnlyArgs,
   assertPreviewDeploymentUrl,
   extractVerifiedPrebuiltTar,
+  previewMetadata,
+  getVercelJson,
+  readProductionSnapshot,
+  assertPreviewDeploymentIdentity,
+  verifyPreviewDeployment,
+  parsePreviewCliDeployment,
+  createPreviewStage,
 } from './vercel-preview-deploy-contract.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -84,6 +91,9 @@ const validEnv = {
   GITHUB_REPOSITORY: POLICY.repository,
   GITHUB_EVENT_NAME: 'workflow_dispatch',
   GITHUB_REF: POLICY.ref,
+  GITHUB_SHA: POLICY.receivedHead,
+  GITHUB_WORKFLOW_SHA: POLICY.receivedHead,
+  GITHUB_WORKFLOW_REF: POLICY.repository + '/' + PREVIEW_DEPLOY_WORKFLOW + '@' + POLICY.ref,
   EXPECTED_SOURCE_SHA: POLICY.receivedHead,
   EXPECTED_ARTIFACT_SHA256: validDigest,
   BUILD_RUN_ID: '987654',
@@ -92,6 +102,14 @@ const validEnv = {
   TARGET_PROJECT_ID: POLICY.projectId,
   TARGET_TEAM_ID: POLICY.teamId,
 };
+
+const verification = {
+  status: 'GITHUB_SIGNATURE_AND_PACKAGE_VERIFIED', publicationAuthorized: false,
+  repository: POLICY.repository, workflow: PREBUILT_WORKFLOW, projectId: POLICY.projectId,
+  teamId: POLICY.teamId, environment: 'preview', sourceSha: validEnv.EXPECTED_SOURCE_SHA,
+  runId: validEnv.BUILD_RUN_ID, runAttempt: validEnv.BUILD_RUN_ATTEMPT, artifactSha256: validDigest,
+};
+const metadata = previewMetadata(previewContextFromEnvironment(validEnv), verification, '00000000-0000-4000-8000-000000000000');
 
 try {
   const wfText = fs.readFileSync(path.join(repoRoot, PREVIEW_DEPLOY_WORKFLOW), 'utf8');
@@ -145,7 +163,9 @@ try {
   }
 
   pass('PREVIEW_CLI_ARGS_SAFE', () => {
-    const args = buildPreviewDeployArgs('/tmp/vc.js');
+    const args = buildPreviewDeployArgs('/tmp/vc.js', metadata);
+    assert(args.includes('--target=preview'));
+    assert(args.includes('xandeflixArtifactSha256=' + validDigest));
     assert(args.includes('--prebuilt'));
     assert(!args.includes('--prod'));
   });
@@ -250,6 +270,86 @@ try {
     });
   }
 
+  // Fixture responses are synthetic; real deployment is never invoked by tests.
+  const previewUrl = 'https://xandeflix-prebuilt-nm3x-abc123def-xandeflix2.vercel.app';
+  const host = new URL(previewUrl).hostname;
+  const id = 'dpl_1234567890abcdef';
+  const previousId = 'dpl_0987654321abcdef';
+  const details = {id, url: host, target: null, readyState: 'READY', alias: []};
+  const record = {uid: id, url: host, name: POLICY.projectName, projectId: POLICY.projectId,
+    target: null, state: 'READY', prebuilt: true, meta: metadata};
+  const listing = value => ({deployments: [value], pagination: {next: null}});
+  const aliasResponse = {aliases: []};
+  const production = {deploymentId: previousId, domains: ['xandeflix.vercel.app']};
+  const check = (d = details, r = record, a = aliasResponse, after = production) =>
+    assertPreviewDeploymentIdentity(previewUrl, d, listing(r), a, metadata, production, after);
+  pass('PREVIEW_API_IDENTITY_ACCEPTED', () => assert.equal(check().deploymentId, id));
+  reject('PREVIEW_API_WRONG_PROJECT','PREVIEW_PROJECT_IDENTITY_MISMATCH',()=>check(details,{...record,projectId:'prj_different'}));
+  reject('PREVIEW_API_NOT_READY','PREVIEW_DEPLOYMENT_NOT_READY',()=>check({...details,readyState:'ERROR'}));
+  reject('PREVIEW_API_COMMIT_MISMATCH','PREVIEW_DEPLOYMENT_COMMIT_MISMATCH',()=>check(details,{...record,meta:{...metadata,xandeflixSourceSha:'0'.repeat(40)}}));
+  reject('PREVIEW_API_NATIVE_GIT_COMMIT_MISMATCH','PREVIEW_DEPLOYMENT_COMMIT_MISMATCH',
+    ()=>check(details,{...record,gitSource:{sha:'0'.repeat(40)}}));
+  reject('PREVIEW_API_ARTIFACT_MISMATCH','PREVIEW_DEPLOYMENT_ARTIFACT_MISMATCH',()=>check(details,{...record,meta:{...metadata,xandeflixArtifactSha256:'0'.repeat(64)}}));
+  reject('PREVIEW_API_PROVENANCE_MISMATCH','PREVIEW_DEPLOYMENT_PROVENANCE_INVALID',()=>check(details,{...record,meta:{...metadata,xandeflixDeploymentNonce:'other'}}));
+  reject('PREVIEW_API_PRODUCTION_TARGET','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>check({...details,target:'production'}));
+  reject('PREVIEW_API_PRODUCTION_ALIAS','PREVIEW_PRODUCTION_DOMAIN_FORBIDDEN',()=>check(details,record,{aliases:[{alias:'xandeflix.vercel.app'}]}));
+  reject('PREVIEW_API_PRODUCTION_CHANGED','PREVIEW_PRODUCTION_CHANGED',()=>check(details,record,aliasResponse,{...production,deploymentId:id}));
+  reject('PREVIEW_API_INCOMPLETE_ALIASES','PREVIEW_DEPLOYMENT_ALIASES_INCOMPLETE',()=>check(details,record,{}));
+  reject('PREVIEW_API_INCOMPLETE_LIST','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',()=>assertPreviewDeploymentIdentity(previewUrl,details,{},aliasResponse,metadata,production,production));
+  reject('PREVIEW_API_MISSING_TARGET','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>check({...details,target:undefined}));
+  reject('PREVIEW_API_MISSING_ID','PREVIEW_DEPLOYMENT_ID_INVALID',()=>check({...details,id:undefined}));
+  reject('PREVIEW_API_NOT_PREBUILT','PREVIEW_DEPLOYMENT_NOT_PREBUILT',()=>check(details,{...record,prebuilt:false}));
+  reject('PREVIEW_PROVENANCE_REJECTS_UNVERIFIED','PREVIEW_PROVENANCE_INVALID',()=>previewMetadata(previewContextFromEnvironment(validEnv),{...verification,status:'UNATTESTED'},metadata.xandeflixDeploymentNonce));
+  reject('PREVIEW_PROVENANCE_REJECTS_RUN_MISMATCH','PREVIEW_COMMIT_OR_RUN_MISMATCH',()=>previewMetadata(previewContextFromEnvironment(validEnv),{...verification,runId:'999'},metadata.xandeflixDeploymentNonce));
+  reject('PREVIEW_WORKFLOW_REF_REJECTS_ALTERNATE','PREVIEW_WORKFLOW_IDENTITY_MISMATCH',()=>previewContextFromEnvironment({...validEnv,GITHUB_WORKFLOW_REF: 'other'}));
+  reject('PREVIEW_WORKFLOW_HASH_REJECTS_MUTATION','PREVIEW_WORKFLOW_CHANGED',()=>validatePreviewDeployWorkflow(wfText+'\n# altered'));
+  pass('PREVIEW_WORKFLOW_LF_CRLF_IDENTICAL',()=>assert.equal(validatePreviewDeployWorkflow(wfText.replaceAll('\r\n','\n').replaceAll('\n','\r\n')).result,'PASS'));
+  reject('PREVIEW_ARGS_REJECTS_MISSING_EXPLICIT_TARGET','PREVIEW_EXPLICIT_TARGET_REQUIRED',()=>assertPreviewOnlyArgs(['vc','deploy','--prebuilt']));
+  pass('PREVIEW_STAGE_OUTSIDE_CHECKOUT',()=>assert(path.dirname(createPreviewStage(repoRoot,tmpDir))===tmpDir));
+  reject('PREVIEW_STAGE_REJECTS_CHECKOUT','PREVIEW_STAGE_LOCATION_INVALID',()=>createPreviewStage(repoRoot,repoRoot));
+  const project = {id: POLICY.projectId, name: POLICY.projectName, accountId: POLICY.teamId,
+    link:{type:'github',repo:'xandeflix-prebuilt',org:'xandeflix2'}};
+  const team = {id: POLICY.teamId, slug: 'xandeflix2'};
+  const cliOutput = {status:'ok',deployment:{id,url:previewUrl,target:null,readyState:'READY'}};
+  const cliDeployment = parsePreviewCliDeployment(JSON.stringify(cliOutput));
+  pass('PREVIEW_CLI_PINNED_JSON_OUTPUT',()=>assert.deepEqual(cliDeployment,{deploymentId:id,previewUrl}));
+  reject('PREVIEW_CLI_REJECTS_URL_ONLY','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(previewUrl));
+  reject('PREVIEW_CLI_REJECTS_ERROR','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,status:'error'})));
+  reject('PREVIEW_CLI_REJECTS_PRODUCTION','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,target:'production'}})));
+  const mockGet = (wrongTeam = team, wrongProject = project) => async endpoint => {
+    if (endpoint.includes('/domains?')) return {domains:[{name:'xandeflix.vercel.app',projectId:POLICY.projectId}],pagination:{next:null}};
+    if (endpoint.startsWith('/v9/projects/')) return wrongProject;
+    if (endpoint.startsWith('/v2/teams/')) return wrongTeam;
+    if (endpoint.startsWith('/v4/aliases/')) return {alias:'xandeflix.vercel.app',projectId:POLICY.projectId,deploymentId:previousId};
+    if (endpoint.endsWith(previousId)) return {id:previousId,target:'production',readyState:'READY'};
+    if (endpoint.startsWith('/v7/deployments?')) return listing(record);
+    if (endpoint === '/v13/deployments/' + id + '?withGitRepoInfo=true') return details;
+    if (endpoint.endsWith('/aliases')) return aliasResponse;
+    throw Error('unexpected fixture endpoint');
+  };
+  const asyncReject = async (name, code, fn) => {
+    await assert.rejects(fn, e => e instanceof PreviewDeployError && e.code === code);
+    pass(name, () => {});
+  };
+  assert.deepEqual(await readProductionSnapshot(mockGet()), production);
+  assert.equal((await verifyPreviewDeployment(mockGet(),cliDeployment,metadata,production)).deploymentId,id);
+  pass('PREVIEW_API_SEQUENCE_VERIFIES_PRODUCTION_AND_DEPLOYMENT',()=>{});
+  await asyncReject('PREVIEW_API_WRONG_TEAM','PREVIEW_TEAM_MISMATCH',()=>readProductionSnapshot(mockGet({...team,id:'team_wrong'})));
+  await asyncReject('PREVIEW_API_WRONG_ACCOUNT','PREVIEW_ACCOUNT_MISMATCH',()=>readProductionSnapshot(mockGet({...team,slug:'other'})));
+  await asyncReject('PREVIEW_API_WRONG_PROJECT_PRECHECK','PREVIEW_PROJECT_IDENTITY_MISMATCH',()=>readProductionSnapshot(mockGet(team,{...project,id:'prj_other'})));
+  for (const [status,code] of [[401,'PREVIEW_API_AUTHENTICATION_FAILED'],[403,'PREVIEW_API_AUTHORIZATION_FAILED'],[500,'PREVIEW_API_READ_FAILED']]) {
+    await asyncReject('PREVIEW_API_HTTP_'+status,code,()=>getVercelJson('/v9/projects/synthetic','synthetic',async()=>new Response('{}',{status})));
+  }
+  await asyncReject('PREVIEW_API_BAD_JSON','PREVIEW_API_RESPONSE_INVALID',()=>getVercelJson('/v9/projects/synthetic','synthetic',async()=>new Response('invalid',{status:200})));
+  await asyncReject('PREVIEW_API_NETWORK_ERROR','PREVIEW_API_READ_FAILED',()=>getVercelJson('/v9/projects/synthetic','synthetic',async()=>{throw Error('network')}));
+  const result = await getVercelJson('/v9/projects/synthetic','synthetic',async (url, options)=>{
+    assert.equal(url.origin,'https://api.vercel.com');assert.equal(url.searchParams.get('teamId'),POLICY.teamId);
+    assert.equal(options.method,'GET');assert.equal(options.redirect,'error');
+    assert.equal(options.headers.Authorization,'Bearer synthetic');
+    return new Response('{}',{status:200});
+  });
+  assert.deepEqual(result,{});
+  pass('PREVIEW_API_AUTHENTICATED_GET_WITHOUT_REDIRECT',()=>{});
   console.log(JSON.stringify({result: 'PASS', controls, targetEnvironment: 'preview', productionAuthorized: false}));
   console.log('VERCEL_PREVIEW_DEPLOY_CONTRACT=PASS');
 } finally {

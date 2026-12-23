@@ -1266,3 +1266,17 @@ Autorizado pela Fase E do Gate `XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01` em 2026-12-
   "hash": "2ef19918448291c23a7298339bcf63c4d081b190"
 }
 ```
+
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — continuidade isolada e endurecimento de Preview
+
+Autorização nominal do Analista Mestre em 2026-12-23 (Gate REV02, Adendo 01 e Ordem de Continuidade). Escopo, critérios e limitações em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_REV02.md. Registros históricos preservados; Preview real, produção e merge permanecem fora desta execução. A proteção canônica inclui agora o workflow Preview.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02.json",
+  "hash": "78318b0f9cdfe27c0335e25867e956e496051f36"
+}
+```

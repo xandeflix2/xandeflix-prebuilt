@@ -9,7 +9,7 @@ export const PREBUILT_GATE='CANON-01-VERCEL-A22A';
 export const PREBUILT_WORKFLOW='.github/workflows/vercel-prebuilt-attested.yml';
 export const PREBUILT_SCRIPT='scripts/vercel-prebuilt-contract.mjs';
 export const PREBUILT_TEST='scripts/test-vercel-prebuilt-contract.mjs';
-export const PREBUILT_WORKFLOW_SHA256='537b97b586af931d76797df7314083c206e5dc03da259283cf8e3195824a3326';
+export const PREBUILT_WORKFLOW_SHA256='54309df4023bc08a0b0a235f3a08e44f6847d4334c3077ebf72b94633e3ef91b';
 export const POLICY=Object.freeze({repository:'xandeflix2/xandeflix-prebuilt',
   baseline:'b3fc8d1e3844bc5601813ab1b298289af5b3f1fd',
   receivedHead:'a27d7cd4a74bd447221bba2851ee0af033d0a2fd',
@@ -69,6 +69,14 @@ export function verifyGitSource(root,context){
 export function validatePublicConfig(env){
   need(env.VITE_SUPABASE_URL==='https://cujbmyhitgomlgwfkaat.supabase.co'&&
     /^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(env.VITE_SUPABASE_PUBLISHABLE_KEY||''),'A22_PUBLIC_CONFIG_REQUIRED');
+  need(!env.VITE_TMDB_API_KEY||/^[a-fA-F0-9]{32}$/.test(env.VITE_TMDB_API_KEY),'A22_TMDB_PUBLIC_API_KEY_INVALID');
+}
+export function vercelCliEnvironment(env){
+  requireReadToken(env);
+  const allowed=['PATH','Path','HOME','USERPROFILE','TMPDIR','TMP','TEMP','SystemRoot','SYSTEMROOT','LANG','LC_ALL'];
+  const result=Object.fromEntries(allowed.filter(key=>typeof env[key]==='string').map(key=>[key,env[key]]));
+  return {...result,CI:'true',VERCEL_TELEMETRY_DISABLED:'1',DO_NOT_TRACK:'1',
+    VERCEL_TOKEN:env.VERCEL_TOKEN,VERCEL_ORG_ID:POLICY.teamId,VERCEL_PROJECT_ID:POLICY.projectId};
 }
 export function requireReadToken(env){need(typeof env.VERCEL_TOKEN==='string'&&env.VERCEL_TOKEN.trim().length>0,'A22_READ_TOKEN_REQUIRED');}
 
@@ -277,7 +285,7 @@ async function main(){
   if(command==='link'){
     requireReadToken(process.env);validatePublicConfig(process.env);
     need(!fs.existsSync(path.join(root,'.vercel')),'A22_EXISTING_LINK_REJECTED');
-    const info=json(run(process.execPath,[cliPath(),'project','inspect',POLICY.projectId,'--scope',POLICY.teamId,'--json','--non-interactive'],{cwd:root}));
+    const info=json(run(process.execPath,[cliPath(),'project','inspect',POLICY.projectId,'--scope',POLICY.teamId,'--json','--non-interactive'],{cwd:root,env:vercelCliEnvironment(process.env)}));
     need(info.id===POLICY.projectId&&info.name===POLICY.projectName&&info.owner?.slug==='xandeflix2','A22_PROJECT_MISMATCH');
     // CLI inspect omits immutable account ID and Git link. Read just this
     // existing project via GET; never fetch environment values or write APIs.

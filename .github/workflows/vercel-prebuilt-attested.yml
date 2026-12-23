@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact reviewed commit SHA on governance/canon-01-hardening
+        description: Exact reviewed commit SHA on main (refs/heads/main)
         required: true
         type: string
 
@@ -18,6 +18,8 @@ env:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: build-attested
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -25,6 +27,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_TMDB_API_KEY: ${{ vars.VITE_TMDB_API_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

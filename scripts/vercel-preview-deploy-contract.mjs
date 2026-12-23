@@ -1,6 +1,7 @@
 // CANON-01-VERCEL-PREVIEW-DEPLOY-01 — Separate fail-closed Preview-only deployment contract.
 // Never deploys to production, never assigns production domains, never bypasses attestation.
 import fs from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -12,10 +13,12 @@ import {
   unpackTar,
   inspectOutput,
   verifyAttestation,
+  vercelCliEnvironment,
 } from './vercel-prebuilt-contract.mjs';
 
 export const PREVIEW_DEPLOY_GATE = 'CANON-01-VERCEL-PREVIEW-DEPLOY-01';
 export const PREVIEW_DEPLOY_WORKFLOW = '.github/workflows/vercel-preview-deploy.yml';
+export const PREVIEW_DEPLOY_WORKFLOW_SHA256 = 'f3dca9d2e12c3c1bcafbd73e71cd701624300276ee262c31cf4d1226ace40632';
 export const PREVIEW_DEPLOY_SCRIPT = 'scripts/vercel-preview-deploy-contract.mjs';
 export const PREVIEW_DEPLOY_TEST = 'scripts/test-vercel-preview-deploy-contract.mjs';
 export const FORBIDDEN_PRODUCTION_DOMAINS = Object.freeze([
@@ -51,6 +54,7 @@ export function validatePreviewDeployWorkflow(text) {
   for (const domain of FORBIDDEN_PRODUCTION_DOMAINS) {
     need(!lf.includes(domain), 'PREVIEW_WORKFLOW_PRODUCTION_DOMAIN_FORBIDDEN');
   }
+  need(sha256(lf) === PREVIEW_DEPLOY_WORKFLOW_SHA256, 'PREVIEW_WORKFLOW_CHANGED');
   return {result: 'PASS', targetEnvironment: 'preview', productionAuthorized: false};
 }
 
@@ -58,6 +62,9 @@ export function previewContextFromEnvironment(env) {
   need(env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted', 'PREVIEW_HOSTED_ACTIONS_REQUIRED');
   need(env.GITHUB_SERVER_URL === 'https://github.com' && env.GITHUB_REPOSITORY === POLICY.repository, 'PREVIEW_REPOSITORY_MISMATCH');
   need(env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_REF === POLICY.ref, 'PREVIEW_MAIN_DISPATCH_REQUIRED');
+  need(gitSha(env.GITHUB_SHA) && env.GITHUB_SHA === env.GITHUB_WORKFLOW_SHA &&
+    env.GITHUB_WORKFLOW_REF === POLICY.repository + '/' + PREVIEW_DEPLOY_WORKFLOW + '@' + POLICY.ref,
+    'PREVIEW_WORKFLOW_IDENTITY_MISMATCH');
   need(gitSha(env.EXPECTED_SOURCE_SHA), 'PREVIEW_SOURCE_SHA_INVALID');
   need(sha256Hex(env.EXPECTED_ARTIFACT_SHA256), 'PREVIEW_DIGEST_INVALID');
   need(positive(env.BUILD_RUN_ID) && positive(env.BUILD_RUN_ATTEMPT), 'PREVIEW_BUILD_RUN_ID_INVALID');
@@ -80,16 +87,39 @@ export function previewContextFromEnvironment(env) {
   };
 }
 
-export function buildPreviewDeployArgs(cliEntry) {
+export function previewMetadata(context, verification, nonce) {
+  need(verification?.status === 'GITHUB_SIGNATURE_AND_PACKAGE_VERIFIED' &&
+    verification.publicationAuthorized === false &&
+    verification.repository === POLICY.repository && verification.workflow === PREBUILT_WORKFLOW &&
+    verification.projectId === POLICY.projectId && verification.teamId === POLICY.teamId &&
+    verification.environment === 'preview', 'PREVIEW_PROVENANCE_INVALID');
+  need(verification.sourceSha === context.sourceSha && gitSha(context.sourceSha) &&
+    verification.runId === context.runId && verification.runAttempt === context.runAttempt,
+    'PREVIEW_COMMIT_OR_RUN_MISMATCH');
+  need(sha256Hex(context.expectedArtifactSha256) &&
+    verification.artifactSha256 === context.expectedArtifactSha256, 'PREVIEW_ARTIFACT_DIGEST_MISMATCH');
+  need(typeof nonce === 'string' && /^[a-f0-9-]{36}$/.test(nonce), 'PREVIEW_NONCE_INVALID');
+  return {
+    xandeflixSourceSha: context.sourceSha,
+    xandeflixArtifactSha256: verification.artifactSha256,
+    xandeflixBuildRunId: context.runId,
+    xandeflixBuildRunAttempt: context.runAttempt,
+    xandeflixDeploymentNonce: nonce,
+  };
+}
+
+export function buildPreviewDeployArgs(cliEntry, metadata) {
   const args = [
     cliEntry,
     'deploy',
     '--prebuilt',
+    '--target=preview',
     '--yes',
     '--non-interactive',
     '--scope',
     POLICY.teamId,
   ];
+  for (const [key, value] of Object.entries(metadata)) args.push('--meta', key + '=' + value);
   assertPreviewOnlyArgs(args);
   return args;
 }
@@ -98,11 +128,12 @@ export function assertPreviewOnlyArgs(args) {
   need(Array.isArray(args) && args.includes('deploy') && args.includes('--prebuilt'), 'PREVIEW_ARGS_INVALID');
   for (const arg of args) {
     const s = String(arg);
-    need(!/^--prod\b|^--target=production$|^production$|^promote$|^alias$/i.test(s), 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN');
+    need(!/^--prod\b|^--target=(?!preview$)|^--environment(?:=|$)|^production$|^promote$|^alias$/i.test(s), 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN');
     for (const domain of FORBIDDEN_PRODUCTION_DOMAINS) {
       need(!s.includes(domain), 'PREVIEW_PRODUCTION_DOMAIN_FORBIDDEN');
     }
   }
+  need(args.includes('--target=preview'), 'PREVIEW_EXPLICIT_TARGET_REQUIRED');
   return true;
 }
 
@@ -172,6 +203,142 @@ export function extractVerifiedPrebuiltTar(archiveBytes, destDir, context) {
   return {fileCount: outputFiles.size, artifactSha256: sha256(archiveBytes), projectId: POLICY.projectId, teamId: POLICY.teamId};
 }
 
+const deploymentId = value => typeof value === 'string' && /^dpl_[a-zA-Z0-9]{12,64}$/.test(value);
+const domainName = value => typeof value === 'string' && /^[a-z0-9.-]+$/.test(value);
+const officialDomain = 'xandeflix.vercel.app';
+
+// Vercel 64.7.0 emits an agent JSON envelope in non-interactive mode.
+export function parsePreviewCliDeployment(stdout) {
+  let result;
+  try { result = JSON.parse(stdout); } catch { throw new PreviewDeployError('PREVIEW_CLI_RESPONSE_INVALID'); }
+  const deployment = result?.deployment;
+  need(result?.status === 'ok' && deploymentId(deployment?.id), 'PREVIEW_CLI_RESPONSE_INVALID');
+  need(deployment.readyState === 'READY', 'PREVIEW_DEPLOYMENT_NOT_READY');
+  need(deployment.target === null || deployment.target === 'preview', 'PREVIEW_DEPLOYMENT_TARGET_INVALID');
+  return {deploymentId: deployment.id, previewUrl: assertPreviewDeploymentUrl(deployment.url)};
+}
+
+// Only authenticated read operations against the fixed API origin. Response
+// bodies can include sensitive project settings; they are never logged.
+export async function getVercelJson(endpoint, token, fetchImpl = fetch) {
+  need(typeof token === 'string' && token.trim(), 'PREVIEW_DEPLOY_TOKEN_REQUIRED');
+  const url = new URL(endpoint, 'https://api.vercel.com');
+  need(url.origin === 'https://api.vercel.com' && endpoint.startsWith('/'), 'PREVIEW_API_ORIGIN_INVALID');
+  url.searchParams.set('teamId', POLICY.teamId);
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'GET', headers: {Authorization: 'Bearer ' + token},
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    throw new PreviewDeployError('PREVIEW_API_READ_FAILED');
+  }
+  need(response && Number.isInteger(response.status), 'PREVIEW_API_RESPONSE_INVALID');
+  need(response.status !== 401, 'PREVIEW_API_AUTHENTICATION_FAILED');
+  need(response.status !== 403, 'PREVIEW_API_AUTHORIZATION_FAILED');
+  need(response.ok, 'PREVIEW_API_READ_FAILED');
+  let data;
+  try { data = await response.json(); } catch { throw new PreviewDeployError('PREVIEW_API_RESPONSE_INVALID'); }
+  need(data && typeof data === 'object' && !Array.isArray(data), 'PREVIEW_API_RESPONSE_INVALID');
+  return data;
+}
+
+export async function readProductionSnapshot(get) {
+  const projectEndpoint = '/v9/projects/' + POLICY.projectId;
+  const [project, team, domains, alias] = await Promise.all([
+    get(projectEndpoint),
+    get('/v2/teams/' + POLICY.teamId),
+    get(projectEndpoint + '/domains?production=true&limit=100'),
+    get('/v4/aliases/' + officialDomain),
+  ]);
+  need(project?.id === POLICY.projectId && project.name === POLICY.projectName &&
+    project.link?.type === 'github' && project.link.repo === 'xandeflix-prebuilt' &&
+    project.link.org === 'xandeflix2', 'PREVIEW_PROJECT_IDENTITY_MISMATCH');
+  need(project.accountId === POLICY.teamId && team?.id === POLICY.teamId, 'PREVIEW_TEAM_MISMATCH');
+  need(team.slug === 'xandeflix2', 'PREVIEW_ACCOUNT_MISMATCH');
+  need(Array.isArray(domains?.domains) && domains.pagination?.next === null &&
+    domains.domains.every(domain => domainName(domain.name) && domain.projectId === POLICY.projectId),
+    'PREVIEW_PRODUCTION_DOMAINS_INCOMPLETE');
+  const names = domains.domains.map(domain => domain.name.toLowerCase()).sort();
+  need(names.includes(officialDomain), 'PREVIEW_PRODUCTION_DOMAINS_INCOMPLETE');
+  need(alias?.alias === officialDomain && alias.projectId === POLICY.projectId &&
+    deploymentId(alias.deploymentId), 'PREVIEW_PRODUCTION_ALIAS_INVALID');
+  // Query the actual active production deployment, not the latest deployment.
+  const production = await get('/v13/deployments/' + alias.deploymentId);
+  need(production?.id === alias.deploymentId && production.target === 'production' &&
+    production.readyState === 'READY', 'PREVIEW_PRODUCTION_BASELINE_INVALID');
+  return {deploymentId: alias.deploymentId, domains: names};
+}
+
+export function assertPreviewDeploymentIdentity(url, details, listing, aliasResponse, metadata, before, after) {
+  const host = new URL(assertPreviewDeploymentUrl(url)).hostname;
+  need(deploymentId(details?.id) && details.url === host, 'PREVIEW_DEPLOYMENT_ID_INVALID');
+  need(details.readyState === 'READY', 'PREVIEW_DEPLOYMENT_NOT_READY');
+  need(details.target === null || details.target === 'preview', 'PREVIEW_DEPLOYMENT_TARGET_INVALID');
+  need(Array.isArray(listing?.deployments) && listing.pagination?.next === null &&
+    listing.deployments.length === 1, 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  const [record] = listing.deployments;
+  need(record && typeof record === 'object', 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  need(record.uid === details.id && record.url === host && record.projectId === POLICY.projectId &&
+    record.name === POLICY.projectName, 'PREVIEW_PROJECT_IDENTITY_MISMATCH');
+  need((record.state === 'READY' || record.readyState === 'READY') &&
+    (record.state === undefined || record.state === 'READY') &&
+    (record.readyState === undefined || record.readyState === 'READY'), 'PREVIEW_DEPLOYMENT_NOT_READY');
+  need(record.target === null || record.target === 'preview', 'PREVIEW_DEPLOYMENT_TARGET_INVALID');
+  need(record.prebuilt === true, 'PREVIEW_DEPLOYMENT_NOT_PREBUILT');
+  need(gitSha(metadata?.xandeflixSourceSha) && sha256Hex(metadata.xandeflixArtifactSha256) &&
+    positive(metadata.xandeflixBuildRunId) && positive(metadata.xandeflixBuildRunAttempt) &&
+    typeof metadata.xandeflixDeploymentNonce === 'string' && /^[a-f0-9-]{36}$/.test(metadata.xandeflixDeploymentNonce),
+    'PREVIEW_DEPLOYMENT_PROVENANCE_INVALID');
+  need(record.meta && typeof record.meta === 'object', 'PREVIEW_DEPLOYMENT_PROVENANCE_INVALID');
+  need(record.meta.xandeflixSourceSha === metadata.xandeflixSourceSha, 'PREVIEW_DEPLOYMENT_COMMIT_MISMATCH');
+  // If Vercel supplies native Git metadata, it must agree with the attested commit.
+  const gitMetadata = [record.meta.githubCommitSha, record.meta.gitCommitSha, record.gitSource?.sha, details.gitSource?.sha];
+  need(gitMetadata.every(value => value === undefined || value === null || value === metadata.xandeflixSourceSha),
+    'PREVIEW_DEPLOYMENT_COMMIT_MISMATCH');
+  need(record.meta.xandeflixArtifactSha256 === metadata.xandeflixArtifactSha256, 'PREVIEW_DEPLOYMENT_ARTIFACT_MISMATCH');
+  for (const key of ['xandeflixBuildRunId', 'xandeflixBuildRunAttempt', 'xandeflixDeploymentNonce']) {
+    need(record.meta[key] === metadata[key], 'PREVIEW_DEPLOYMENT_PROVENANCE_INVALID');
+  }
+  need(Array.isArray(details.alias) && details.alias.every(domainName) &&
+    Array.isArray(aliasResponse?.aliases) && aliasResponse.aliases.every(entry => domainName(entry.alias)),
+    'PREVIEW_DEPLOYMENT_ALIASES_INCOMPLETE');
+  need(before?.deploymentId && after?.deploymentId && Array.isArray(before.domains) &&
+    Array.isArray(after.domains), 'PREVIEW_PRODUCTION_BASELINE_INVALID');
+  need(before.deploymentId === after.deploymentId && details.id !== before.deploymentId &&
+    JSON.stringify(before.domains) === JSON.stringify(after.domains), 'PREVIEW_PRODUCTION_CHANGED');
+  const forbidden = new Set([...FORBIDDEN_PRODUCTION_DOMAINS, ...before.domains, ...after.domains]);
+  const aliases = [...details.alias, ...aliasResponse.aliases.map(entry => entry.alias)];
+  need(!aliases.some(alias => forbidden.has(alias.toLowerCase())), 'PREVIEW_PRODUCTION_DOMAIN_FORBIDDEN');
+  return {deploymentId: details.id, productionDeploymentId: after.deploymentId, previewUrl: url,
+    artifactSha256: metadata.xandeflixArtifactSha256, sourceSha: metadata.xandeflixSourceSha};
+}
+
+export async function verifyPreviewDeployment(get, cliDeployment, metadata, before) {
+  need(deploymentId(cliDeployment?.deploymentId), 'PREVIEW_DEPLOYMENT_ID_INVALID');
+  const {deploymentId: id, previewUrl} = cliDeployment;
+  const host = new URL(assertPreviewDeploymentUrl(previewUrl)).hostname;
+  const details = await get('/v13/deployments/' + id + '?withGitRepoInfo=true');
+  need(details?.id === id && details.url === host, 'PREVIEW_DEPLOYMENT_ID_INVALID');
+  const [listing, aliases, after] = await Promise.all([
+    get('/v7/deployments?projectId=' + POLICY.projectId + '&ids=' + details.id),
+    get('/v2/deployments/' + details.id + '/aliases'),
+    readProductionSnapshot(get),
+  ]);
+  return assertPreviewDeploymentIdentity(previewUrl, details, listing, aliases, metadata, before, after);
+}
+
+export function createPreviewStage(root, runnerTemp) {
+  need(typeof runnerTemp === 'string' && path.isAbsolute(runnerTemp), 'PREVIEW_STAGE_LOCATION_INVALID');
+  const temporary = fs.realpathSync(runnerTemp);
+  const relative = path.relative(fs.realpathSync(root), temporary);
+  need(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative),
+    'PREVIEW_STAGE_LOCATION_INVALID');
+  // The CLI must not inherit Git metadata from the dispatch checkout.
+  return fs.mkdtempSync(path.join(temporary, 'xandeflix-preview-'));
+}
+
 function cliPath() {
   need(process.env.RUNNER_TEMP && path.isAbsolute(process.env.RUNNER_TEMP), 'PREVIEW_CLI_REQUIRED');
   const base = path.join(process.env.RUNNER_TEMP, 'xandeflix-vercel/node_modules/vercel');
@@ -192,19 +359,24 @@ async function main() {
   const archivePath = path.join(pkgDir, 'prebuilt.tar');
   const bundlePath = path.join(pkgDir, 'attestation.sigstore.json');
   const {expectedArtifactSha256, ...attestContext} = context;
-  verifyAttestation(archivePath, bundlePath, attestContext);
+  const verification = verifyAttestation(archivePath, bundlePath, attestContext);
+  const metadata = previewMetadata(context, verification, randomUUID());
+  const get = endpoint => getVercelJson(endpoint, process.env.VERCEL_TOKEN);
+  const before = await readProductionSnapshot(get);
 
-  const stageDir = path.join(root, 'tmp/preview-deploy-stage');
+  const cli = cliPath();
+  const stageDir = createPreviewStage(root, process.env.RUNNER_TEMP);
   const extracted = extractVerifiedPrebuiltTar(fs.readFileSync(archivePath), stageDir, context);
-  const args = buildPreviewDeployArgs(cliPath());
+  const args = buildPreviewDeployArgs(cli, metadata);
   const output = execFileSync(process.execPath, args, {
     cwd: stageDir,
     encoding: 'utf8',
     timeout: 10 * 60 * 1000,
-    env: {...process.env, VERCEL_ORG_ID: POLICY.teamId, VERCEL_PROJECT_ID: POLICY.projectId},
+    env: vercelCliEnvironment(process.env),
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
-  const previewUrl = assertPreviewDeploymentUrl(output.split(/\r?\n/).filter(Boolean).at(-1));
+  const cliDeployment = parsePreviewCliDeployment(output);
+  const identity = await verifyPreviewDeployment(get, cliDeployment, metadata, before);
   console.log(JSON.stringify({
     result: 'PASS',
     gate: PREVIEW_DEPLOY_GATE,
@@ -214,7 +386,7 @@ async function main() {
     teamId: POLICY.teamId,
     sourceSha: context.sourceSha,
     artifactSha256: extracted.artifactSha256,
-    previewUrl,
+    ...identity,
   }));
 }
 

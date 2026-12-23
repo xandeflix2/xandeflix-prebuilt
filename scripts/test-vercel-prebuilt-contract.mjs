@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync,execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {POLICY,PREBUILT_WORKFLOW,PrebuiltError,sha256,verifyPrebuiltWorkflow,
+import {POLICY,PREBUILT_WORKFLOW,PrebuiltError,sha256,verifyPrebuiltWorkflow,vercelCliEnvironment,
   contextFromEnvironment,verifyGitSource,validatePublicConfig,requireReadToken,
   selectProjectSettings,inspectOutput,readOutput,packTar,unpackTar,makePackage,
   inspectPackage,inspectVerifiedClaims,verifyAttestation} from './vercel-prebuilt-contract.mjs';
@@ -80,6 +80,17 @@ try{
   reject('MISSING_READ_TOKEN','A22_READ_TOKEN_REQUIRED',()=>requireReadToken({}));
   pass('EXISTING_PROJECT_LINK_WHITELIST',()=>assert.deepEqual(selectProjectSettings({...project,privateUnrelated:'never persisted'}),selectProjectSettings(project)));
   for(const[key,value,code]of [['id','prj_Wrong','A22_PROJECT_MISMATCH'],['accountId','team_Wrong','A22_PROJECT_MISMATCH'],['name','other-project','A22_PROJECT_MISMATCH'],['link',{},'A22_PROJECT_REPOSITORY_MISMATCH'],['buildCommand','echo PASS','A22_PROJECT_SETTINGS_MISMATCH'],['outputDirectory','dist','A22_PROJECT_SETTINGS_MISMATCH'],['rootDirectory','other','A22_PROJECT_SETTINGS_MISMATCH'],['nodeVersion','22.x','A22_PROJECT_SETTINGS_MISMATCH']])reject('PROJECT_REJECTS_'+key,code,()=>selectProjectSettings({...project,[key]:value}));
+  pass('VERCEL_CLI_CREDENTIAL_ALLOWLIST',()=>{
+    const isolated=vercelCliEnvironment({PATH:'/bin',VERCEL_TOKEN:'synthetic-vercel',GH_TOKEN:'synthetic-gh',
+      GITHUB_TOKEN:'synthetic-github',AWS_SECRET_ACCESS_KEY:'synthetic-aws',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'synthetic-oidc'});
+    assert.equal(isolated.VERCEL_TOKEN,'synthetic-vercel');assert.equal(isolated.PATH,'/bin');
+    for(const key of ['GH_TOKEN','GITHUB_TOKEN','AWS_SECRET_ACCESS_KEY','ACTIONS_ID_TOKEN_REQUEST_TOKEN'])assert(!Object.hasOwn(isolated,key));
+  });
+  pass('TMDB_PUBLIC_BUILD_CONFIG_OPTIONAL',()=>{
+    validatePublicConfig({...publicConfig,VITE_TMDB_API_KEY:''});
+    validatePublicConfig({...publicConfig,VITE_TMDB_API_KEY:'a'.repeat(32)});
+  });
+  reject('TMDB_REJECTS_NON_API_KEY','A22_TMDB_PUBLIC_API_KEY_INVALID',()=>validatePublicConfig({...publicConfig,VITE_TMDB_API_KEY:'synthetic-privileged-token'}));
   const workflow=fs.readFileSync(path.join(repoRoot,PREBUILT_WORKFLOW),'utf8');
   pass('REVIEWED_WORKFLOW_REQUIRED',()=>verifyPrebuiltWorkflow(workflow));
   const asCrlf=text=>text.replaceAll('\r\n','\n').replaceAll('\n','\r\n');
@@ -100,6 +111,13 @@ try{
     ['VERIFY_REQUIRED','node scripts/vercel-prebuilt-contract.mjs verify','echo PASS'],
     ['SIGNATURE_PERMISSION','attestations: write','attestations: read'],
   ]){const changed=workflow.replace(from,to);assert.notEqual(changed,workflow);reject('WORKFLOW_'+name,'A22_WORKFLOW_CHANGED',()=>verifyPrebuiltWorkflow(changed));}
+  pass('BUILD_ATTESTED_ENVIRONMENT_AND_MAIN_GUARD',()=>{
+    assert.match(lfWorkflow,/environment: build-attested/);
+    assert.match(lfWorkflow,/if: github.ref == 'refs\/heads\/main'/);
+    assert.match(lfWorkflow,/description: Exact reviewed commit SHA on main/);
+    assert.equal((lfWorkflow.match(/secrets\.VERCEL_BUILD_READ_TOKEN/g)||[]).length,1);
+    assert.match(lfWorkflow,/VITE_TMDB_API_KEY: \$\{\{ vars\.VITE_TMDB_API_KEY \}\}/);
+  });
   pass('ATTEST_ARTIFACT_METADATA_PERMISSION',()=>assert.match(lfWorkflow,/      attestations: write\n      artifact-metadata: write\n/));
   pass('PINNED_PREVIEW_TARGET_NO_PRIVATE_ENV_PULL',()=>{
     const source=fs.readFileSync(path.join(repoRoot,'scripts/vercel-prebuilt-contract.mjs'),'utf8');
