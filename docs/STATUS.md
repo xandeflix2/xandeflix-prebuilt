@@ -4294,3 +4294,8 @@ APK de teste 1.0.53 instalado no SM-X610. Rolagem física verificada do primeiro
 ## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
 
 Retomada nominal na branch feat/vercel-prebuilt-deploy-01, PR #4. Correções REV02 de CI/CD, credenciais, TMDB e identidade Preview incorporadas sob emenda registrada. Regressão local canônica aprovada (51 suítes, 209 controles), com divergência adicional preexistente C125 registrada. Homologação remota do SHA final e revisão independente pendentes; nenhum deploy real autorizado.
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
+
+Complemento autorizado no PR #4. Environments conferidos em leitura. Link A22B e leituras Preview usam recursos do projeto. Homologação live e publicação pendentes por limitações da CLI e requisitos de aprovação.

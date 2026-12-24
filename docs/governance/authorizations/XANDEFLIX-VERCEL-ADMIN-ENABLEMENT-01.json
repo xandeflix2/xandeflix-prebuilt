@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+  "parentGate": "CANON-01",
+  "amendment": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_NOMINAL_GATE_2026_12_24_SPEC_RECORDED",
+  "reason": "Authorize project-scoped Vercel GETs for A22B local link and Preview production snapshots, retaining pinned ownership, all provenance and production checks, and documenting the Vercel CLI deployment blocker.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Vercel CI/CD contracts and tests only. No changes to runtime, Android, devices or deployment state.",
+  "testChangesReviewed": true,
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-vercel-prebuilt-contract.mjs",
+    "node scripts/test-vercel-preview-deploy-contract.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_VERCEL_ADMIN_ENABLEMENT_01.md",
+  "compatibilityRisk": "The project-only REST route and response checks are tested without a live token. Vercel CLI 64.7.0 deploy still resolves user or team resources outside the documented project token scope.",
+  "restrictions": [
+    "PR #4 branch only. No merge, dispatch, deploy, promotion, administrative writes, broader token scope or next gate."
+  ],
+  "supersedes": {
+    "scripts/vercel-prebuilt-contract.mjs": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+    "scripts/test-vercel-prebuilt-contract.mjs": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+    "scripts/vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+    "scripts/test-vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02"
+  },
+  "changes": [
+    {
+      "path": "scripts/vercel-prebuilt-contract.mjs",
+      "before": "5fbe074fdc2002d2a61a625b14c750588693edba",
+      "after": "fd426b3e11f9970f7710b27516b7d5a1eb6859e5"
+    },
+    {
+      "path": "scripts/test-vercel-prebuilt-contract.mjs",
+      "before": "df11d1aab273ccdc3fd1fac117f5388ce6e94f91",
+      "after": "195a918f0d1759c41ed9c1e3629710a52221223e"
+    },
+    {
+      "path": "scripts/vercel-preview-deploy-contract.mjs",
+      "before": "7f77de352c0bf9946f721d57753a954eb7cdc1e5",
+      "after": "779f50dd47ea1d02a3bdef7d2c2fb04e8ea20180"
+    },
+    {
+      "path": "scripts/test-vercel-preview-deploy-contract.mjs",
+      "before": "343fab71cf3dcfe0e046caa2cd3e7005a9daebe2",
+      "after": "c84e855f604014ff466b9fc55459614d0497bd1a"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "d33035caa7336c41d48f787e214f61e4af66c244",
+      "after": "e12700b6b8e9af70bb4a0827440e5fa84e599fbb"
+    }
+  ],
+  "gitCommitAuthorized": true,
+  "gitPushAuthorized": true,
+  "androidBuildAuthorized": false,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

@@ -4735,3 +4735,8 @@ A política de orientação do tablet usa a janela de tamanho normal e libera o 
 ## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
 
 Especificação e proveniência em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_REV02.md. A22B preserva build e atestação. Preview usa identidade autenticada da API e metadata vinculada à assinatura, digest e run, com proteção canônica do workflow e comparação de produção. CLI 64.7.0 retorna JSON em modo não interativo. Contrato adaptado ao formato inspecionado no pacote fixado e staging fora do checkout Git.
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
+
+A22B link por GET de projeto com verificação do Team ID imutável, vínculo GitHub e parâmetros de build. Snapshot Preview conserva domínios, alias e deployment de produção e valida ownership pelo mesmo accountId. Contratos e pin da CLI mantêm suas fronteiras.

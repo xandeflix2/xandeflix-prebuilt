@@ -7,7 +7,7 @@ import {spawnSync,execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {POLICY,PREBUILT_WORKFLOW,PrebuiltError,sha256,verifyPrebuiltWorkflow,vercelCliEnvironment,
   contextFromEnvironment,verifyGitSource,validatePublicConfig,requireReadToken,
-  selectProjectSettings,inspectOutput,readOutput,packTar,unpackTar,makePackage,
+  selectProjectSettings,readProjectBuildSettings,inspectOutput,readOutput,packTar,unpackTar,makePackage,
   inspectPackage,inspectVerifiedClaims,verifyAttestation} from './vercel-prebuilt-contract.mjs';
 
 assert.equal(process.argv.length,2,'A22_TEST_ARGUMENTS_FORBIDDEN');
@@ -80,6 +80,27 @@ try{
   reject('MISSING_READ_TOKEN','A22_READ_TOKEN_REQUIRED',()=>requireReadToken({}));
   pass('EXISTING_PROJECT_LINK_WHITELIST',()=>assert.deepEqual(selectProjectSettings({...project,privateUnrelated:'never persisted'}),selectProjectSettings(project)));
   for(const[key,value,code]of [['id','prj_Wrong','A22_PROJECT_MISMATCH'],['accountId','team_Wrong','A22_PROJECT_MISMATCH'],['name','other-project','A22_PROJECT_MISMATCH'],['link',{},'A22_PROJECT_REPOSITORY_MISMATCH'],['buildCommand','echo PASS','A22_PROJECT_SETTINGS_MISMATCH'],['outputDirectory','dist','A22_PROJECT_SETTINGS_MISMATCH'],['rootDirectory','other','A22_PROJECT_SETTINGS_MISMATCH'],['nodeVersion','22.x','A22_PROJECT_SETTINGS_MISMATCH']])reject('PROJECT_REJECTS_'+key,code,()=>selectProjectSettings({...project,[key]:value}));
+  const requests=[];
+  const scopedSettings=await readProjectBuildSettings('synthetic-project-token',async(url,options)=>{
+    requests.push([url.href,options.method,options.redirect,options.headers.Authorization]);
+    return Response.json({...project,unrelated:'must not persist'});
+  });
+  pass('PROJECT_LINK_SCOPE_USES_ONLY_CANONICAL_PROJECT_GET',()=>{
+    assert.deepEqual(requests,[['https://api.vercel.com/v9/projects/'+POLICY.projectId+'?teamId='+POLICY.teamId,
+      'GET','error','Bearer synthetic-project-token']]);
+    assert.deepEqual(scopedSettings,selectProjectSettings(project));
+  });
+  for(const [name,code,response]of[
+    ['FORBIDDEN','A22_PROJECT_READ_PERMISSION_REQUIRED',()=>Response.json({},{status:403})],
+    ['WRONG_OWNER','A22_PROJECT_MISMATCH',()=>Response.json({...project,accountId:'team_other'})],
+    ['MISSING_OWNER','A22_PROJECT_MISMATCH',()=>Response.json({...project,accountId:undefined})],
+    ['WRONG_REPOSITORY_OWNER','A22_PROJECT_REPOSITORY_MISMATCH',()=>Response.json({...project,link:{...project.link,org:'other'}})],
+    ['INVALID_RESPONSE','A22_PROJECT_READ_FAILED',()=>new Response('invalid')],
+  ]){
+    await assert.rejects(readProjectBuildSettings('synthetic-project-token',async()=>response()),
+      e=>e instanceof PrebuiltError&&e.code===code);
+    pass('PROJECT_LINK_SCOPE_REJECTS_'+name,()=>{});
+  }
   pass('VERCEL_CLI_CREDENTIAL_ALLOWLIST',()=>{
     const isolated=vercelCliEnvironment({PATH:'/bin',VERCEL_TOKEN:'synthetic-vercel',GH_TOKEN:'synthetic-gh',
       GITHUB_TOKEN:'synthetic-github',AWS_SECRET_ACCESS_KEY:'synthetic-aws',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'synthetic-oidc'});

@@ -309,19 +309,20 @@ try {
   reject('PREVIEW_STAGE_REJECTS_CHECKOUT','PREVIEW_STAGE_LOCATION_INVALID',()=>createPreviewStage(repoRoot,repoRoot));
   const project = {id: POLICY.projectId, name: POLICY.projectName, accountId: POLICY.teamId,
     link:{type:'github',repo:'xandeflix-prebuilt',org:'xandeflix2'}};
-  const team = {id: POLICY.teamId, slug: 'xandeflix2'};
   const cliOutput = {status:'ok',deployment:{id,url:previewUrl,target:null,readyState:'READY'}};
   const cliDeployment = parsePreviewCliDeployment(JSON.stringify(cliOutput));
   pass('PREVIEW_CLI_PINNED_JSON_OUTPUT',()=>assert.deepEqual(cliDeployment,{deploymentId:id,previewUrl}));
   reject('PREVIEW_CLI_REJECTS_URL_ONLY','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(previewUrl));
   reject('PREVIEW_CLI_REJECTS_ERROR','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,status:'error'})));
   reject('PREVIEW_CLI_REJECTS_PRODUCTION','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,target:'production'}})));
-  const mockGet = (wrongTeam = team, wrongProject = project) => async endpoint => {
-    if (endpoint.includes('/domains?')) return {domains:[{name:'xandeflix.vercel.app',projectId:POLICY.projectId}],pagination:{next:null}};
-    if (endpoint.startsWith('/v9/projects/')) return wrongProject;
-    if (endpoint.startsWith('/v2/teams/')) return wrongTeam;
-    if (endpoint.startsWith('/v4/aliases/')) return {alias:'xandeflix.vercel.app',projectId:POLICY.projectId,deploymentId:previousId};
-    if (endpoint.endsWith(previousId)) return {id:previousId,target:'production',readyState:'READY'};
+  const officialAlias = '/v4/aliases/xandeflix.vercel.app?projectId=' + POLICY.projectId;
+  const mockGet = ({projectResponse = project, aliasProjectId = POLICY.projectId,
+    domainProjectId = POLICY.projectId, productionTarget = 'production'} = {}) => async endpoint => {
+    if (endpoint === '/v9/projects/' + POLICY.projectId + '/domains?production=true&limit=100')
+      return {domains:[{name:'xandeflix.vercel.app',projectId:domainProjectId}],pagination:{next:null}};
+    if (endpoint === '/v9/projects/' + POLICY.projectId) return projectResponse;
+    if (endpoint === officialAlias) return {alias:'xandeflix.vercel.app',projectId:aliasProjectId,deploymentId:previousId};
+    if (endpoint === '/v13/deployments/' + previousId) return {id:previousId,target:productionTarget,readyState:'READY'};
     if (endpoint.startsWith('/v7/deployments?')) return listing(record);
     if (endpoint === '/v13/deployments/' + id + '?withGitRepoInfo=true') return details;
     if (endpoint.endsWith('/aliases')) return aliasResponse;
@@ -334,9 +335,24 @@ try {
   assert.deepEqual(await readProductionSnapshot(mockGet()), production);
   assert.equal((await verifyPreviewDeployment(mockGet(),cliDeployment,metadata,production)).deploymentId,id);
   pass('PREVIEW_API_SEQUENCE_VERIFIES_PRODUCTION_AND_DEPLOYMENT',()=>{});
-  await asyncReject('PREVIEW_API_WRONG_TEAM','PREVIEW_TEAM_MISMATCH',()=>readProductionSnapshot(mockGet({...team,id:'team_wrong'})));
-  await asyncReject('PREVIEW_API_WRONG_ACCOUNT','PREVIEW_ACCOUNT_MISMATCH',()=>readProductionSnapshot(mockGet({...team,slug:'other'})));
-  await asyncReject('PREVIEW_API_WRONG_PROJECT_PRECHECK','PREVIEW_PROJECT_IDENTITY_MISMATCH',()=>readProductionSnapshot(mockGet(team,{...project,id:'prj_other'})));
+  const snapshotCalls=[];
+  await readProductionSnapshot(endpoint=>{
+    snapshotCalls.push(endpoint);
+    return mockGet()(endpoint);
+  });
+  pass('PREVIEW_PROJECT_SCOPED_SNAPSHOT_READS_ONLY_PROJECT_RESOURCES',()=>assert.deepEqual(snapshotCalls,[
+    '/v9/projects/' + POLICY.projectId,
+    '/v9/projects/' + POLICY.projectId + '/domains?production=true&limit=100',
+    officialAlias,
+    '/v13/deployments/' + previousId,
+  ]));
+  await asyncReject('PREVIEW_API_WRONG_TEAM','PREVIEW_TEAM_MISMATCH',()=>readProductionSnapshot(mockGet({projectResponse:{...project,accountId:'team_wrong'}})));
+  await asyncReject('PREVIEW_API_WRONG_ACCOUNT','PREVIEW_ACCOUNT_MISMATCH',()=>readProductionSnapshot(mockGet({projectResponse:{...project,link:{...project.link,org:'other'}}})));
+  await asyncReject('PREVIEW_API_WRONG_PROJECT_PRECHECK','PREVIEW_PROJECT_IDENTITY_MISMATCH',()=>readProductionSnapshot(mockGet({projectResponse:{...project,id:'prj_other'}})));
+  await asyncReject('PREVIEW_API_MISSING_PROJECT_OWNER','PREVIEW_TEAM_MISMATCH',()=>readProductionSnapshot(mockGet({projectResponse:{...project,accountId:undefined}})));
+  await asyncReject('PREVIEW_API_PRODUCTION_ALIAS_WRONG_PROJECT','PREVIEW_PRODUCTION_ALIAS_INVALID',()=>readProductionSnapshot(mockGet({aliasProjectId:'prj_other'})));
+  await asyncReject('PREVIEW_API_PRODUCTION_DOMAIN_WRONG_PROJECT','PREVIEW_PRODUCTION_DOMAINS_INCOMPLETE',()=>readProductionSnapshot(mockGet({domainProjectId:'prj_other'})));
+  await asyncReject('PREVIEW_API_ACTIVE_PRODUCTION_WRONG_TARGET','PREVIEW_PRODUCTION_BASELINE_INVALID',()=>readProductionSnapshot(mockGet({productionTarget:null})));
   for (const [status,code] of [[401,'PREVIEW_API_AUTHENTICATION_FAILED'],[403,'PREVIEW_API_AUTHORIZATION_FAILED'],[500,'PREVIEW_API_READ_FAILED']]) {
     await asyncReject('PREVIEW_API_HTTP_'+status,code,()=>getVercelJson('/v9/projects/synthetic','synthetic',async()=>new Response('{}',{status})));
   }

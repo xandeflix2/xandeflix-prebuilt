@@ -246,17 +246,18 @@ export async function getVercelJson(endpoint, token, fetchImpl = fetch) {
 
 export async function readProductionSnapshot(get) {
   const projectEndpoint = '/v9/projects/' + POLICY.projectId;
-  const [project, team, domains, alias] = await Promise.all([
+  const [project, domains, alias] = await Promise.all([
     get(projectEndpoint),
-    get('/v2/teams/' + POLICY.teamId),
     get(projectEndpoint + '/domains?production=true&limit=100'),
-    get('/v4/aliases/' + officialDomain),
+    get('/v4/aliases/' + officialDomain + '?projectId=' + POLICY.projectId),
   ]);
   need(project?.id === POLICY.projectId && project.name === POLICY.projectName &&
-    project.link?.type === 'github' && project.link.repo === 'xandeflix-prebuilt' &&
-    project.link.org === 'xandeflix2', 'PREVIEW_PROJECT_IDENTITY_MISMATCH');
-  need(project.accountId === POLICY.teamId && team?.id === POLICY.teamId, 'PREVIEW_TEAM_MISMATCH');
-  need(team.slug === 'xandeflix2', 'PREVIEW_ACCOUNT_MISMATCH');
+    project.link?.type === 'github' && project.link.repo === 'xandeflix-prebuilt',
+    'PREVIEW_PROJECT_IDENTITY_MISMATCH');
+  // Trust the owning account ID in the authenticated project resource.
+  // This stays within the project token's scope even after a team slug rename.
+  need(project.accountId === POLICY.teamId, 'PREVIEW_TEAM_MISMATCH');
+  need(project.link.org === 'xandeflix2', 'PREVIEW_ACCOUNT_MISMATCH');
   need(Array.isArray(domains?.domains) && domains.pagination?.next === null &&
     domains.domains.every(domain => domainName(domain.name) && domain.projectId === POLICY.projectId),
     'PREVIEW_PRODUCTION_DOMAINS_INCOMPLETE');

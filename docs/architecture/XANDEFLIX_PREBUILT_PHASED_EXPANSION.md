@@ -1280,3 +1280,18 @@ Autorização nominal do Analista Mestre em 2026-12-23 (Gate REV02, Adendo 01 e 
   "hash": "78318b0f9cdfe27c0335e25867e956e496051f36"
 }
 ```
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — leitura Vercel restrita ao projeto
+
+Autorização nominal de 2026-12-24, PR #4, Adendo 01 preservado. A22B local link e snapshot Preview verificam a equipe pelo accountId do projeto autenticado e mantêm os controles de origem e produção. Escopo e limites em docs/evidence/XANDEFLIX_VERCEL_ADMIN_ENABLEMENT_01.md.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01.json",
+  "hash": "8e38b321d9cb9d89b57a35543bd7fee5343e296e"
+}
+```

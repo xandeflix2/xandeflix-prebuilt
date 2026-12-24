@@ -4803,3 +4803,8 @@ GitHub API retornou zero Environments e HTTP 403 a permissões administrativas d
 ### Evidência adicional TMDB — teste legado C125
 
 A suíte adicional `scripts/test-c125-content-genres.mjs` falhou em sua primeira asserção histórica (60 resultados esperados, 40 reais). `git diff --exit-code HEAD -- src scripts/test-c125-content-genres.mjs` confirmou código e teste inalterados pela REV02; a implementação de recomendações mais similares já está na baseline 5a4371a, autorizada em FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01. A suíte não integra as 51 regressões canônicas. Nenhuma alteração desse teste nem runtime foi autorizada. Fixture independente com respostas sintéticas verificou curadoria, busca por elenco, recomendações/similares e ausência de credencial sem chamadas de rede; o resultado legado permanece registrado para adjudicação.
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
+
+A CLI 64.7.0 requer leitura de usuário/equipe nos caminhos autenticados de inspect e deploy. A documentação de tokens restritos ao projeto exclui esses recursos. O link A22B deixa de usar inspect. O deploy Preview com token restrito depende de outro caminho previamente adjudicado e homologado. O secret de build registrado pelo proprietário não foi utilizado nesta execução.
