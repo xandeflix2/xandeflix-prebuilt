@@ -295,6 +295,8 @@ function loadTsx(relative) {
     if (name.endsWith('image-load-queue.ts')) return {loadImage:async()=>({ok:true,width:342,height:513}),isImageReady:()=>false,reserveHeroImageSlot:()=>()=>{}};
     if (name.endsWith('useHeroArtwork.ts')) return {useHeroArtwork:items=>({eligible:items.map(item=>({item,uri:overlay.backdropUri})),pending:false,revision:0,reject(){}})};
     if (name.endsWith('CategoryHero.tsx')) return loadTsx('../src/ui/components/CategoryHero.tsx');
+    if (name.endsWith('CategoryCarouselRail.tsx')) return {CategoryCarouselRail:()=>null};
+    if (name.endsWith('Top10BrazilRail.tsx')) return {Top10BrazilRail:()=>null};
     if (name.endsWith('RelatedTitles.tsx')) return {RelatedTitles:()=>null};
     if (name.endsWith('catalog-selectors.ts')) return selectors;
     if (name.endsWith('detail-backdrop.ts')) return { chooseDetailBackdropUri, isHorizontalDetailBackdrop };

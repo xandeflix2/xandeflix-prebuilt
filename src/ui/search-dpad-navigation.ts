@@ -13,6 +13,12 @@ function sideMenuTarget(current:HTMLElement):HTMLElement|null {
   return sideShell.querySelector<HTMLElement>('.header-nav .nav-link.active')
     || sideShell.querySelector<HTMLElement>('.header-nav .focusable-item');
 }
+function topNavTarget():HTMLElement|null {
+  const el=document.querySelector<HTMLElement>('.tv-top-nav .nav-link.active:not([disabled])')
+    || document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]:not([disabled])')
+    || document.querySelector<HTMLElement>('.tv-top-nav .focusable-item:not([disabled])');
+  return el && el.getClientRects().length>0 ? el : null;
+}
 function virtualKeyAt(keys:HTMLElement[],row:number,col:number):HTMLElement|undefined {
   const rowKeys=keys.filter(k=>Number(k.dataset.vkRow)===row);
   if(!rowKeys.length)return undefined;
@@ -39,7 +45,10 @@ export function searchDpadTarget(current:HTMLElement,key:Direction):HTMLElement|
   const selected=filters.find(node=>node.getAttribute('aria-selected')==='true')||filters[0];
   const cards=Array.from(page.querySelectorAll<HTMLElement>('.search-results-grid .media-card:not([disabled])'));
   const last=remembered.get(page),result=last&&cards.includes(last)?last:cards[0];
-  if(current.closest('.page-back-row'))return key==='ArrowDown'||key==='ArrowLeft'||key==='ArrowRight'?(hasVk?vkEntry:input)||selected||result||current:current;
+  if(current.closest('.page-back-row')){
+    if(key==='ArrowUp')return topNavTarget()||current;
+    return key==='ArrowDown'||key==='ArrowLeft'||key==='ArrowRight'?(hasVk?vkEntry:input)||selected||result||current:current;
+  }
   rememberSearchResult(current);
 
   if(hasVk&&current.matches('.search-vk-key')){
@@ -76,20 +85,20 @@ export function searchDpadTarget(current:HTMLElement,key:Direction):HTMLElement|
 
   if(current===input||current.matches('.search-clear-btn')){
     if(key==='ArrowDown')return selected||result||current;
-    if(key==='ArrowUp')return document.querySelector<HTMLElement>('.page-back-row .focusable-item')||current;
+    if(key==='ArrowUp')return document.querySelector<HTMLElement>('.page-back-row .focusable-item')||topNavTarget()||current;
     return undefined; // Preserve caret and IME horizontal navigation.
   }
   const filter=filters.indexOf(current);
   if(filter>=0){
     if(hasVk){
-      if(key==='ArrowUp')return current;
+      if(key==='ArrowUp')return topNavTarget()||current;
       if(key==='ArrowDown')return vkEntry||result||current;
       if(key==='ArrowLeft')return filters[filter-1]||sideMenuTarget(current)||current;
       if(key==='ArrowRight')return filters[filter+1]||result||current;
     }
-    if(key==='ArrowUp')return input||current;
+    if(key==='ArrowUp')return input||topNavTarget()||current;
     if(key==='ArrowDown')return result||input||current;
-    return filters[filter+(key==='ArrowRight'?1:-1)]||(key==='ArrowLeft'?input:current)||current;
+    return filters[filter+(key==='ArrowRight'?1:-1)]||(key==='ArrowLeft'?input||sideMenuTarget(current):current)||current;
   }
   const index=cards.indexOf(current);
   if(index>=0){
@@ -97,8 +106,7 @@ export function searchDpadTarget(current:HTMLElement,key:Direction):HTMLElement|
     const columns=grid?Math.max(1,getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length):1;
     if(hasVk&&key==='ArrowLeft'&&index%columns===0)return vkEntry||selected||current;
     if(key==='ArrowUp'&&index<columns){
-      if(hasVk)return current;
-      return selected||input||current;
+      return selected||(!hasVk?input:null)||topNavTarget()||current;
     }
   }
   return undefined;

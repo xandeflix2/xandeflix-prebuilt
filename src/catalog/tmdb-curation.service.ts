@@ -341,6 +341,8 @@ export type CurationBucket =
   | 'featured-movies'
   | 'releases-movies'
   | 'featured-series'
+  | 'top10-brazil-movies'
+  | 'top10-brazil-series'
   | `genre-movies:${number}`
   | `genre-series:${number}`;
 
@@ -388,6 +390,18 @@ export async function getTmdbCuratedList(
         { path: '/3/trending/tv/week', params: { page: '1' } },
         { path: '/3/tv/popular', params: { page: '1' } },
         { path: '/3/tv/top_rated', params: { page: '1' } },
+      ];
+    } else if (bucket === 'top10-brazil-movies') {
+      pages = [
+        { path: '/3/trending/movie/week', params: { page: '1', region: 'BR' } },
+        { path: '/3/movie/popular', params: { page: '1', region: 'BR' } },
+        { path: '/3/trending/movie/week', params: { page: '2', region: 'BR' } },
+      ];
+    } else if (bucket === 'top10-brazil-series') {
+      pages = [
+        { path: '/3/trending/tv/week', params: { page: '1', region: 'BR' } },
+        { path: '/3/tv/popular', params: { page: '1', region: 'BR' } },
+        { path: '/3/trending/tv/week', params: { page: '2', region: 'BR' } },
       ];
     } else if (bucket.startsWith('genre-movies:')) {
       const gid = bucket.slice('genre-movies:'.length);
@@ -653,4 +667,110 @@ export async function curateCategoryFromCatalog(
 
   curatedCategoryJobs.set(cacheKey, job);
   return job.then(items => items.slice(0, limit));
+}
+
+const top10BrazilCache = new Map<string, CatalogItemViewModel[]>();
+const top10BrazilJobs = new Map<string, Promise<CatalogItemViewModel[]>>();
+
+export function getCachedTop10Brazil(snapshotId: string): CatalogItemViewModel[] | null {
+  return top10BrazilCache.get(snapshotId) ?? null;
+}
+
+/**
+ * Deterministic Top 10 Brazil curation:
+ * 1. Fetches official TMDB trending/popular lists for Brazil (movies & series).
+ * 2. Matches strictly against the user's real local catalog (including disk segments).
+ * 3. Preserves exact TMDB rank order (zero random rotation) so all devices with the same source show the exact same Top 10.
+ * 4. Fills any remaining slots deterministically with 2026 catalog titles (stable across devices).
+ */
+export async function curateTop10BrazilFromCatalog(
+  readModel: CatalogReadModel,
+  toMovieVm: (record: Movie) => CatalogItemViewModel,
+  toSeriesVm: (record: Series) => CatalogItemViewModel,
+  storage?: LocalCatalogStorage | null,
+  signal?: AbortSignal
+): Promise<CatalogItemViewModel[]> {
+  if (storage) sharedStorage = storage;
+  const snapshotId = readModel.catalog.metadata.snapshotId;
+  const cached = top10BrazilCache.get(snapshotId);
+  if (cached && cached.length > 0) return cached;
+
+  const existing = top10BrazilJobs.get(snapshotId);
+  if (existing) return existing;
+
+  const job = (async (): Promise<CatalogItemViewModel[]> => {
+    const [movieEntries, seriesEntries] = await Promise.all([
+      getTmdbCuratedList('top10-brazil-movies', signal),
+      getTmdbCuratedList('top10-brazil-series', signal),
+    ]);
+    if (signal?.aborted) return [];
+
+    const activeStorage = storage ?? sharedStorage;
+    const [matchedMovies, matchedSeries] = await Promise.all([
+      scanCatalogForCuration('movies', readModel, (r) => toMovieVm(r as Movie), activeStorage, movieEntries, 20, undefined, signal),
+      scanCatalogForCuration('series', readModel, (r) => toSeriesVm(r as Series), activeStorage, seriesEntries, 20, undefined, signal),
+    ]);
+    if (signal?.aborted) return [];
+
+    const movieLookup = buildRankLookup(movieEntries);
+    const seriesLookup = buildRankLookup(seriesEntries);
+
+    type RankedCandidate = { item: CatalogItemViewModel; tmdbRank: number; isTmdbMatch: boolean; year: number };
+    const candidates: RankedCandidate[] = [];
+
+    for (const item of matchedMovies) {
+      const rank = matchTmdbRank(item, movieLookup);
+      candidates.push({
+        item,
+        tmdbRank: rank !== undefined ? rank * 2 : Number.MAX_SAFE_INTEGER,
+        isTmdbMatch: rank !== undefined,
+        year: extractItemYear(item) ?? 0,
+      });
+    }
+    for (const item of matchedSeries) {
+      const rank = matchTmdbRank(item, seriesLookup);
+      candidates.push({
+        item,
+        tmdbRank: rank !== undefined ? rank * 2 + 1 : Number.MAX_SAFE_INTEGER,
+        isTmdbMatch: rank !== undefined,
+        year: extractItemYear(item) ?? 0,
+      });
+    }
+
+    // Strict deterministic sort: TMDB matches first in exact rank order, then 2026 titles, then newest, then stable title key.
+    candidates.sort((a, b) => {
+      if (a.isTmdbMatch !== b.isTmdbMatch) return a.isTmdbMatch ? -1 : 1;
+      if (a.isTmdbMatch && b.isTmdbMatch && a.tmdbRank !== b.tmdbRank) return a.tmdbRank - b.tmdbRank;
+      const a2026 = a.year === 2026 ? 1 : 0;
+      const b2026 = b.year === 2026 ? 1 : 0;
+      if (a2026 !== b2026) return b2026 - a2026;
+      if (a.year !== b.year) return b.year - a.year;
+      return normalizeCuratedTitle(a.item.title).localeCompare(normalizeCuratedTitle(b.item.title));
+    });
+
+    const selected: CatalogItemViewModel[] = [];
+    const seenKeys = new Set<string>();
+    const seenTitles = new Set<string>();
+
+    for (const c of candidates) {
+      if (selected.length >= 10) break;
+      const key = `${c.item.kind}:${c.item.id}`;
+      const norm = normalizeCuratedTitle(c.item.title);
+      if (seenKeys.has(key) || (norm && seenTitles.has(norm))) continue;
+      seenKeys.add(key);
+      if (norm) seenTitles.add(norm);
+      selected.push(c.item);
+    }
+
+    if (!signal?.aborted && selected.length > 0) {
+      top10BrazilCache.set(snapshotId, selected);
+      emitCurationReady({ snapshotId, kind: 'movies' });
+    }
+    return selected;
+  })().finally(() => {
+    top10BrazilJobs.delete(snapshotId);
+  });
+
+  top10BrazilJobs.set(snapshotId, job);
+  return job;
 }

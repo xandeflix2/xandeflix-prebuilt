@@ -10,6 +10,7 @@ import { prefetchCatalogArtwork } from '../../artwork/artwork-preload.service.ts
 import { useSegmentedBrowse } from '../hooks/useSegmentedBrowse.ts';
 import { AsyncCategoryRail, SimpleRailQueue } from '../components/AsyncCategoryRail.tsx';
 import { MediaRail } from '../components/MediaRail.tsx';
+import { CategoryCarouselRail, cleanCategoryLabel } from '../components/CategoryCarouselRail.tsx';
 import { CategoryHero } from '../components/CategoryHero.tsx';
 import { useHeroPlayback } from '../hooks/useHeroPlayback.ts';
 import { BrowseHero } from '../components/BrowseHero.tsx';
@@ -31,7 +32,7 @@ export interface CatalogBrowsePageProps {
 }
 
 /** Overview rails and one exact category collection share the same local reader. */
-export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, onSelectCategory, onSelectCollection }: CatalogBrowsePageProps & { kind: BrowseKind }): React.ReactElement {
+export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, onSelectCategory, onSelectCollection: _onSelectCollection }: CatalogBrowsePageProps & { kind: BrowseKind }): React.ReactElement {
   const movie = kind === 'movies';
   const heroPlayback = useHeroPlayback(readModel);
   const title = movie ? 'Filmes' : 'Séries';
@@ -41,7 +42,7 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
   const category = categories.find(row => row.id === categoryId);
   const collection = categoryId !== undefined;
   const latestSourceFirst = movie && Boolean(category && isReleaseCategory(category.name));
-  const heading = collection ? category?.name || 'Categoria indisponível' : title;
+  const heading = collection ? cleanCategoryLabel(category?.name || 'Categoria indisponível') : title;
   const [seed] = useState(createPresentationSeed);
   const root = useRef<HTMLElement | null>(null);
   const initial = useMemo(() => latestSourceFirst ? [] : (movie ? readModel.catalog.movies : readModel.catalog.series)
@@ -91,10 +92,17 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
   const [queue] = useState(() => new SimpleRailQueue(2));
   const disposal = useRef<{ service: SegmentedBrowseService; timer: ReturnType<typeof setTimeout> }>();
   const warming = useRef<AbortController>();
+  const warmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     warming.current = controller;
-    return () => controller.abort();
+    return () => {
+      if (warmTimerRef.current !== null) {
+        clearTimeout(warmTimerRef.current);
+        warmTimerRef.current = null;
+      }
+      controller.abort();
+    };
   }, [kind, categoryId, snapshot]);
   useEffect(() => {
     if (disposal.current?.service === railService) clearTimeout(disposal.current.timer);
@@ -105,6 +113,10 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
     initialItems: (movie ? readModel.moviesByCategoryId.get(cat.id) : readModel.seriesByCategoryId.get(cat.id))
       ?.slice(0, 20).map(toViewModel),
   })), [categories, movie, readModel, toViewModel]);
+  const categoryCards = useMemo(() => rails.map(({ category: cat, initialItems }) => {
+    const sample = initialItems?.find(it => Boolean(it.backdropUri || it.posterUri));
+    return { id: cat.id, name: cat.name, backdropUri: sample?.backdropUri || sample?.posterUri };
+  }), [rails]);
   const [curatedFeatured, setCuratedFeatured] = useState<CatalogItemViewModel[] | null>(() =>
     !collection && typeof getCachedCuratedFeatured === 'function' ? getCachedCuratedFeatured(snapshot, kind) : null
   );
@@ -139,13 +151,18 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
     id={`browse-${kind}-${cat.id}`} title={cat.name} kind={kind} categoryId={cat.id} initialItems={initialItems}
     readModel={readModel} browseService={railService} queue={queue} maxItems={20} loadWhenVisible
     previewIndex={previewIndex} expansionContext={kind}
-    onItemClick={onSelectItem} onViewAll={() => onSelectCategory(cat.id)} onViewAllFocus={() => warmCategory(cat.id)}/>;
+    onItemClick={onSelectItem}/>;
   const warmCategory = useCallback((id: string) => {
-    const signal = warming.current?.signal;
-    void browse.prefetchCategory(id, movie && isReleaseCategory(readModel.categoryById.get(id)?.name || '') ? 'source-desc' : 'source').then(rows => {
+    if (warmTimerRef.current !== null) clearTimeout(warmTimerRef.current);
+    warmTimerRef.current = setTimeout(() => {
+      warmTimerRef.current = null;
+      const signal = warming.current?.signal;
       if (signal?.aborted) return;
-      prefetchCatalogArtwork(orderCategoryItems(rows.map(toViewModel), readModel.categoryById.get(id)?.name || '', seed), signal);
-    }).catch(() => {});
+      void browse.prefetchCategory(id, movie && isReleaseCategory(readModel.categoryById.get(id)?.name || '') ? 'source-desc' : 'source').then(rows => {
+        if (signal?.aborted) return;
+        prefetchCatalogArtwork(orderCategoryItems(rows.map(toViewModel), readModel.categoryById.get(id)?.name || '', seed), signal);
+      }).catch(() => {});
+    }, 180);
   }, [browse.prefetchCategory, toViewModel, readModel, seed, movie]);
 
   useLayoutEffect(() => {
@@ -179,10 +196,18 @@ export function CatalogBrowsePage({ kind, readModel, onSelectItem, categoryId, o
       emptyMessage={browse.failed ? 'Não foi possível carregar esta categoria.' : browse.loading ? 'Preparando catálogo…' : `Nenhum ${noun} encontrado nesta categoria.`}
       hasMoreRemote={browse.hasMore} isLoadingRemote={browse.loading} onLoadMoreRemote={browse.loadNext} autoLoadMore loadMoreFailed={browse.failed}/>
       : <div className="category-rails-container">
+        <CategoryCarouselRail
+          id={`browse-${kind}-categories-carousel`}
+          title={movie ? 'Categorias de Filmes' : 'Categorias de Séries'}
+          categories={categoryCards}
+          kind={kind}
+          previewIndex={previewIndex}
+          onSelectCategory={(id) => onSelectCategory(id)}
+          onFocusCategory={warmCategory}
+        />
         {movie && rails.filter(rail => isReleaseCategory(rail.category.name)).map(renderRail)}
         {featured.length > 0 && <MediaRail expansionContext={movie?'movies':'series'} id={`browse-featured-${kind}`} title={movie ? 'Filmes em Destaque' : 'Séries em Destaque'}
-          items={featured} preserveOrder onItemClick={onSelectItem}
-          onViewAll={onSelectCollection ? () => onSelectCollection(movie ? 'featured-movies' : 'featured-series') : undefined}/>}
+          items={featured} preserveOrder onItemClick={onSelectItem}/>}
         {rails.filter(rail => !movie || !isReleaseCategory(rail.category.name)).map(renderRail)}
         {!categories.length && <p className="catalog-grid-empty">Nenhuma categoria disponível neste catálogo.</p>}
       </div>}

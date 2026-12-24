@@ -54,38 +54,53 @@ export const Header: React.FC<HeaderProps> = ({
   React.useEffect(() => {
     if (!primeTvLayout || typeof window === 'undefined' || typeof document === 'undefined') return;
     let rafId = 0;
+    let lastDarken = -1;
+    let cachedFadeDistance = 320;
+    const shell = document.querySelector<HTMLElement>('.app-shell--prime-tv');
+    const topNav = shell?.querySelector<HTMLElement>('.tv-top-nav') || null;
+    const appContent = shell?.querySelector<HTMLElement>(':scope > .app-content') || null;
+    const refreshFadeDistance = () => {
+      const page = appContent?.querySelector<HTMLElement>('.page-container');
+      const rawHalo = page?.style.getPropertyValue('--artwork-halo-height') || '';
+      const parsedHalo = Number.parseFloat(rawHalo);
+      cachedFadeDistance = Number.isFinite(parsedHalo) && parsedHalo > 120
+        ? Math.max(200, parsedHalo * 0.65)
+        : 320;
+    };
     const syncTopNavBackdrop = () => {
       rafId = 0;
-      const shell = document.querySelector<HTMLElement>('.app-shell--prime-tv');
-      if (!shell) return;
-      const appContent = shell.querySelector<HTMLElement>(':scope > .app-content');
-      const page = appContent?.querySelector<HTMLElement>('.page-container');
+      if (!topNav) return;
       const scrollY = Math.max(
         window.scrollY || 0,
         document.documentElement.scrollTop || 0,
         appContent?.scrollTop || 0,
-        page?.scrollTop || 0,
       );
-      const rawHalo = page?.style.getPropertyValue('--artwork-halo-height')
-        || (page ? window.getComputedStyle(page).getPropertyValue('--artwork-halo-height') : '');
-      const parsedHalo = Number.parseFloat(rawHalo);
-      const fadeDistance = Number.isFinite(parsedHalo) && parsedHalo > 120
-        ? Math.max(200, parsedHalo * 0.65)
-        : 320;
-      const darken = Math.min(1, Math.max(0, scrollY / fadeDistance));
-      shell.style.setProperty('--tv-top-nav-darken', darken.toFixed(3));
+      const darken = Math.min(1, Math.max(0, scrollY / cachedFadeDistance));
+      const quantized = Math.round(darken * 20) / 20;
+      if (quantized === lastDarken) return;
+      lastDarken = quantized;
+      // Set ONLY on .tv-top-nav (4 children), NEVER on .app-shell (entire page tree), to avoid full-DOM style recalc!
+      topNav.style.setProperty('--tv-top-nav-darken', quantized.toFixed(2));
     };
-    const scheduleSync = () => {
+    const scheduleSync = (event?: Event) => {
+      // Ignore horizontal rail scrolling so it never triggers work on the top nav.
+      const target = event?.target;
+      if (target instanceof HTMLElement && target.classList.contains('media-rail-track')) return;
       if (rafId) return;
       rafId = window.requestAnimationFrame(syncTopNavBackdrop);
     };
+    const onResize = () => {
+      refreshFadeDistance();
+      scheduleSync();
+    };
+    refreshFadeDistance();
     syncTopNavBackdrop();
     window.addEventListener('scroll', scheduleSync, { passive: true, capture: true });
-    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', scheduleSync, true);
-      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('resize', onResize);
     };
   }, [primeTvLayout, currentView]);
 

@@ -1,4 +1,5 @@
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import assert from 'node:assert/strict';import {fileURLToPath} from 'node:url';import {spawn} from 'node:child_process';import {createServer} from 'node:http';import {build} from 'esbuild';import ts from 'typescript';import {resolveChromeExecutable,chromeHeadlessArgs,waitForChromePort} from './resolve-chrome.mjs';
+import {createManagedChromeProfile} from './chrome-temp-profile.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),out=root+'/tmp/series-episode-return-test';fs.mkdirSync(out,{recursive:true});
 // Execute the actual App-owned route memory block. No boot/license/source side effects.
 const app=fs.readFileSync(root+'/src/App.tsx','utf8'),start=app.indexOf('  const seriesEpisodeReturnRef ='),end=app.indexOf('  const sourceRefreshView =',start);assert.ok(start>0&&end>start);
@@ -53,7 +54,7 @@ const js=bundled.outputFiles.find(f=>f.path.endsWith('.js')).text,episodeCss=bun
 const html='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}.detail-hero-wide{height:700px}.episode-card{min-height:160px}.episodes-list{list-style:none;padding:0}button{min-width:60px;min-height:44px}button:focus{outline:3px solid red}.season-tab.active{background:#d22} .app-content{min-height:100vh}</style><style>'+episodeCss+'</style></head><body><div class="app-shell app-shell--side-nav"><div class="app-content" id="root"></div></div><script src="/fixture.js"></script></body></html>';
 const server=createServer((req,res)=>{res.writeHead(200,{'Content-Type':req.url==='/fixture.js'?'text/javascript':'text/html; charset=utf-8'});res.end(req.url==='/fixture.js'?js:html);});await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const chromePath=resolveChromeExecutable();
-const profile=fs.mkdtempSync(path.join(os.tmpdir(),'xf-episode-return-')),chrome=spawn(chromePath,chromeHeadlessArgs(profile),{windowsHide:true,stdio:'ignore'});
+const managedProfile=createManagedChromeProfile('xf-episode-return-'),profile=managedProfile.profileDir,chrome=spawn(chromePath,chromeHeadlessArgs(profile),{windowsHide:true,stdio:'ignore'});managedProfile.attach({chrome,server});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));const until=async(fn,label)=>{for(let i=0;i<250;i++){const r=await fn();if(r)return r;await delay(40);}throw Error('TIMEOUT_'+label);};let ws;const results=[];
 try{
  const port=await waitForChromePort(profile,chrome,15000);const tabs=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});let id=0;const pending=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){clearTimeout(p.timer);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
@@ -79,4 +80,4 @@ try{
  await evaluate('window.fixture.failure=false;document.querySelectorAll("[data-series-episode-id]")[2].click()');await settle();await evaluate('window.fixture.removeEpisode();window.fixture.remount()');await ready();await settle();assert.equal((await state()).episode,null);assert.equal((await state()).season,'Temporada 2');assert.equal((await state()).pending,false);results.push('REMOVED_EPISODE_FALLBACK_IS_SEASON_CONTROL');
  const before=await evaluate('window.fixture.played.length');await evaluate('window.fixture.close();window.dispatchEvent(new Event("focus"));window.fixture.visibility(false)');await settle();assert.equal(await evaluate('window.fixture.played.length'),before);assert.equal(await evaluate('document.querySelector(".detail-page")'),null);results.push('UNMOUNT_CLEANUP_NO_STALE_FOCUS_OR_REPLAY');
  fs.writeFileSync(out+'/RESULT.json',JSON.stringify({result:'PASS',cases:results,fixtureOnly:true,nativePlayerSimulated:true,physicalValidation:false},null,2)+'\n');for(const row of results)console.log('PASS '+row);console.log('SERIES_EPISODE_RETURN=PASS');
-}finally{ws?.close();chrome.kill();server.close();}
+}finally{await managedProfile.cleanup({ws,chrome,server});}

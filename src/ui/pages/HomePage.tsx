@@ -24,6 +24,8 @@ import { RecentTitles } from '../components/RecentTitles.tsx';
 import { FavoriteTitles } from '../components/FavoriteTitles.tsx';
 import { useHomeHero } from '../hooks/useHomeHero.ts';
 import { MediaRail } from '../components/MediaRail.tsx';
+import { CategoryCarouselRail } from '../components/CategoryCarouselRail.tsx';
+import { Top10BrazilRail } from '../components/Top10BrazilRail.tsx';
 import { AsyncCategoryRail, SimpleRailQueue } from '../components/AsyncCategoryRail.tsx';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { useCategoryPreviews } from '../hooks/useCategoryPreviews.ts';
@@ -42,7 +44,7 @@ interface HomePageProps {
   onSelectCollection: (id: HomeCollectionId) => void;
 }
 
-export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onSelectCategory, onSelectCollection }) => {
+export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onSelectCategory, onSelectCollection: _onSelectCollection }) => {
   const root = useRef<HTMLElement>(null);
   const [preparingArtwork, setPreparingArtwork] = useState(false);
   const browseService = useMemo(
@@ -88,6 +90,30 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
     [readModel]
   );
 
+  const movieCategoryCards = useMemo(
+    () => movieCategories.map((cat) => {
+      const sample = readModel.moviesByCategoryId.get(cat.id)?.find((m) => {
+        const vm = movieToViewModel(readModel, m);
+        return Boolean(vm.backdropUri || vm.posterUri);
+      });
+      const vm = sample ? movieToViewModel(readModel, sample) : null;
+      return { id: cat.id, name: cat.name, backdropUri: vm?.backdropUri || vm?.posterUri };
+    }),
+    [movieCategories, readModel]
+  );
+
+  const seriesCategoryCards = useMemo(
+    () => seriesCategories.map((cat) => {
+      const sample = readModel.seriesByCategoryId.get(cat.id)?.find((s) => {
+        const vm = seriesToViewModel(readModel, s);
+        return Boolean(vm.backdropUri || vm.posterUri);
+      });
+      const vm = sample ? seriesToViewModel(readModel, sample) : null;
+      return { id: cat.id, name: cat.name, backdropUri: vm?.backdropUri || vm?.posterUri };
+    }),
+    [seriesCategories, readModel]
+  );
+
   const renderMovieCategory = (cat: (typeof movieCategories)[number], index: number) => {
     const initial = readModel.moviesByCategoryId
       .get(cat.id)
@@ -109,7 +135,6 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
         progressive
         previewIndex={previewIndex}
         onItemClick={onSelectItem}
-        onViewAll={() => onSelectCategory('movies', cat.id)}
         startupArtworkCount={preparingArtwork && index === 0 ? 8 : 0}
       />
     );
@@ -134,12 +159,26 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
       <HomeHero {...hero} {...heroPlayback} options={hero.candidates} onSelect={onSelectItem} />
 
       <div className="home-rails-container">
-        <FavoriteTitles readModel={readModel} onSelectItem={onSelectItem} onViewAll={() => onSelectCollection('favorites')}/>
+        <CategoryCarouselRail
+          id="rail-movie-categories-carousel"
+          title="Categorias de Filmes"
+          categories={movieCategoryCards}
+          kind="movies"
+          previewIndex={previewIndex}
+          onSelectCategory={(categoryId) => onSelectCategory('movies', categoryId)}
+        />
+
         {movieCategories.map((cat, index) =>
           isReleaseCategory(cat.name) ? renderMovieCategory(cat, index) : null
         )}
 
-        <RecentTitles readModel={readModel} onViewAll={() => onSelectCollection('recent-watched')}/>
+        <Top10BrazilRail
+          readModel={readModel}
+          storage={storage}
+          onItemClick={onSelectItem}
+        />
+
+        <RecentTitles readModel={readModel}/>
 
         {featuredMovies.length > 0 && (
           <MediaRail expansionContext="home"
@@ -147,10 +186,18 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
             title="Filmes em Destaque"
             items={featuredMovies}
             onItemClick={onSelectItem}
-            onViewAll={() => onSelectCollection('featured-movies')}
             startupArtworkCount={preparingArtwork ? 8 : 0}
           />
         )}
+
+        <CategoryCarouselRail
+          id="rail-series-categories-carousel"
+          title="Categorias de Séries"
+          categories={seriesCategoryCards}
+          kind="series"
+          previewIndex={previewIndex}
+          onSelectCategory={(categoryId) => onSelectCategory('series', categoryId)}
+        />
 
         {featuredSeries.length > 0 && (
           <MediaRail expansionContext="home"
@@ -159,10 +206,11 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
             items={featuredSeries}
             preserveOrder
             onItemClick={onSelectItem}
-            onViewAll={() => onSelectCollection('featured-series')}
             startupArtworkCount={preparingArtwork ? 8 : 0}
           />
         )}
+
+        <FavoriteTitles readModel={readModel} onSelectItem={onSelectItem}/>
 
         {/* Demais categorias de filmes na ordem relativa existente. */}
         {movieCategories.map((cat, index) =>
@@ -191,7 +239,6 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
               progressive
               previewIndex={previewIndex}
               onItemClick={onSelectItem}
-              onViewAll={() => onSelectCategory('series', cat.id)}
               startupArtworkCount={preparingArtwork && index === 0 ? 8 : 0}
             />
           );

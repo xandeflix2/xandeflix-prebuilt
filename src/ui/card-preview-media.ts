@@ -26,7 +26,7 @@ export function openCardPreview(element:HTMLElement,videoId:string,signal:AbortS
     let stopped=false,settled=false,issued=false,ready=false,raf=0;
     let player:YouTubePlayer|undefined,layer:HTMLDivElement|undefined,listener:{remove():Promise<void>}|undefined,closing:Promise<void>|undefined;
     let frame:ReturnType<typeof mountCardTrailer>|undefined;
-    const bounds=():TrailerBounds=>{const r=element.getBoundingClientRect();return{x:r.left,y:r.top,width:r.width,height:r.height,viewportWidth:innerWidth,visible:!document.hidden&&r.width>=200&&r.height>=200&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1};};
+    const bounds=():TrailerBounds=>{const r=element.getBoundingClientRect();return{x:r.left,y:r.top,width:r.width,height:r.height,viewportWidth:innerWidth,visible:!document.hidden&&r.width>=140&&r.height>=120&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1};};
     const settle=(value:PreviewHandle|null)=>{if(!settled){settled=true;resolve(value);}};
     const stop=():Promise<void>=>{
       if(stopped)return closing||Promise.resolve();stopped=true;clearTimeout(timeout);if(raf)cancelAnimationFrame(raf);observer.disconnect();
@@ -36,28 +36,42 @@ export function openCardPreview(element:HTMLElement,videoId:string,signal:AbortS
     };
     const abort=()=>{void stop();};
     const playing=()=>{if(stopped||signal.aborted)return;if(!ready){ready=true;clearTimeout(timeout);frame?.show();if(layer)layer.style.opacity='1';onPlaying(true);settle({stop});}};
-    const update=()=>{if(stopped||raf)return;raf=requestAnimationFrame(()=>{raf=0;if(stopped)return;if(!element.isConnected||!bounds().visible)void stop();});};
+    const update=()=>{if(stopped||raf)return;raf=requestAnimationFrame(()=>{raf=0;if(stopped)return;if(!element.isConnected)void stop();else if(ready&&!bounds().visible)void stop();});};
     const visibility=()=>{if(document.hidden)void stop();};
     const observer=new ResizeObserver(update),timeout=setTimeout(abort,25000);
     signal.addEventListener('abort',abort,{once:true});observer.observe(element);window.addEventListener('scroll',update,{capture:true,passive:true});window.addEventListener('resize',update);document.addEventListener('visibilitychange',visibility);
-    if(!bounds().visible){void stop();return;}
+    const waitVisible=():Promise<TrailerBounds|null>=>new Promise(done=>{
+      const first=bounds();if(first.visible){done(first);return;}
+      const deadline=performance.now()+700;
+      const poll=()=>{
+        if(stopped||signal.aborted||!element.isConnected){done(null);return;}
+        const next=bounds();if(next.visible){done(next);return;}
+        if(performance.now()>=deadline){done(null);return;}
+        requestAnimationFrame(poll);
+      };
+      requestAnimationFrame(poll);
+    });
     if(native){
       void(async()=>{
+        const initial=await waitVisible();
+        if(stopped||signal.aborted||!initial){await stop();return;}
         const handle=await PublicTrailer.addListener('trailerState',event=>{
           if(stopped||event.sessionId!==sessionId)return;
           if(['error','ended','paused'].includes(event.state))void stop();
         });
         if(stopped){await handle.remove();return;}listener=handle;
-        const initial=bounds();if(!initial.visible){await stop();return;}issued=true;
+        issued=true;
         const prepared=await PublicTrailer.prepareCardFrame({...initial,sessionId,videoId});
-        if(stopped||signal.aborted||!element.isConnected||!bounds().visible){await stop();await PublicTrailer.close({sessionId});return;}
+        if(stopped||signal.aborted||!element.isConnected||document.hidden){await stop();await PublicTrailer.close({sessionId});return;}
         frame=mountCardTrailer(element,sessionId,prepared,state=>{
           if(state==='playing')playing();
           else if(['error','ended','paused'].includes(state)||(state==='player-paused'&&ready))void stop();
         });
       })().catch(abort);
     }else{
-      void youtube().then(api=>{
+      void waitVisible().then(initial=>{
+        if(stopped||signal.aborted||!initial){void stop();return;}
+        return youtube().then(api=>{
         if(stopped||signal.aborted||!element.isConnected)return;
         layer=document.createElement('div');layer.className='card-preview-player';layer.style.opacity='0';
         const holder=document.createElement('div');layer.append(holder);element.append(layer);
@@ -66,7 +80,8 @@ export function openCardPreview(element:HTMLElement,videoId:string,signal:AbortS
           onStateChange:(event:{data:number})=>{if(event.data===1)playing();else if(event.data===0||(event.data===2&&ready))void stop();},onError:abort,onAutoplayBlocked:abort,
         }});
         if(stopped)player.destroy();
-      },abort).catch(abort);
+      },abort);
+      }).catch(abort);
     }
   });
 }
