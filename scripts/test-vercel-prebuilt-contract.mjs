@@ -23,8 +23,14 @@ const env={GITHUB_ACTIONS:'true',RUNNER_ENVIRONMENT:'github-hosted',GITHUB_SERVE
   GITHUB_RUN_ID:'123456',GITHUB_RUN_ATTEMPT:'1'};
 const context=contextFromEnvironment(env);
 const headers={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'};
-const config={version:3,routes:[{src:'^/(.*)$',headers,continue:true},{handle:'filesystem'},
-  ...[['/','/manager.html'],['/admin','/manager.html'],['/master','/manager.html'],['/manager','/manager.html'],['/manager-reset-password','/manager.html'],['/activate-device','/manager.html'],['/app','/app/app.html'],['/app/','/app/app.html']].map(([src,dest])=>({src:'^'+src+'$',dest,check:true}))]};
+// XANDEFLIX-VERCEL-A22-ROUTE-FIX-01: structure captured from the real
+// Vercel CLI 64.7.0 output (config.json SHA-256
+// 7012a07d38e9d63e98dbb0a444ea9638a127586c97e6481d14fb6738f760259f).
+// Still a synthetic, explicitly UNATTESTED fixture; static files are fake.
+const config={version:3,routes:[{src:'^(?:/(.*))$',headers,continue:true},{handle:'filesystem'},
+  ...[['/','/manager.html'],['/admin','/manager.html'],['/master','/manager.html'],['/manager','/manager.html'],['/manager-reset-password','/manager.html'],['/activate-device','/manager.html'],['/app','/app/app.html'],['/app/','/app/app.html']].map(([src,dest])=>({src:'^'+src+'$',dest,check:true})),
+  {handle:'error'},{status:404,src:'^(?!/api).*$',dest:'/404.html'}],
+  framework:{slug:'vite',version:'6.4.3'},crons:[]};
 const files=new Map([['config.json',Buffer.from(JSON.stringify(config))],
   ['static/manager.html',Buffer.from('<html><script src="/assets/manager.js"></script>synthetic manager</html>')],
   ['static/app/app.html',Buffer.from('<html><script src="/app/assets/app.js"></script>synthetic app</html>')],
@@ -152,11 +158,27 @@ try{
   pass('PINNED_CLI_INERT_METADATA',()=>inspectOutput(changeConfig(c=>{c.framework={slug:'vite',version:'6.4.3'};c.crons=[];})));
   reject('WRONG_FRAMEWORK','A22_FRAMEWORK_CHANGED',()=>inspectOutput(changeConfig(c=>c.framework={slug:'other',version:'1.0.0'})));
   reject('CRONS_FORBIDDEN','A22_CRONS_FORBIDDEN',()=>inspectOutput(changeConfig(c=>c.crons=[{path:'/api',schedule:'* * * * *'}])));
-  reject('MISSING_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.pop())));
-  reject('SHADOW_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.splice(2,0,{src:'/(.*)',dest:'/other.html'}))));
+  reject('MISSING_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.splice(2,1))));
+  reject('SHADOW_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[2]={src:'/(.*)',dest:'/other.html'})));
   reject('WRONG_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[8].dest='/manager.html')));
   reject('REWRITE_EXISTENCE_CHECK_REQUIRED','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>delete c.routes[2].check)));
   reject('FILESYSTEM_PRECEDENCE','A22_FILESYSTEM_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[1]={handle:'miss'})));
+  pass('REAL_CLI_64_7_0_CONFIG_ACCEPTED',()=>{const inspected=inspectOutput(files);
+    assert.equal(config.routes.length,12);assert.deepEqual(config.routes[10],{handle:'error'});
+    assert.deepEqual(config.routes[11],{status:404,src:'^(?!/api).*$',dest:'/404.html'});
+    assert.equal(inspected.publicationAuthorized,false);});
+  reject('MISSING_ERROR_PHASE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.splice(10,1))));
+  reject('MISSING_404_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.pop())));
+  reject('EXTRA_ROUTE_AFTER_404','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.push({src:'^/extra$',dest:'/manager.html',check:true}))));
+  reject('ERROR_PHASE_WRONG_HANDLE','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[10]={handle:'miss'})));
+  reject('ERROR_PHASE_EXTRA_KEY','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[10]={handle:'error',src:'/(.*)'})));
+  reject('404_DEST_TO_MANAGER','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[11].dest='/manager.html')));
+  reject('404_DEST_TO_APP','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[11].dest='/app/app.html')));
+  reject('404_STATUS_200','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[11].status=200)));
+  reject('404_SRC_CATCH_ALL_API','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[11].src='^/(.*)$')));
+  reject('404_SRC_APP_SUBPATH','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[11].src='^/app/.*$')));
+  reject('404_EXTRA_KEY_CHECK','A22_ERROR_ROUTE_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[11].check=true)));
+  reject('ERROR_PHASE_BEFORE_REWRITES','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>{const[e]=c.routes.splice(10,1);c.routes.splice(2,0,e);})));
   reject('MISSING_HEADER','A22_HEADER_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>delete c.routes[0].headers['X-Frame-Options'])));
   reject('UNSAFE_HEADER','A22_HEADER_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes[0].headers['X-Frame-Options']='ALLOWALL')));
   reject('SHADOW_OVERRIDE','A22_OVERRIDES_CHANGED',()=>inspectOutput(changeConfig(c=>c.overrides={'manager.html':{path:'other'}})));

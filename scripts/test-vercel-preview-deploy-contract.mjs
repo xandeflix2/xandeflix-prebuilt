@@ -47,10 +47,14 @@ const headers = {
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',
 };
+// XANDEFLIX-VERCEL-A22-ROUTE-FIX-01: structure captured from the real
+// Vercel CLI 64.7.0 output (config.json SHA-256
+// 7012a07d38e9d63e98dbb0a444ea9638a127586c97e6481d14fb6738f760259f).
+// Synthetic, explicitly UNATTESTED fixture; static files are fake.
 const config = {
   version: 3,
   routes: [
-    {src: '^/(.*)$', headers, continue: true},
+    {src: '^(?:/(.*))$', headers, continue: true},
     {handle: 'filesystem'},
     ...[
       ['/', '/manager.html'],
@@ -62,7 +66,11 @@ const config = {
       ['/app', '/app/app.html'],
       ['/app/', '/app/app.html'],
     ].map(([src, dest]) => ({src: '^' + src + '$', dest, check: true})),
+    {handle: 'error'},
+    {status: 404, src: '^(?!/api).*$', dest: '/404.html'},
   ],
+  framework: {slug: 'vite', version: '6.4.3'},
+  crons: [],
 };
 const files = new Map([
   ['config.json', Buffer.from(JSON.stringify(config))],

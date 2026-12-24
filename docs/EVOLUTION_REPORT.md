@@ -4745,3 +4745,7 @@ A22B link por GET de projeto com verificação do Team ID imutável, vínculo Gi
 ## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
 
 Especificação em docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md. Build e atestação permanecem em 64.7.0; somente o workflow Preview passa à CLI nativa 69.10.0 em prefixo isolado, com ambiente explícito, JSON não interativo, credenciais por allowlist e metadata da versão Preview vinculada à verificação pós-deployment.
+
+## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — 2026-12-24
+
+Especificação em docs/evidence/XANDEFLIX_VERCEL_A22_ROUTE_FIX_01.md. O diagnóstico predecessor provou que a CLI 64.7.0 sempre acrescenta `{handle:"error"}` e a rota 404 padrão ao output; o contrato e as fixtures passam a descrever exatamente esse output de 12 rotas, sem afrouxar headers, rewrites administrativos, isolamento `/app`, digest, proveniência ou atestação.

@@ -4304,3 +4304,7 @@ Complemento autorizado no PR #4. Environments conferidos em leitura. Link A22B e
 ## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
 
 Patch preparado para o PR #4 separando a CLI de build/atestação 64.7.0 da CLI nativa de publicação Preview 69.10.0. Sintaxe `--environment=preview`, resposta JSON, isolamento de credenciais, identidade do projeto e verificação pós-deployment adaptados sem alterar assinatura, digest, proveniência ou snapshot de produção. Nenhum merge ou deployment executado; execução autenticada Preview pendente.
+
+## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — 2026-12-24
+
+Patch local isolado corrigindo o contrato A22 para as 12 rotas reais da CLI 64.7.0 (fase de erro padrão exata após headers, filesystem e 8 rewrites inalterados), com as duas fixtures atualizadas e negativos específicos da fase de erro. Opção 1 aprovada: sem `404.html` próprio e sem alterar `vercel.json`. Nenhum commit, push, merge ou deployment executado; homologação HTTP do fallback 404 obrigatória no futuro gate de Preview.

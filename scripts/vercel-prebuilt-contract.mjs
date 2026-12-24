@@ -148,8 +148,11 @@ export function inspectOutput(files){
   need(config.version===3&&Array.isArray(config.routes),'A22_BUILD_OUTPUT_V3_REQUIRED');
   // Vercel's high-level headers/rewrites are compiled by routing-utils into
   // this low-level contract. Only reviewed equivalents of each regex pass.
+  // XANDEFLIX-VERCEL-A22-ROUTE-FIX-01: the pinned CLI 64.7.0 build always
+  // appends its default error phase (featHandleMiss) after the rewrites:
+  // {handle:'error'} plus one exact 404 route. No other route is accepted.
   const routes=config.routes;
-  need(routes.length===10,'A22_ROUTE_CONTRACT_CHANGED');
+  need(routes.length===12,'A22_ROUTE_CONTRACT_CHANGED');
   const h=routes[0];
   need(exactKeys(h,['src','headers','continue'])&&['^(?:/(.*))$','^/(.*)$','/(.*)'].includes(h.src)&&
     h.continue===true&&same(h.headers,HEADERS),'A22_HEADER_CONTRACT_CHANGED');
@@ -158,6 +161,9 @@ export function inspectOutput(files){
     const [source,destination]=REWRITES[i],r=routes[i+2];
     need(exactKeys(r,['src','dest','check'])&&r.src==='^'+source+'$'&&r.dest===destination&&r.check===true,'A22_ROUTE_CONTRACT_CHANGED');
   }
+  need(same(routes[10],{handle:'error'}),'A22_ERROR_ROUTE_CHANGED');
+  need(exactKeys(routes[11],['status','src','dest'])&&routes[11].status===404&&
+    routes[11].src==='^(?!/api).*$'&&routes[11].dest==='/404.html','A22_ERROR_ROUTE_CHANGED');
   need(!config.overrides||Object.keys(config.overrides).length===0,'A22_OVERRIDES_CHANGED');
   for(const f of ['static/manager.html','static/app/app.html'])need(files.has(f),'A22_ROUTE_ASSET_MISSING');
   for(const htmlPath of ['static/manager.html','static/app/app.html']){
