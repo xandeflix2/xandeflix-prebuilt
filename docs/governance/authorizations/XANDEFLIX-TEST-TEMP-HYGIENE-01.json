@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-TEST-TEMP-HYGIENE-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_UI_BASELINE_HOMOLOGATION_01_STAGE_4",
+  "reason": "Emenda independente para corrigir o vazamento de perfis temporarios Chrome nos 6 scripts de regressao headless, garantindo encerramento do processo filho, limpeza no finally/SIGINT/SIGTERM e validacao estrita de ownership.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracao restrita exclusivamente a scripts de teste automatizado em scripts/, sem impacto em codigo de producao, APK ou runtime do dispositivo.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "node scripts/test-temp-profile-hygiene.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_TEST_TEMP_HYGIENE_01.md",
+  "compatibilityRisk": "NONE_TEST_HARNESS_ONLY",
+  "testChangesReviewed": true,
+  "changes": [
+    {
+      "path": "scripts/chrome-temp-profile.mjs",
+      "before": null,
+      "after": "fd4682375ccbf271d5accc64d1428942cfc3bfb6"
+    },
+    {
+      "path": "scripts/test-actor-profile.mjs",
+      "before": "bb1a465e722ab0f7ac636574a5147d4a315592af",
+      "after": "8cbf7cfade2a9c68b3383e844228560546966357"
+    },
+    {
+      "path": "scripts/test-detail-hero-refinement.mjs",
+      "before": "e8cb56efc263e1f83a07cc2089f07db6d63640b9",
+      "after": "09ec39383175bf00b882cb6f8a3cf0a69dd6cf3d"
+    },
+    {
+      "path": "scripts/test-episode-general-identity.mjs",
+      "before": "240fd68e857d43ed273a59cbb160c25309e17f88",
+      "after": "f57c88648ebe7a18357bffa7f2d8a5983e0be13b"
+    },
+    {
+      "path": "scripts/test-identity-hero-recovery.mjs",
+      "before": "c883632869a6c369b0493bdd100be4b6d9a3e25e",
+      "after": "c71a34a5886febd75558f013a0cb7cff09667fa4"
+    },
+    {
+      "path": "scripts/test-series-episode-return.mjs",
+      "before": "160b06e75d800fe968acc575a23e1fbfba4cab2d",
+      "after": "5413da5078f8ce5b449652fb9bd4ca80596f2463"
+    },
+    {
+      "path": "scripts/test-temp-profile-hygiene.mjs",
+      "before": null,
+      "after": "8f06a1c732fa29caa2210f506a851316cb93a497"
+    },
+    {
+      "path": "scripts/test-tmdb-episode-enrichment-ui.mjs",
+      "before": "a37e1ac9c0467d034caf7b39880ffab30fc49697",
+      "after": "7cf525b4657a38c81af168b0effffbf5a9907b86"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "dfe4fc362bebe70e9d1279e7396da2c7aec84dac",
+      "after": "ceed158a9e75495748f2fbd3fb4e536def663757"
+    }
+  ],
+  "supersedes": {
+    "scripts/test-actor-profile.mjs": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+    "scripts/test-detail-hero-refinement.mjs": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+    "scripts/test-episode-general-identity.mjs": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+    "scripts/test-identity-hero-recovery.mjs": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+    "scripts/test-series-episode-return.mjs": "XANDEFLIX-CI-AND-VERCEL-RECOVERY-01",
+    "scripts/test-tmdb-episode-enrichment-ui.mjs": "CANON-01-IDENTITY-HERO-RECOVERY",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-DEPENDENCY-SECURITY-01"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": false,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

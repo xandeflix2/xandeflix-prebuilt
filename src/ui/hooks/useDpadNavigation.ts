@@ -61,18 +61,58 @@ function adjacentRailTarget(current: HTMLElement, forward: boolean, preferAction
   const rail = current.closest('.media-rail');
   const main = current.closest('main');
   if (!rail || !main) return null;
+  const currentTrack = rail.querySelector('.media-rail-track');
+  let column = 0;
+  if (current.hasAttribute('data-rail-index')) {
+    column = Number(current.dataset.railIndex);
+  } else if (currentTrack) {
+    let idx = 0;
+    for (let el = currentTrack.firstElementChild; el; el = el.nextElementSibling) {
+      if (el === current) { column = idx; break; }
+      if (isFocusable(el)) idx++;
+    }
+  }
+  const pickFromRail = (candidateRail: Element): HTMLElement | null => {
+    const track = candidateRail.querySelector('.media-rail-track');
+    if (!track) return null;
+    if (preferAction) {
+      const action = candidateRail.querySelector('.rail-view-all');
+      if (isFocusable(action)) return action;
+    }
+    if (track.hasAttribute('data-rail-window')) return rememberedRailCard(candidateRail);
+    let fallback: HTMLElement | null = null;
+    let idx = 0;
+    for (let el = track.firstElementChild; el; el = el.nextElementSibling) {
+      if (!isFocusable(el)) continue;
+      if (el.hasAttribute('data-rail-index') && Number(el.dataset.railIndex) === column) return el;
+      if (idx === column) return el;
+      fallback = el;
+      idx++;
+    }
+    return fallback;
+  };
+  // Fast-path O(1): direct sibling rails inside the same container (.home-rails-container / .category-rails-container).
+  let sibling = forward ? rail.nextElementSibling : rail.previousElementSibling;
+  while (sibling) {
+    if (sibling.classList.contains('media-rail')) {
+      const hit = pickFromRail(sibling);
+      if (hit) return hit;
+    } else {
+      const nested = sibling.querySelector('.media-rail');
+      if (nested) {
+        const hit = pickFromRail(nested);
+        if (hit) return hit;
+      }
+    }
+    sibling = forward ? sibling.nextElementSibling : sibling.previousElementSibling;
+  }
+  // Fallback for rails nested inside wrapper elements (e.g., FavoriteTitles / RecentTitles).
   const rails = Array.from(main.querySelectorAll('.media-rail'));
   const index = rails.indexOf(rail);
   if (index < 0) return null;
-  const currentCards = Array.from(rail.querySelector('.media-rail-track')?.children || []).filter(isFocusable);
-  const column = current.hasAttribute('data-rail-index')?Number(current.dataset.railIndex):Math.max(0, currentCards.indexOf(current));
   for (let next = index + (forward ? 1 : -1); next >= 0 && next < rails.length; next += forward ? 1 : -1) {
-    const cards = Array.from(rails[next].querySelector('.media-rail-track')?.children || []).filter(isFocusable);
-    if (!cards.length) continue;
-    const action = preferAction ? rails[next].querySelector('.rail-view-all') : null;
-    if(isFocusable(action))return action;
-    if(rails[next].querySelector('.media-rail-track[data-rail-window]'))return rememberedRailCard(rails[next]);
-    return cards.find(card=>Number(card.dataset.railIndex)===column)||cards[Math.min(column, cards.length - 1)];
+    const hit = pickFromRail(rails[next]);
+    if (hit) return hit;
   }
   return null;
 }
@@ -85,6 +125,14 @@ function pageHeroControls(scope: ParentNode): HTMLElement[] {
 
 function pageHeroTarget(current: HTMLElement): HTMLElement | null {
   return pageHeroControls(current.closest('main') || document)[0] || null;
+}
+
+function topNavTarget(): HTMLElement | null {
+  const el =
+    document.querySelector<HTMLElement>('.tv-top-nav .nav-link.active:not([disabled])') ||
+    document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]:not([disabled])') ||
+    document.querySelector<HTMLElement>('.tv-top-nav .focusable-item:not([disabled])');
+  return el && isFocusable(el) && el.getClientRects().length > 0 ? el : null;
 }
 
 function activationControls(page: Element): HTMLElement[] {
@@ -105,7 +153,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
   const liveCategories = current.closest('[data-dpad-region="live-categories"]');
   if (liveCategories) {
     if (key === 'ArrowDown') return focusableSibling(current, true);
-    if (key === 'ArrowUp') return focusableSibling(current, false);
+    if (key === 'ArrowUp') return focusableSibling(current, false) || topNavTarget();
     if (key === 'ArrowRight') {
       const activeChannel = document.querySelector<HTMLElement>('.live-channel-list .active-channel.focusable-item:not([disabled])')
         || document.querySelector<HTMLElement>('.live-channel-list .focusable-item:not([disabled])');
@@ -132,7 +180,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
       if (activeChannel && isFocusable(activeChannel)) return activeChannel;
     }
     if (key === 'ArrowDown') return focusableSibling(current, true);
-    if (key === 'ArrowUp') return focusableSibling(current, false);
+    if (key === 'ArrowUp') return focusableSibling(current, false) || topNavTarget();
   }
   const rawPageBack = sideMenu ? sideShell?.querySelector<HTMLElement>('.page-back-row .focusable-item') : null;
   const pageBack = rawPageBack && isFocusable(rawPageBack) && rawPageBack.getClientRects().length > 0 ? rawPageBack : null;
@@ -152,10 +200,11 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     }
     const controls = activationControls(activationPage), index = controls.indexOf(current);
     return controls[index + (key === 'ArrowDown' ? 1 : -1)]
-      || (key === 'ArrowUp' ? pageBack || sideMenu : null) || current;
+      || (key === 'ArrowUp' ? pageBack || topNavTarget() || sideMenu : null) || current;
   }
   if (pageBack && key === 'ArrowUp' && current.closest('.filter-bar, .hero-actions, .detail-hero-wide .detail-actions')) return pageBack;
   if (sideMenu && current.closest('.page-back-row')) {
+    if (key === 'ArrowUp') return topNavTarget() || current;
     if (key === 'ArrowDown') {
       const content = sideShell?.querySelector('.app-content');
       const parental = content?.querySelector('.parental-page');
@@ -176,7 +225,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
       const controls = pageHeroControls(detail), index = controls.indexOf(current);
       return controls[index + (key === 'ArrowRight' ? 1 : -1)] || (key === 'ArrowLeft' ? sideMenu : null) || current;
     }
-    if (key === 'ArrowUp') return sideMenu || current;
+    if (key === 'ArrowUp') return pageBack || topNavTarget() || sideMenu || current;
   }
   if (detail && detailTabs) {
     const selectedTab = detailTabs.querySelector<HTMLElement>('.focusable-item[aria-selected="true"]:not([disabled])')
@@ -221,7 +270,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     if (key === 'ArrowDown') return rail?rememberedRailCard(rail):null;
     if (key === 'ArrowLeft') return sideMenu || rail?.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])') || null;
     if (key === 'ArrowUp') {
-      return adjacentRailTarget(current, false, false) || pageHeroTarget(current) || sideMenu || null;
+      return adjacentRailTarget(current, false, false) || pageHeroTarget(current) || topNavTarget() || sideMenu || null;
     }
   }
   // 1. FAST-PATH: Trilhas Horizontais de Mídia (.media-rail-track)
@@ -231,7 +280,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     if (key === 'ArrowLeft') return focusableSibling(current, false) || sideMenu;
 
     if (key === 'ArrowDown') {
-      return adjacentRailTarget(current, true, true);
+      return adjacentRailTarget(current, true, false);
     }
 
     if (key === 'ArrowUp') {
@@ -245,6 +294,9 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
         // Não há rail anterior: subida para o Hero ou Header
         const heroBtn = pageHeroTarget(current);
         if (heroBtn && isFocusable(heroBtn)) return heroBtn;
+
+        const tvTop = topNavTarget();
+        if (tvTop) return tvTop;
 
         const headerActive = document.querySelector<HTMLElement>('.header-nav .nav-link.active');
         if (headerActive && isFocusable(headerActive)) return headerActive;
@@ -273,6 +325,9 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
       if (previousContent?.isConnected && isFocusable(previousContent) && !previousContent.closest('.tv-top-nav, .tv-side-rail') && previousContent.getClientRects().length > 0) {
         return previousContent;
       }
+      const searchFilter = document.querySelector<HTMLElement>('.search-page-container .filter-chip[aria-selected="true"]:not([disabled])')
+        || document.querySelector<HTMLElement>('.search-page-container .filter-chip:not([disabled])');
+      if (searchFilter && isFocusable(searchFilter)) return searchFilter;
       const heroBtn = document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled])');
       if (heroBtn && isFocusable(heroBtn)) return heroBtn;
       const firstRailCard = document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])');
@@ -354,8 +409,6 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     }
 
     if (key === 'ArrowDown') {
-      const firstRailTitle = document.querySelector<HTMLElement>('.media-rail .rail-view-all:not([disabled])');
-      if (firstRailTitle && isFocusable(firstRailTitle)) return firstRailTitle;
       const firstRailCard = document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])');
       if (firstRailCard && isFocusable(firstRailCard)) return firstRailCard;
       const firstGridCard = document.querySelector<HTMLElement>('.catalog-grid .focusable-item:not([disabled])');
@@ -402,6 +455,8 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
         const firstFilter = document.querySelector<HTMLElement>('.filter-bar .focusable-item');
         if (firstFilter && isFocusable(firstFilter)) return firstFilter;
         if (pageBack && isFocusable(pageBack)) return pageBack;
+        const tvTop = topNavTarget();
+        if (tvTop) return tvTop;
 
         const headerFirst = document.querySelector<HTMLElement>('.header-nav .focusable-item');
         if (headerFirst && isFocusable(headerFirst)) return headerFirst;
@@ -449,37 +504,61 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     }
   }
 
-  return best || (key === 'ArrowLeft' && current.closest('.app-content') ? sideMenu : null);
+  return best
+    || (key === 'ArrowUp' && current.closest('.app-content') && !current.closest('.modal-content, .player-overlay') ? topNavTarget() : null)
+    || (key === 'ArrowLeft' && current.closest('.app-content') ? sideMenu : null);
 }
 
 export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void {
   const { onBack, enabled = true, autoFocusFirst = true } = options;
   const previousContentRef = useRef<HTMLElement | null>(null);
   const gridsRef = useRef(new WeakMap<Element, GridNavigation>());
+  const gridsDirtyRef = useRef(false);
   const scrollFrameRef = useRef(0);
+  const smoothAnimRef = useRef(0);
+  const scrollContainerCacheRef = useRef<{ root: HTMLElement | null; container: HTMLElement | null }>({ root: null, container: null });
 
   useEffect(() => {
     if (!enabled) return;
-    const invalidate = () => { gridsRef.current = new WeakMap(); };
+    const invalidate = () => {
+      gridsDirtyRef.current = true;
+      scrollContainerCacheRef.current = { root: null, container: null };
+    };
     const observer = new MutationObserver(invalidate);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-hidden', 'hidden', 'class', 'style'] });
+    // Only watch structural DOM changes (childList) — never class/style attribute churn on document.body.
+    observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('resize', invalidate);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', invalidate);
       invalidate();
       if (scrollFrameRef.current) cancelAnimationFrame(scrollFrameRef.current);
+      if (smoothAnimRef.current) cancelAnimationFrame(smoothAnimRef.current);
       scrollFrameRef.current = 0;
+      smoothAnimRef.current = 0;
       previousContentRef.current = null;
     };
   }, [enabled]);
 
   const scheduleScroll = useCallback((target: HTMLElement, key: Direction, current: HTMLElement | null) => {
     if (scrollFrameRef.current) cancelAnimationFrame(scrollFrameRef.current);
+    if (smoothAnimRef.current) {
+      cancelAnimationFrame(smoothAnimRef.current);
+      smoothAnimRef.current = 0;
+    }
     scrollFrameRef.current = requestAnimationFrame(() => {
       scrollFrameRef.current = 0;
       if (!target.isConnected || document.activeElement !== target) return;
-      if (target.closest('.tv-top-nav, .tv-side-rail')) return;
+      if (target.closest('.tv-top-nav, .tv-side-rail')) {
+        if (current?.closest('.hero-banner, .home-hero-carousel')) {
+          window.scrollTo({ top: 0, left: window.scrollX, behavior: 'auto' });
+        }
+        return;
+      }
+      // Virtual keyboard / filter sidebar on Fire TV Search must never scroll the whole page.
+      if (target.closest('.search-page-top, .search-tv-keyboard-panel, .search-filters-bar, .search-vk-grid, .search-vk-history')) {
+        return;
+      }
       const sideShell = target.closest('.app-shell--side-nav');
       if (sideShell && target.closest('.app-header')) {
         const panel = target.closest<HTMLElement>('.app-header')!;
@@ -494,10 +573,9 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
         window.scrollTo({ top: 0, left: window.scrollX, behavior: 'auto' });
         return;
       }
-      if (pageHero && target.closest('.app-shell--fire-stick')) {
-        // Fire WebView can consume the page inset despite scroll-margin-top.
-        const inset = parseFloat(getComputedStyle(pageHero).scrollMarginTop) || 0;
-        window.scrollTo({ top: Math.max(0, window.scrollY + pageHero.getBoundingClientRect().top - inset), left: window.scrollX, behavior: 'auto' });
+      if (pageHero && target.closest('.app-shell--fire-stick, .app-shell--prime-tv')) {
+        // Keep the top of the Hero cleanly below the fixed .tv-top-nav so its top rounded corners are never clipped.
+        window.scrollTo({ top: 0, left: window.scrollX, behavior: 'auto' });
         return;
       }
       const track = target.closest<HTMLElement>('.media-rail-track');
@@ -511,7 +589,48 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
       if (sideShell && current?.closest('.app-header')) {
         target.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
       } else if (key === 'ArrowDown' || key === 'ArrowUp') {
-        (target.closest('.media-rail, .episode-card') || target).scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+        const focusAnchor = (target.closest<HTMLElement>('.media-rail, .episode-card') || target);
+        const topNav = document.querySelector<HTMLElement>('.tv-top-nav');
+        const topOffset = topNav ? topNav.getBoundingClientRect().bottom : 0;
+        const rect = focusAnchor.getBoundingClientRect();
+        const visibleHeight = Math.max(200, window.innerHeight - topOffset);
+        const desiredCenter = topOffset + visibleHeight / 2;
+        const currentCenter = rect.top + rect.height / 2;
+        const delta = currentCenter - desiredCenter;
+        if (Math.abs(delta) < 2) return;
+
+        const mainRoot = focusAnchor.closest<HTMLElement>('main');
+        let scrollContainer: HTMLElement | null = null;
+        if (mainRoot && scrollContainerCacheRef.current.root === mainRoot) {
+          const cached = scrollContainerCacheRef.current.container;
+          if (!cached || cached.isConnected) scrollContainer = cached;
+        } else {
+          let cur = focusAnchor.parentElement;
+          while (cur) {
+            const oy = getComputedStyle(cur).overflowY;
+            if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) {
+              scrollContainer = cur;
+              break;
+            }
+            cur = cur.parentElement;
+          }
+          if (mainRoot) scrollContainerCacheRef.current = { root: mainRoot, container: scrollContainer };
+        }
+
+        const startTop = scrollContainer ? scrollContainer.scrollTop : window.scrollY;
+        const maxTop = scrollContainer
+          ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight)
+          : Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
+        const targetTop = Math.min(maxTop, Math.max(0, startTop + delta));
+        const distance = targetTop - startTop;
+        if (Math.abs(distance) < 2) return;
+
+        // Delegate vertical scroll directly to the browser's GPU compositor thread (zero main-thread JS frame loop).
+        if (scrollContainer) {
+          scrollContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
+        } else {
+          window.scrollTo({ top: targetTop, left: window.scrollX, behavior: 'smooth' });
+        }
       } else {
         target.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
       }
@@ -611,6 +730,10 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
       const sideShell = current.closest('.app-shell--side-nav');
       if (sideShell && current.closest('.app-content') && !current.closest('.modal-content, .player-overlay')) {
         previousContentRef.current = current;
+      }
+      if (gridsDirtyRef.current) {
+        gridsRef.current = new WeakMap();
+        gridsDirtyRef.current = false;
       }
       const target = findNextDpadTarget(current, key as Direction, previousContentRef.current, gridsRef.current);
       if (target) {

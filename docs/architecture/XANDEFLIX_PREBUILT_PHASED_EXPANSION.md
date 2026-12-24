@@ -1355,3 +1355,32 @@ Autorização nominal de 2026-12-24, baseline `9a3e4a951e39f160f0f85594966b95be4
   "hash": "394d998467b819c78580675d67e642a11064bb97"
 }
 ```
+
+
+## Emenda aprovada XANDEFLIX-UI-BASELINE-HOMOLOGATION-01 - 2026-12-24
+
+Homologacao nominal dos 20 arquivos de UI portados em `src/` e resolucao minima do contrato `FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01` em `src/index.css`, mantendo `content-visibility: auto` nas rails comuns e excecao restrita para cards expandidos.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-UI-BASELINE-HOMOLOGATION-01.json",
+  "hash": "4bc4cb9ed7f16f31a06b5499a46dd3980a7ed4ac"
+}
+```
+
+## Emenda aprovada XANDEFLIX-TEST-TEMP-HYGIENE-01 - 2026-12-24
+
+Emenda independente para higiene de perfis temporarios Chrome nos 6 scripts de regressao headless (`scripts/chrome-temp-profile.mjs`, `scripts/test-temp-profile-hygiene.mjs` e 6 scripts `test-*.mjs`), preservando todas as assertivas existentes (`testChangesReviewed=true`).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-TEST-TEMP-HYGIENE-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-TEST-TEMP-HYGIENE-01.json",
+  "hash": "f3d273ede366c13b5e51716e1f32f76dfea11e94"
+}
+```

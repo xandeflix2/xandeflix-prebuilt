@@ -17,6 +17,7 @@ import { movieToViewModel, seriesToViewModel } from '../../catalog/catalog-selec
 import type { SegmentedBrowseService, BrowseKind } from '../../catalog/segmented-browse.service.ts';
 import type { Movie, Series } from '../../contracts/catalog.ts';
 import { MediaRail } from './MediaRail.tsx';
+import { cleanCategoryLabel } from './CategoryCarouselRail.tsx';
 import {ProgressiveCategoryRail} from './ProgressiveCategoryRail.tsx';
 import { observeArtwork } from '../../artwork/artwork-visibility.ts';
 import { isReleaseCategory, curateCategoryFromCatalog, getCachedCuratedCategory, hasTmdbCurationCredential } from '../../catalog/category-presentation.ts';
@@ -282,22 +283,7 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
       <section ref={pendingRoot} className="media-rail media-rail-skeleton" id={id} aria-labelledby={`rail-title-${id}`} data-startup-rail={startupArtworkCount > 0 || undefined}>
         <div className="media-rail-header">
           <h2 id={`rail-title-${id}`} className="media-rail-title" style={{ opacity: 0.5 }}>
-            {onViewAll ? (
-              <button
-                type="button"
-                className="focusable-item rail-view-all media-rail-title-action"
-                onClick={onViewAll}
-                onFocus={onViewAllFocus}
-                onMouseEnter={onViewAllFocus}
-                onTouchStart={onViewAllFocus}
-                aria-label={`Ver todos: ${title}`}
-              >
-                <span>{title}</span>
-                <span className="media-rail-title-chevron" aria-hidden="true">›</span>
-              </button>
-            ) : (
-              title
-            )}
+            {cleanCategoryLabel(title)}
           </h2>
         </div>
         <div className="media-rail-track" style={{ opacity: 0.15, pointerEvents: 'none' }}>

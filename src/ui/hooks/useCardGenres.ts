@@ -10,15 +10,19 @@ export function useCardGenres(item: CatalogItemViewModel) {
   const [element, setElement] = useState<HTMLButtonElement | null>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!element) return;
+    if (!element || visible) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = observeArtwork(element, state => {
       if (timer) clearTimeout(timer);
-      if (state.visible && !document.hidden) timer = setTimeout(() => setVisible(true), 300);
-      else setVisible(false);
+      if (state.visible && !document.hidden) {
+        timer = setTimeout(() => {
+          setVisible(true);
+          stop();
+        }, 350);
+      }
     });
     return () => { stop(); if (timer) clearTimeout(timer); };
-  }, [element]);
+  }, [element, visible]);
   const source = meaningfulDetailGenres(item.genreLabels);
   const metadata = useArtworkMetadata({ kind: item.kind, title: item.title,
     year: item.yearFormatted, tmdbId: item.externalIds?.tmdbId,

@@ -56,6 +56,7 @@ import { LocalSourceProvisioningPage } from './ui/pages/LocalSourceProvisioningP
 import { ActivationPage } from './ui/pages/ActivationPage.tsx';
 import { SettingsPage } from './ui/pages/SettingsPage.tsx';
 import { ParentalControlPage } from './ui/pages/ParentalControlPage.tsx';
+import { ExitConfirmModal } from './ui/components/ExitConfirmModal.tsx';
 import { AdultPage } from './ui/pages/AdultPage.tsx';
 import { parentalControl } from './parental/parental-control.store.ts';
 import { ParentalDetailGate } from './ui/components/ParentalDetailGate.tsx';
@@ -193,6 +194,19 @@ export default function App(): React.JSX.Element {
     else commit();
   }, []);
 
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const exitConfirmOpenRef = useRef(false);
+  exitConfirmOpenRef.current = exitConfirmOpen;
+
+  const handleCancelExit = useCallback(() => {
+    setExitConfirmOpen(false);
+  }, []);
+
+  const handleConfirmExit = useCallback(() => {
+    setExitConfirmOpen(false);
+    void finishNativeAndroidApp();
+  }, []);
+
   const handleNavigate = useCallback((view: AppView, itemId?: string, adultArea = false) => {
     const current=routeStateRef.current.current,snapshot=catalogSnapshotRef.current;
     catalogReturn.remember(current,snapshot);
@@ -206,13 +220,25 @@ export default function App(): React.JSX.Element {
   }, [commitRoute, catalogReturn]);
 
   const handleBack = useCallback(() => {
+    if (typeof exitConfirmOpenRef !== 'undefined' && exitConfirmOpenRef.current) {
+      setExitConfirmOpen(false);
+      return;
+    }
     if (!window.dispatchEvent(new Event('xandeflix:parental-back', { cancelable: true }))) return;
     if (!window.dispatchEvent(new Event('xandeflix:playback-error-back', { cancelable: true }))) return;
     const settingsWindow = document.querySelector<HTMLDialogElement>('dialog[data-settings-modal][open]');
     if (settingsWindow) { settingsWindow.close(); return; }
     const dialog = document.querySelector<HTMLDialogElement>('dialog[data-detail-modal][open]');
     if (dialog) { dialog.close(); return; }
-    catalogReturn.requestBack(navigateBack(routeStateRef.current).current,catalogSnapshotRef.current);
+    const current = routeStateRef.current;
+    const hasInternalRoute = current.history.length > 0 || current.current.view !== 'home';
+    if (!hasInternalRoute) {
+      if (Capacitor.isNativePlatform()) {
+        setExitConfirmOpen(true);
+      }
+      return;
+    }
+    catalogReturn.requestBack(navigateBack(current).current,catalogSnapshotRef.current);
     commitRoute((prev) => navigateBack(prev));
   }, [commitRoute, catalogReturn]);
 
@@ -260,8 +286,12 @@ export default function App(): React.JSX.Element {
     let listenerHandle: { remove: () => Promise<void> } | null = null;
 
     void addNativeAndroidBackButtonListener(() => {
+      if (exitConfirmOpenRef.current) {
+        setExitConfirmOpen(false);
+        return;
+      }
       if (!window.dispatchEvent(new Event('xandeflix:device-presentation-back', { cancelable: true }))) return;
-      if (document.querySelector('.playback-error-notice, dialog[data-detail-modal][open]')) { handleBack(); return; }
+      if (document.querySelector('.playback-error-notice, dialog[data-detail-modal][open], dialog[data-settings-modal][open]')) { handleBack(); return; }
       const current = routeStateRef.current;
       if (current.current.view === 'live' && !window.dispatchEvent(new Event('xandeflix:live-epg-back', { cancelable: true }))) return;
       const hasInternalRoute = current.history.length > 0 || current.current.view !== 'home';
@@ -269,7 +299,7 @@ export default function App(): React.JSX.Element {
         handleBack();
         return;
       }
-      void finishNativeAndroidApp();
+      setExitConfirmOpen(true);
     })
       .then((handle) => {
         if (disposed) {
@@ -778,6 +808,11 @@ export default function App(): React.JSX.Element {
           onSelectCategory={(kind, id) => handleNavigate(kind, id)} />
       ) : null}
       {routeState.current.view === 'search' ? null : renderCurrentView()}
+      <ExitConfirmModal
+        open={exitConfirmOpen}
+        onCancel={handleCancelExit}
+        onConfirmExit={handleConfirmExit}
+      />
     </AppShell>
     </NewContentProvider>
   );

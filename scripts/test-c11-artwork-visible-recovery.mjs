@@ -26,6 +26,8 @@ function load(file, imports) {
     if(name.endsWith('/rail-pagination.ts'))return{railWindow};
     if(name.endsWith('/dpad-repeat.ts'))return{acceptDpadRepeat};
     if(name.endsWith('/ProgressiveCategoryRail.tsx'))return{ProgressiveCategoryRail:()=>null};
+    if(name.endsWith('/CategoryCarouselRail.tsx'))return{CategoryCarouselRail:()=>null,cleanCategoryLabel:(s)=>s};
+    if(name.endsWith('/Top10BrazilRail.tsx'))return{Top10BrazilRail:()=>null};
     throw Error('Uncontrolled dependency: ' + name);
   }, module, module.exports);
   return module.exports;

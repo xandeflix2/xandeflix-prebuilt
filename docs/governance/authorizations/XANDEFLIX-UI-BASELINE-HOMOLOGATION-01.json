@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_UI_BASELINE_HOMOLOGATION_01",
+  "reason": "Homologacao nominal da portagem dos 20 arquivos de UI (DPAD TV, carrosseis por categoria, Top 10 Brasil, expansao de cards e modal de saida) com resolucao minima de content-visibility: auto no Fire TV.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Alteracoes visuais e de navegacao DPAD/Fire TV exigem validacao fisica posterior no dispositivo real; contratos sinteticos e WebView validados neste gate.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-firetv-gpu-home-stability.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_UI_BASELINE_HOMOLOGATION_01.md",
+  "compatibilityRisk": "LOW_CONTAINED_TO_UI_AND_FIRETV_CSS_SCOPED_RELIEF",
+  "changes": [
+    {
+      "path": "src/App.tsx",
+      "before": "7fa064005700a0ba9573f0708d29a1c39a686174",
+      "after": "6d137a2e71cb895c6535cdf23c0927181c1d2b23"
+    },
+    {
+      "path": "src/catalog/category-presentation.ts",
+      "before": "ae172fea04302e33e9f5dac3ad01a5f05f99b126",
+      "after": "c51c8fcdfe7ac0c7e5dccbfab2904d80a7f711d8"
+    },
+    {
+      "path": "src/catalog/series-content-updates.ts",
+      "before": "ffee98e9c5949ec7d35b0356f35670e714e08fcb",
+      "after": "c373dd75fa6c131ba227c19323182e502ffc4180"
+    },
+    {
+      "path": "src/catalog/tmdb-curation.service.ts",
+      "before": "b05a163b8fe974daa0dc784e23122e2fe8702ad3",
+      "after": "f943c2c4cc51210ac1166a5c680d62ff0ced8b1d"
+    },
+    {
+      "path": "src/index.css",
+      "before": "59fe8b93023612bfc6cd0367bf87221e0e3acd9f",
+      "after": "9eb72e30d37af67f59d925f3e207f99a989cd119"
+    },
+    {
+      "path": "src/ui/card-preview-media.ts",
+      "before": "e9c28268ee313362068ed9426c292b6f86c22b4c",
+      "after": "2272d4849052edee1d30cc28ec13fa7c57afa867"
+    },
+    {
+      "path": "src/ui/components/AsyncCategoryRail.tsx",
+      "before": "4d43dbc0b44619b1d8f9d087b1e26c0eff3baadb",
+      "after": "41f79114a28ab99e65ae1494897ed1dd66a514b1"
+    },
+    {
+      "path": "src/ui/components/CardExpansion.tsx",
+      "before": "e975c9243d3836a57dece4e126bfbb9fc393ad10",
+      "after": "1896b115ad25dc6f32e19f33b466ee4a8766928b"
+    },
+    {
+      "path": "src/ui/components/CategoryCarouselRail.tsx",
+      "before": null,
+      "after": "b736381b2842dd6ea78b7af7bdc7df383149ecef"
+    },
+    {
+      "path": "src/ui/components/ExitConfirmModal.tsx",
+      "before": null,
+      "after": "b9f24dd2e6851458f4bf5eac7a6b52b986e64dd0"
+    },
+    {
+      "path": "src/ui/components/Header.tsx",
+      "before": "ca77f38b29226de5330a815cbfe2bcf1dc7bfa4f",
+      "after": "f7b76890e9d14caaef1488bf6d08362d135bc98d"
+    },
+    {
+      "path": "src/ui/components/MediaRail.tsx",
+      "before": "9e720f9104dffadbddd25fddec7a6a9a7084e7a7",
+      "after": "ab256b48f91243fdfe402459dc216e8216baf9fc"
+    },
+    {
+      "path": "src/ui/components/Top10BrazilRail.tsx",
+      "before": null,
+      "after": "883812e3e7d5b4881689631237f0c51a01d42924"
+    },
+    {
+      "path": "src/ui/expanded-card-controller.ts",
+      "before": "6c6693a542742b729140eb070ce2a6e9c43b359b",
+      "after": "ad015b82b15c3f6de4bfca44d6cf495eaab9c1af"
+    },
+    {
+      "path": "src/ui/hooks/useCardGenres.ts",
+      "before": "8a3c658ea77e6e0e8ec1fa12efdb623d352ec035",
+      "after": "e285bf3f9291fc74876045950ee63954e8dfa4ef"
+    },
+    {
+      "path": "src/ui/hooks/useDpadNavigation.ts",
+      "before": "75a236b98ce8c9f4f33a9d12eb7241efbb94f86f",
+      "after": "aa48e8e1bdfa5bdd29a5a9dcb4535a39d49eb3e5"
+    },
+    {
+      "path": "src/ui/hooks/useFeaturedRotation.ts",
+      "before": "e9cb7ddf8eb8aeaf9e2477776bb564aa5dd0ef57",
+      "after": "5e4c495b495868f7ecfdcc1b13dc77431d1c7e2b"
+    },
+    {
+      "path": "src/ui/pages/CatalogBrowsePage.tsx",
+      "before": "69f43d7c18bc2474a1382ba26850dd47fa9d08da",
+      "after": "171edf11e80c72ce4ac0e3678ed20fc54aabd371"
+    },
+    {
+      "path": "src/ui/pages/HomePage.tsx",
+      "before": "b78c83ee03e8d4e8a1a88855fa9cc5b49d0e383a",
+      "after": "f3374617adcdfbbec964edba829023e64986afd7"
+    },
+    {
+      "path": "src/ui/search-dpad-navigation.ts",
+      "before": "066bed6f93df1cf123ecfe0b938e4552c8857db2",
+      "after": "0c384d555370426ca8d9ceb40c5cd290e16c9bce"
+    },
+    {
+      "path": "scripts/test-c11-source-first-tmdb-artwork.mjs",
+      "before": "b1db84f52bac67781ec14a8c0362c788c5496ad7",
+      "after": "507750da3e7a9936aa7382d76a58cf39cfa35144"
+    },
+    {
+      "path": "scripts/test-c11-artwork-visible-recovery.mjs",
+      "before": "4584d57e2911a1eec101e7f19892c982c89e6f89",
+      "after": "3d28b855af37734971a99abef926793f098d7f37"
+    }
+  ],
+  "supersedes": {
+    "src/App.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/catalog/category-presentation.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/catalog/tmdb-curation.service.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/index.css": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/card-preview-media.ts": "CANON-01-CARD-TRAILER-AUDIO",
+    "src/ui/components/AsyncCategoryRail.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/components/CardExpansion.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/components/Header.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/components/MediaRail.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/expanded-card-controller.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/hooks/useCardGenres.ts": "CANON-01-TMDB-CONTEXT-IDENTITY",
+    "src/ui/hooks/useDpadNavigation.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/hooks/useFeaturedRotation.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/pages/CatalogBrowsePage.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/pages/HomePage.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/search-dpad-navigation.ts": "TV-SEARCH-KEYBOARD-01",
+    "scripts/test-c11-source-first-tmdb-artwork.mjs": "CANON-01-IDENTITY-HERO-RECOVERY",
+    "scripts/test-c11-artwork-visible-recovery.mjs": "CANON-01-SOURCE-SWITCH-ISOLATION"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": false,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false,
+  "testChangesReviewed": true
+}

@@ -13,6 +13,7 @@ import { MediaCard } from './MediaCard.tsx';
 import { useRailArtworkPreparation } from '../hooks/useRailArtworkPreparation.ts';
 import { useParentalControl } from '../hooks/useParentalControl.ts';
 import { canShowParentalItem } from '../../parental/parental-content.ts';
+import { cleanCategoryLabel } from './CategoryCarouselRail.tsx';
 
 interface MediaRailProps {
   id: string;
@@ -39,8 +40,8 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
   onItemClick,
   getItemKey,
   preserveOrder=false,
-  onViewAll,
-  onViewAllFocus,
+  onViewAll: _onViewAll,
+  onViewAllFocus: _onViewAllFocus,
   startupArtworkCount = 0,
   virtualized=false,onApproachEnd,onRequestNext,moreAvailable=false,expansionContext,enlargedDpad=false,
 }) {
@@ -110,24 +111,9 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
     <section ref={preparation.root} className="media-rail" aria-labelledby={`rail-title-${id}`} data-startup-rail={startupArtworkCount > 0 || undefined}>
       <div className="media-rail-header">
         <h2 id={`rail-title-${id}`} className="media-rail-title">
-          {onViewAll ? (
-            <button
-              type="button"
-              className="focusable-item rail-view-all media-rail-title-action"
-              onClick={onViewAll}
-              onFocus={onViewAllFocus}
-              onMouseEnter={onViewAllFocus}
-              onTouchStart={onViewAllFocus}
-              aria-label={`Ver todos: ${title}`}
-            >
-              <span>{title}</span>
-              <span className="media-rail-title-chevron" aria-hidden="true">›</span>
-            </button>
-          ) : (
-            title
-          )}
+          {cleanCategoryLabel(title)}
         </h2>
-        {!onViewAll && <div className="media-rail-controls">
+        <div className="media-rail-controls">
           <button
             type="button"
             className="rail-scroll-btn"
@@ -146,7 +132,7 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
           >
             ›
           </button>
-        </div>}
+        </div>
       </div>
       <div className="media-rail-track" data-card-expansion-context={expansionContext} data-card-dpad-size={enlargedDpad||undefined} ref={scrollContainerRef} data-rail-window={virtualized||undefined} data-rail-current-index={virtualized?focusedIndex:undefined} onKeyDownCapture={move}
         onFocusCapture={event=>{const card=(event.target as HTMLElement).closest<HTMLElement>('[data-rail-index]');if(card){const index=Number(card.dataset.railIndex);setFocusedIndex(index);onApproachEnd?.(index);}}}

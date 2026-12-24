@@ -1,7 +1,7 @@
 import type {CatalogItemViewModel} from '../catalog/catalog-view-model.ts';
 import {cardPreviewSession} from './card-preview-session.ts';
 export const CARD_FOCUS='xandeflix:card-focus',CARD_LEAVE='xandeflix:card-leave';
-export const EXPAND_DWELL_MS=2000,PRELOAD_DWELL_MS=350;
+export const EXPAND_DWELL_MS=180,PRELOAD_DWELL_MS=0;
 export interface CardSelection {element:HTMLButtonElement;item:CatalogItemViewModel;generation:number;identity:string;focusedAt?:number}
 let mode:'dpad'|'pointer'='pointer';
 export function eligibleExpansionRail(element:Element):HTMLElement|null {
@@ -87,12 +87,20 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
   };
   const cancelPending=()=>{if(preloadTimer!==null){clearTimeout(preloadTimer);preloadTimer=null;}if(expandTimer!==null){clearTimeout(expandTimer);expandTimer=null;}pending=null;};
   const clearSelection=(notify=true)=>{
+    const hadState=Boolean(current||pending||preloadTimer!==null||expandTimer!==null);
     cancelPending();
     if(anchorFrame)cancelAnimationFrame(anchorFrame);anchorFrame=0;
     if(stabilizeFrame)cancelAnimationFrame(stabilizeFrame);stabilizeFrame=0;
     anchorTop=null;
-    cardPreviewSession.cancel();
-    if(current){current.element.removeAttribute('data-card-expanded');current=null;if(notify)select(null);}
+    if(hadState)cardPreviewSession.cancel();
+    if(current){
+      const prevRoot=container(current.element);
+      prevRoot?.removeAttribute('data-card-has-expanded');
+      prevRoot?.closest('.media-rail')?.removeAttribute('data-card-has-expanded');
+      current.element.removeAttribute('data-card-expanded');
+      current=null;
+      if(notify)select(null);
+    }
   };
   const prepare=(root:HTMLElement)=>{
     if(!enabled||mode!=='dpad'||!root.isConnected||!sizing(root))return;
@@ -111,6 +119,8 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
   const expand=(selection:CardSelection)=>{
     const root=container(selection.element);if(!root)return;
     prepare(root);if(!root.hasAttribute('data-card-dpad-ready'))return;
+    root.setAttribute('data-card-has-expanded','');
+    root.closest('.media-rail')?.setAttribute('data-card-has-expanded','');
     selection.element.setAttribute('data-card-expanded','');
 
   };

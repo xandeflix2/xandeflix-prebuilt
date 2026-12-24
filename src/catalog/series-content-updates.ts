@@ -60,12 +60,18 @@ export async function loadRecentSeries(
   return [...chosen.entries()].sort(compare).map(([, value]) => value.item);
 }
 
+export function isSingleEpisodeEntry(title: string): boolean {
+  const raw = String(title || '').trim();
+  if (!raw) return false;
+  return /\b(?:s\d{1,2}\s*[-._]?\s*e\d{1,3}|t\d{1,2}\s*[-._]?\s*e\d{1,3}|\d{1,2}x\d{1,3}|ep\.?\s*\d{1,3}|epis[oó]dio\s*\d{1,3}|cap[ií]tulo\s*\d{1,3}|cap\.?\s*\d{1,3})\b/i.test(raw);
+}
+
 export function prioritizeSeries(
   recent: readonly CatalogItemViewModel[], fallback: readonly CatalogItemViewModel[], limit: number, categoryLabel?: string,
 ): CatalogItemViewModel[] {
   const result: CatalogItemViewModel[] = [], seen = new Set<string>();
   for (const item of [...recent, ...fallback]) {
-    if (item.kind !== 'series' || (categoryLabel !== undefined && !item.categoryLabels.includes(categoryLabel))) continue;
+    if (item.kind !== 'series' || isSingleEpisodeEntry(item.title) || (categoryLabel !== undefined && !item.categoryLabels.includes(categoryLabel))) continue;
     const key = newContentKey('series', item.title);
     if (seen.has(key)) continue;
     seen.add(key); result.push(item);
