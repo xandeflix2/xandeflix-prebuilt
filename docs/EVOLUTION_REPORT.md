@@ -4749,3 +4749,7 @@ Especificação em docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md. Build
 ## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — 2026-12-24
 
 Especificação em docs/evidence/XANDEFLIX_VERCEL_A22_ROUTE_FIX_01.md. O diagnóstico predecessor provou que a CLI 64.7.0 sempre acrescenta `{handle:"error"}` e a rota 404 padrão ao output; o contrato e as fixtures passam a descrever exatamente esse output de 12 rotas, sem afrouxar headers, rewrites administrativos, isolamento `/app`, digest, proveniência ou atestação.
+
+## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — 2026-12-24
+
+Especificação em docs/evidence/XANDEFLIX_VERCEL_PREVIEW_PAGINATION_FIX_01.md. Build atestado e deployment Preview reais comprovados pelo proprietário; a correção limita a listagem do ID exato a duas consultas estritas e preserva todas as demais assertivas, CLIs e proteções de produção.

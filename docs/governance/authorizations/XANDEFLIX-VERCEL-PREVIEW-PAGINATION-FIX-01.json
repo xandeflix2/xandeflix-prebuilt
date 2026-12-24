@@ -1,0 +1,67 @@
+{
+  "amendment": "XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01",
+  "androidBuildAuthorized": false,
+  "authorizationOrigin": "OWNER_NOMINAL_GATE_2026_12_24_REAL_PREVIEW_EVIDENCE_SPEC_RECORDED",
+  "changes": [
+    {
+      "after": "b2b38c0eca2a8a2e36abe198c095fb0624b67d5b",
+      "before": "f15cb3652227935710f22ff29e32ea9f29e03202",
+      "path": "scripts/test-canonical-regression.mjs"
+    },
+    {
+      "after": "41893579a1e74d2f5f02010a58afdd64b235a914",
+      "before": "8d7387e46fdc044e748755798a1eff164791487f",
+      "path": "scripts/test-vercel-preview-deploy-contract.mjs"
+    },
+    {
+      "after": "d667d607d4ad2ab5c7cc40cfeb922e2636f3c06a",
+      "before": "38d48f803f1a34ffc814c5a323c469166bd1a8bd",
+      "path": "scripts/vercel-preview-deploy-contract.mjs"
+    }
+  ],
+  "compatibilityRisk": "Post-deployment assertions after the listing check (record meta/prebuilt, details.alias, aliases response) were not yet reached by the real workflow and remain unproven against the live API; they are unchanged in this gate and the next real Preview run is their first proof.",
+  "evidence": "docs/evidence/XANDEFLIX_VERCEL_PREVIEW_PAGINATION_FIX_01.md",
+  "gate": "XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01",
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-vercel-prebuilt-contract.mjs",
+    "node scripts/test-vercel-preview-deploy-contract.mjs"
+  ],
+  "nextGateStarted": false,
+  "parentGate": "CANON-01",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Preview post-deployment listing validation, synthetic fixtures and governance records only. No runtime, Android, device, merge or deployment state change.",
+  "reason": "Accept the real exact-ID deployment listing pagination proven by workflow 51610874255: with limit=1 a full first page (count=1, next=prev=cursor, exact record) followed by one empty terminal page for until=cursor (count=0, next=prev=null), in at most two queries, rejecting additional records, divergent IDs, invalid cursors, endless pagination, count inconsistencies and malformed responses, without changing any other post-deployment assertion, CLI pins, dependencies or production configuration.",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "restrictions": [
+    "Local isolated patch only from baseline 4db92f9903c5da836de8f6118dacf73843b66836. No credentials, commit, push, merge, remote workflow dispatch, new deployment or production promotion. Remote homologation is not simulated."
+  ],
+  "schema": 1,
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "supabaseWriteAuthorized": false,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+    "scripts/test-vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+    "scripts/vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01"
+  },
+  "testChangesReviewed": true
+}

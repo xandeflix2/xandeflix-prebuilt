@@ -20,6 +20,8 @@ import {
   getVercelJson,
   readProductionSnapshot,
   assertPreviewDeploymentIdentity,
+  exactDeploymentListingCursor,
+  readExactDeploymentListing,
   verifyPreviewDeployment,
   parsePreviewCliDeployment,
   createPreviewStage,
@@ -360,7 +362,13 @@ try {
   const details = {id, url: host, target: null, readyState: 'READY', alias: []};
   const record = {uid: id, url: host, name: POLICY.projectName, projectId: POLICY.projectId,
     target: null, state: 'READY', prebuilt: true, meta: metadata};
-  const listing = value => ({deployments: [value], pagination: {next: null}});
+  const listing = value => ({deployments: [value], pagination: {count: 1, next: null, prev: null}});
+  // Real API shape homologated by the owner (workflow 51610874255): a full
+  // first page for limit=1, then an empty terminal page for until=<cursor>.
+  const realCursor = 1798124774034;
+  const realFirstPage = {deployments: [record],
+    pagination: {count: 1, next: realCursor, prev: realCursor}};
+  const realTerminalPage = {deployments: [], pagination: {count: 0, next: null, prev: null}};
   const aliasResponse = {aliases: []};
   const production = {deploymentId: previousId, domains: ['xandeflix.vercel.app']};
   const check = (d = details, r = record, a = aliasResponse, after = production) =>
@@ -380,6 +388,59 @@ try {
   reject('PREVIEW_API_PRODUCTION_CHANGED','PREVIEW_PRODUCTION_CHANGED',()=>check(details,record,aliasResponse,{...production,deploymentId:id}));
   reject('PREVIEW_API_INCOMPLETE_ALIASES','PREVIEW_DEPLOYMENT_ALIASES_INCOMPLETE',()=>check(details,record,{}));
   reject('PREVIEW_API_INCOMPLETE_LIST','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',()=>assertPreviewDeploymentIdentity(previewUrl,details,{},aliasResponse,metadata,production,production));
+  pass('PREVIEW_LIST_REAL_TWO_PAGE_SHAPE_ACCEPTED',()=>{
+    assert.equal(exactDeploymentListingCursor(realFirstPage,id),realCursor);
+    const result=assertPreviewDeploymentIdentity(previewUrl,details,
+      {...realFirstPage,terminalPage:realTerminalPage},aliasResponse,metadata,production,production);
+    assert.equal(result.deploymentId,id);});
+  pass('PREVIEW_LIST_SINGLE_COMPLETE_PAGE_ACCEPTED',()=>
+    assert.equal(exactDeploymentListingCursor(listing(record),id),null));
+  reject('PREVIEW_LIST_CURSOR_WITHOUT_TERMINAL_PAGE','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>assertPreviewDeploymentIdentity(previewUrl,details,realFirstPage,aliasResponse,metadata,production,production));
+  reject('PREVIEW_LIST_TERMINAL_PAGE_WITHOUT_CURSOR','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>assertPreviewDeploymentIdentity(previewUrl,details,
+      {...listing(record),terminalPage:realTerminalPage},aliasResponse,metadata,production,production));
+  reject('PREVIEW_LIST_ADDITIONAL_RECORD','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor({deployments:[record,record],
+      pagination:{count:2,next:null,prev:null}},id));
+  reject('PREVIEW_LIST_EMPTY_FIRST_PAGE','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor(realTerminalPage,id));
+  reject('PREVIEW_LIST_DIVERGENT_ID','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor(listing({...record,uid:previousId}),id));
+  reject('PREVIEW_LIST_COUNT_INCONSISTENT','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor({deployments:[record],
+      pagination:{count:2,next:null,prev:null}},id));
+  reject('PREVIEW_LIST_MALFORMED_PAGINATION','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor({deployments:[record],pagination:{next:null}},id));
+  reject('PREVIEW_LIST_EXTRA_PAGINATION_KEY','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor({deployments:[record],
+      pagination:{count:1,next:null,prev:null,total:1}},id));
+  for (const badCursor of ['1798124774034',1.5,-1,0]) {
+    reject('PREVIEW_LIST_INVALID_CURSOR_'+String(badCursor),'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+      ()=>exactDeploymentListingCursor({deployments:[record],
+        pagination:{count:1,next:badCursor,prev:badCursor}},id));
+  }
+  reject('PREVIEW_LIST_PREV_CURSOR_MISMATCH','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>exactDeploymentListingCursor({deployments:[record],
+      pagination:{count:1,next:realCursor,prev:realCursor-1}},id));
+  reject('PREVIEW_LIST_TERMINAL_PAGE_WITH_RECORD','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>assertPreviewDeploymentIdentity(previewUrl,details,
+      {...realFirstPage,terminalPage:listing(record)},aliasResponse,metadata,production,production));
+  reject('PREVIEW_LIST_TERMINAL_PAGE_ENDLESS','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>assertPreviewDeploymentIdentity(previewUrl,details,
+      {...realFirstPage,terminalPage:{deployments:[],
+        pagination:{count:0,next:realCursor,prev:realCursor}}},
+      aliasResponse,metadata,production,production));
+  reject('PREVIEW_LIST_TERMINAL_PAGE_PREV_NOT_NULL','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>assertPreviewDeploymentIdentity(previewUrl,details,
+      {...realFirstPage,terminalPage:{deployments:[],
+        pagination:{count:0,next:null,prev:realCursor}}},
+      aliasResponse,metadata,production,production));
+  reject('PREVIEW_LIST_TERMINAL_COUNT_INCONSISTENT','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>assertPreviewDeploymentIdentity(previewUrl,details,
+      {...realFirstPage,terminalPage:{deployments:[],
+        pagination:{count:1,next:null,prev:null}}},
+      aliasResponse,metadata,production,production));
   reject('PREVIEW_API_MISSING_TARGET','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>check({...details,target:undefined}));
   reject('PREVIEW_API_MISSING_ID','PREVIEW_DEPLOYMENT_ID_INVALID',()=>check({...details,id:undefined}));
   reject('PREVIEW_API_NOT_PREBUILT','PREVIEW_DEPLOYMENT_NOT_PREBUILT',()=>check(details,{...record,prebuilt:false}));
@@ -405,13 +466,18 @@ try {
   reject('PREVIEW_CLI_REJECTS_FOREIGN_API_URL','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,deploymentApiUrl:'https://example.invalid/v13/deployments/'+id}})));
   const officialAlias = '/v4/aliases/xandeflix.vercel.app?projectId=' + POLICY.projectId;
   const mockGet = ({projectResponse = project, aliasProjectId = POLICY.projectId,
-    domainProjectId = POLICY.projectId, productionTarget = 'production'} = {}) => async endpoint => {
+    domainProjectId = POLICY.projectId, productionTarget = 'production',
+    listingPages = null, listingCalls = null} = {}) => async endpoint => {
     if (endpoint === '/v9/projects/' + POLICY.projectId + '/domains?production=true&limit=100')
       return {domains:[{name:'xandeflix.vercel.app',projectId:domainProjectId}],pagination:{next:null}};
     if (endpoint === '/v9/projects/' + POLICY.projectId) return projectResponse;
     if (endpoint === officialAlias) return {alias:'xandeflix.vercel.app',projectId:aliasProjectId,deploymentId:previousId};
     if (endpoint === '/v13/deployments/' + previousId) return {id:previousId,target:productionTarget,readyState:'READY'};
-    if (endpoint.startsWith('/v7/deployments?')) return listing(record);
+    if (endpoint.startsWith('/v7/deployments?')) {
+      if (listingCalls) listingCalls.push(endpoint);
+      if (!listingPages) return listing(record);
+      return endpoint.includes('&until=') ? listingPages[1] : listingPages[0];
+    }
     if (endpoint === '/v13/deployments/' + id + '?withGitRepoInfo=true') return details;
     if (endpoint.endsWith('/aliases')) return aliasResponse;
     throw Error('unexpected fixture endpoint');
@@ -423,6 +489,24 @@ try {
   assert.deepEqual(await readProductionSnapshot(mockGet()), production);
   assert.equal((await verifyPreviewDeployment(mockGet(),cliDeployment,metadata,production)).deploymentId,id);
   pass('PREVIEW_API_SEQUENCE_VERIFIES_PRODUCTION_AND_DEPLOYMENT',()=>{});
+  const twoPageCalls=[];
+  const twoPageResult=await verifyPreviewDeployment(
+    mockGet({listingPages:[realFirstPage,realTerminalPage],listingCalls:twoPageCalls}),
+    cliDeployment,metadata,production);
+  pass('PREVIEW_LIST_TWO_QUERIES_EXACT_UNTIL_CURSOR',()=>{
+    assert.equal(twoPageResult.deploymentId,id);
+    assert.deepEqual(twoPageCalls,[
+      '/v7/deployments?projectId='+POLICY.projectId+'&ids='+id+'&limit=1',
+      '/v7/deployments?projectId='+POLICY.projectId+'&ids='+id+'&limit=1&until='+realCursor,
+    ]);});
+  const singlePageCalls=[];
+  await readExactDeploymentListing(
+    mockGet({listingCalls:singlePageCalls}),id);
+  pass('PREVIEW_LIST_SINGLE_PAGE_ONE_QUERY',()=>
+    assert.equal(singlePageCalls.length,1));
+  await asyncReject('PREVIEW_LIST_SECOND_QUERY_ENDLESS_REJECTED','PREVIEW_DEPLOYMENT_LIST_INCOMPLETE',
+    ()=>readExactDeploymentListing(mockGet({listingPages:[realFirstPage,
+      {deployments:[],pagination:{count:0,next:realCursor,prev:realCursor}}]}),id));
   const snapshotCalls=[];
   await readProductionSnapshot(endpoint=>{
     snapshotCalls.push(endpoint);
