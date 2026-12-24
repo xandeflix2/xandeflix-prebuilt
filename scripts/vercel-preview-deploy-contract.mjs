@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {
   POLICY,
@@ -13,12 +13,16 @@ import {
   unpackTar,
   inspectOutput,
   verifyAttestation,
-  vercelCliEnvironment,
 } from './vercel-prebuilt-contract.mjs';
 
 export const PREVIEW_DEPLOY_GATE = 'CANON-01-VERCEL-PREVIEW-DEPLOY-01';
 export const PREVIEW_DEPLOY_WORKFLOW = '.github/workflows/vercel-preview-deploy.yml';
-export const PREVIEW_DEPLOY_WORKFLOW_SHA256 = 'f3dca9d2e12c3c1bcafbd73e71cd701624300276ee262c31cf4d1226ace40632';
+export const PREVIEW_DEPLOY_WORKFLOW_SHA256 = '35ed234357819ae76bd00985eb0770bad208049f9e1bca20a44dc44c99943644';
+export const PREVIEW_CLI_COMPATIBILITY_GATE = 'XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01';
+// Build/attestation stays on POLICY.cliVersion (64.7.0); only Preview
+// publication moves to the native CLI below.
+export const PREVIEW_CLI_VERSION = '69.10.0';
+export const PREVIEW_CLI_INSTALL_DIR = 'xandeflix-vercel-preview';
 export const PREVIEW_DEPLOY_SCRIPT = 'scripts/vercel-preview-deploy-contract.mjs';
 export const PREVIEW_DEPLOY_TEST = 'scripts/test-vercel-preview-deploy-contract.mjs';
 export const FORBIDDEN_PRODUCTION_DOMAINS = Object.freeze([
@@ -48,8 +52,10 @@ export function validatePreviewDeployWorkflow(text) {
   need(!/^\s*(push|pull_request|pull_request_target):/m.test(lf), 'PREVIEW_WORKFLOW_AUTO_TRIGGER_FORBIDDEN');
   need(/^\s*environment:\s*preview\s*$/m.test(lf), 'PREVIEW_WORKFLOW_ENVIRONMENT_REQUIRED');
   need(!/^\s*environment:\s*production\s*$/m.test(lf), 'PREVIEW_WORKFLOW_PRODUCTION_FORBIDDEN');
-  need(!/--prod\b|--target[=\s]+production\b|\bvercel\s+promote\b|\bvercel\s+alias\b/.test(lf), 'PREVIEW_WORKFLOW_PRODUCTION_COMMAND_FORBIDDEN');
-  need(lf.includes('vercel@' + POLICY.cliVersion), 'PREVIEW_WORKFLOW_CLI_PIN_REQUIRED');
+  need(!/--prod\b|--target\b|--environment[=\s]+production\b|--temporary\b|--create-if-missing\b|\bvercel\s+promote\b|\bvercel\s+alias\b/.test(lf), 'PREVIEW_WORKFLOW_PRODUCTION_COMMAND_FORBIDDEN');
+  need(!lf.includes('vercel@' + POLICY.cliVersion), 'PREVIEW_WORKFLOW_BUILD_CLI_FORBIDDEN');
+  need(lf.includes('vercel@' + PREVIEW_CLI_VERSION), 'PREVIEW_WORKFLOW_CLI_PIN_REQUIRED');
+  need(lf.includes('"$RUNNER_TEMP/' + PREVIEW_CLI_INSTALL_DIR + '"'), 'PREVIEW_WORKFLOW_CLI_ISOLATION_REQUIRED');
   need(lf.includes('node scripts/vercel-preview-deploy-contract.mjs deploy'), 'PREVIEW_WORKFLOW_CONTRACT_REQUIRED');
   for (const domain of FORBIDDEN_PRODUCTION_DOMAINS) {
     need(!lf.includes(domain), 'PREVIEW_WORKFLOW_PRODUCTION_DOMAIN_FORBIDDEN');
@@ -82,7 +88,9 @@ export function previewContextFromEnvironment(env) {
     projectId: POLICY.projectId,
     teamId: POLICY.teamId,
     environment: 'preview',
+    // cliVersion is the attested build CLI recorded in the manifest.
     cliVersion: POLICY.cliVersion,
+    previewCliVersion: PREVIEW_CLI_VERSION,
     expectedArtifactSha256: env.EXPECTED_ARTIFACT_SHA256,
   };
 }
@@ -105,19 +113,22 @@ export function previewMetadata(context, verification, nonce) {
     xandeflixBuildRunId: context.runId,
     xandeflixBuildRunAttempt: context.runAttempt,
     xandeflixDeploymentNonce: nonce,
+    xandeflixPreviewCliVersion: PREVIEW_CLI_VERSION,
   };
 }
 
-export function buildPreviewDeployArgs(cliEntry, metadata) {
+export function buildPreviewDeployArgs(metadata, globalConfigDir) {
+  need(typeof globalConfigDir === 'string' && path.isAbsolute(globalConfigDir),
+    'PREVIEW_CLI_CONFIG_ISOLATION_REQUIRED');
   const args = [
-    cliEntry,
     'deploy',
     '--prebuilt',
-    '--target=preview',
+    '--environment=preview',
+    '--json',
     '--yes',
     '--non-interactive',
-    '--scope',
-    POLICY.teamId,
+    '--global-config',
+    globalConfigDir,
   ];
   for (const [key, value] of Object.entries(metadata)) args.push('--meta', key + '=' + value);
   assertPreviewOnlyArgs(args);
@@ -125,16 +136,48 @@ export function buildPreviewDeployArgs(cliEntry, metadata) {
 }
 
 export function assertPreviewOnlyArgs(args) {
-  need(Array.isArray(args) && args.includes('deploy') && args.includes('--prebuilt'), 'PREVIEW_ARGS_INVALID');
+  need(Array.isArray(args) && args[0] === 'deploy' && args.includes('--prebuilt'), 'PREVIEW_ARGS_INVALID');
   for (const arg of args) {
     const s = String(arg);
-    need(!/^--prod\b|^--target=(?!preview$)|^--environment(?:=|$)|^production$|^promote$|^alias$/i.test(s), 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN');
+    need(!/^--prod\b|^--target(?:=|$)|^--environment=(?!preview$)|^--temporary\b|^--create-if-missing\b|^--token(?:=|$)|^--scope(?:=|$)|^production$|^promote$|^alias$/i.test(s),
+      'PREVIEW_PRODUCTION_FLAG_FORBIDDEN');
     for (const domain of FORBIDDEN_PRODUCTION_DOMAINS) {
       need(!s.includes(domain), 'PREVIEW_PRODUCTION_DOMAIN_FORBIDDEN');
     }
   }
-  need(args.includes('--target=preview'), 'PREVIEW_EXPLICIT_TARGET_REQUIRED');
+  need(args.filter(arg => arg === '--environment=preview').length === 1,
+    'PREVIEW_EXPLICIT_ENVIRONMENT_REQUIRED');
+  need(args.includes('--json') && args.includes('--non-interactive'), 'PREVIEW_JSON_OUTPUT_REQUIRED');
   return true;
+}
+
+// Credential isolation for the native Preview CLI: an explicit allowlist, so
+// GH_TOKEN, build tokens and any other job credential are never inherited.
+// Project identity uses the official pipeline variables, fixed by policy.
+export function previewCliEnvironment(env, isolatedDir) {
+  need(typeof env?.VERCEL_TOKEN === 'string' && env.VERCEL_TOKEN.trim(),
+    'PREVIEW_DEPLOY_TOKEN_REQUIRED');
+  need(typeof isolatedDir === 'string' && path.isAbsolute(isolatedDir),
+    'PREVIEW_CLI_CONFIG_ISOLATION_REQUIRED');
+  const allowed = ['PATH', 'Path', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot', 'SYSTEMROOT', 'LANG', 'LC_ALL'];
+  const result = Object.fromEntries(
+    allowed.filter(key => typeof env[key] === 'string').map(key => [key, env[key]])
+  );
+  return {
+    ...result,
+    HOME: isolatedDir,
+    USERPROFILE: isolatedDir,
+    XDG_CONFIG_HOME: path.join(isolatedDir, '.config'),
+    XDG_CACHE_HOME: path.join(isolatedDir, '.cache'),
+    XDG_DATA_HOME: path.join(isolatedDir, '.local', 'share'),
+    CI: 'true',
+    NO_COLOR: '1',
+    VERCEL_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    VERCEL_TOKEN: env.VERCEL_TOKEN,
+    VERCEL_ORG_ID: POLICY.teamId,
+    VERCEL_PROJECT_ID: POLICY.projectId,
+  };
 }
 
 export function assertPreviewDeploymentUrl(urlText) {
@@ -207,7 +250,11 @@ const deploymentId = value => typeof value === 'string' && /^dpl_[a-zA-Z0-9]{12,
 const domainName = value => typeof value === 'string' && /^[a-z0-9.-]+$/.test(value);
 const officialDomain = 'xandeflix.vercel.app';
 
-// Vercel 64.7.0 emits an agent JSON envelope in non-interactive mode.
+// Native Vercel 69.10.0 emits an agent JSON envelope in non-interactive
+// mode: {status:"ok", deployment:{id,url,productionUrl,readyState,target,
+// environment,deploymentApiUrl,...}, message, next}. Anything else, a
+// production URL or a custom environment fails closed; the authenticated
+// API verification below remains the identity authority.
 export function parsePreviewCliDeployment(stdout) {
   let result;
   try { result = JSON.parse(stdout); } catch { throw new PreviewDeployError('PREVIEW_CLI_RESPONSE_INVALID'); }
@@ -215,7 +262,13 @@ export function parsePreviewCliDeployment(stdout) {
   need(result?.status === 'ok' && deploymentId(deployment?.id), 'PREVIEW_CLI_RESPONSE_INVALID');
   need(deployment.readyState === 'READY', 'PREVIEW_DEPLOYMENT_NOT_READY');
   need(deployment.target === null || deployment.target === 'preview', 'PREVIEW_DEPLOYMENT_TARGET_INVALID');
-  return {deploymentId: deployment.id, previewUrl: assertPreviewDeploymentUrl(deployment.url)};
+  need(deployment.environment === 'preview', 'PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID');
+  need(deployment.productionUrl === null, 'PREVIEW_PRODUCTION_URL_FORBIDDEN');
+  need(deployment.deploymentApiUrl ===
+    'https://api.vercel.com/v13/deployments/' + deployment.id, 'PREVIEW_CLI_RESPONSE_INVALID');
+  need(!deployment.error && !deployment.aliasError, 'PREVIEW_CLI_RESPONSE_INVALID');
+  return {deploymentId: deployment.id, previewUrl: assertPreviewDeploymentUrl(deployment.url),
+    environment: 'preview', previewCliVersion: PREVIEW_CLI_VERSION};
 }
 
 // Only authenticated read operations against the fixed API origin. Response
@@ -277,6 +330,10 @@ export function assertPreviewDeploymentIdentity(url, details, listing, aliasResp
   need(deploymentId(details?.id) && details.url === host, 'PREVIEW_DEPLOYMENT_ID_INVALID');
   need(details.readyState === 'READY', 'PREVIEW_DEPLOYMENT_NOT_READY');
   need(details.target === null || details.target === 'preview', 'PREVIEW_DEPLOYMENT_TARGET_INVALID');
+  need(details.customEnvironment === undefined || details.customEnvironment === null,
+    'PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID');
+  need(details.projectId === undefined || details.projectId === POLICY.projectId,
+    'PREVIEW_PROJECT_IDENTITY_MISMATCH');
   need(Array.isArray(listing?.deployments) && listing.pagination?.next === null &&
     listing.deployments.length === 1, 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
   const [record] = listing.deployments;
@@ -287,6 +344,8 @@ export function assertPreviewDeploymentIdentity(url, details, listing, aliasResp
     (record.state === undefined || record.state === 'READY') &&
     (record.readyState === undefined || record.readyState === 'READY'), 'PREVIEW_DEPLOYMENT_NOT_READY');
   need(record.target === null || record.target === 'preview', 'PREVIEW_DEPLOYMENT_TARGET_INVALID');
+  need(record.customEnvironment === undefined || record.customEnvironment === null,
+    'PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID');
   need(record.prebuilt === true, 'PREVIEW_DEPLOYMENT_NOT_PREBUILT');
   need(gitSha(metadata?.xandeflixSourceSha) && sha256Hex(metadata.xandeflixArtifactSha256) &&
     positive(metadata.xandeflixBuildRunId) && positive(metadata.xandeflixBuildRunAttempt) &&
@@ -299,7 +358,10 @@ export function assertPreviewDeploymentIdentity(url, details, listing, aliasResp
   need(gitMetadata.every(value => value === undefined || value === null || value === metadata.xandeflixSourceSha),
     'PREVIEW_DEPLOYMENT_COMMIT_MISMATCH');
   need(record.meta.xandeflixArtifactSha256 === metadata.xandeflixArtifactSha256, 'PREVIEW_DEPLOYMENT_ARTIFACT_MISMATCH');
-  for (const key of ['xandeflixBuildRunId', 'xandeflixBuildRunAttempt', 'xandeflixDeploymentNonce']) {
+  need(metadata.xandeflixPreviewCliVersion === PREVIEW_CLI_VERSION,
+    'PREVIEW_DEPLOYMENT_PROVENANCE_INVALID');
+  for (const key of ['xandeflixBuildRunId', 'xandeflixBuildRunAttempt', 'xandeflixDeploymentNonce',
+    'xandeflixPreviewCliVersion']) {
     need(record.meta[key] === metadata[key], 'PREVIEW_DEPLOYMENT_PROVENANCE_INVALID');
   }
   need(Array.isArray(details.alias) && details.alias.every(domainName) &&
@@ -340,12 +402,53 @@ export function createPreviewStage(root, runnerTemp) {
   return fs.mkdtempSync(path.join(temporary, 'xandeflix-preview-'));
 }
 
-function cliPath() {
-  need(process.env.RUNNER_TEMP && path.isAbsolute(process.env.RUNNER_TEMP), 'PREVIEW_CLI_REQUIRED');
-  const base = path.join(process.env.RUNNER_TEMP, 'xandeflix-vercel/node_modules/vercel');
-  const pkg = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'));
-  need(pkg.version === POLICY.cliVersion, 'PREVIEW_CLI_VERSION_MISMATCH');
-  return path.join(base, 'dist/vc.js');
+const NATIVE_CLI_TARGETS = Object.freeze({
+  'linux-x64': 'linux-x64',
+  'linux-arm64': 'linux-arm64',
+  'darwin-x64': 'darwin-x64',
+  'darwin-arm64': 'darwin-arm64',
+  'win32-x64': 'win32-x64',
+  'win32-arm64': 'win32-arm64',
+});
+
+export function previewNativeCliTarget(platform = process.platform, arch = process.arch) {
+  const target = NATIVE_CLI_TARGETS[platform + '-' + arch];
+  need(target, 'PREVIEW_NATIVE_CLI_PLATFORM_UNSUPPORTED');
+  return target;
+}
+
+// Resolve only the pinned native binary. The JS launcher, its cli-support
+// fallback and any late binary download are deliberately not used.
+export function resolvePreviewCli(runnerTemp, platform = process.platform, arch = process.arch) {
+  need(typeof runnerTemp === 'string' && path.isAbsolute(runnerTemp), 'PREVIEW_CLI_REQUIRED');
+  const target = previewNativeCliTarget(platform, arch);
+  const modules = path.join(runnerTemp, PREVIEW_CLI_INSTALL_DIR, 'node_modules');
+  const readPackage = (dir, code) => {
+    let pkg;
+    try { pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); }
+    catch { throw new PreviewDeployError(code); }
+    return pkg;
+  };
+  const launcher = readPackage(path.join(modules, 'vercel'), 'PREVIEW_CLI_REQUIRED');
+  need(launcher.name === 'vercel' && launcher.version === PREVIEW_CLI_VERSION,
+    'PREVIEW_CLI_VERSION_MISMATCH');
+  const packageName = '@vercel/vc-native-' + target;
+  const nativeDir = path.join(modules, '@vercel', 'vc-native-' + target);
+  const native = readPackage(nativeDir, 'PREVIEW_NATIVE_CLI_REQUIRED');
+  need(native.name === packageName && native.version === PREVIEW_CLI_VERSION,
+    'PREVIEW_NATIVE_CLI_VERSION_MISMATCH');
+  const binary = path.join(nativeDir, 'bin', platform === 'win32' ? 'vercel.exe' : 'vercel');
+  let stat;
+  try { stat = fs.lstatSync(binary); } catch { throw new PreviewDeployError('PREVIEW_NATIVE_CLI_REQUIRED'); }
+  need(stat.isFile() && !stat.isSymbolicLink(), 'PREVIEW_NATIVE_CLI_REQUIRED');
+  return {binary, packageName, target, version: PREVIEW_CLI_VERSION};
+}
+
+export function parsePreviewCliVersion(stdout, stderr) {
+  need(String(stdout || '').trim() === PREVIEW_CLI_VERSION, 'PREVIEW_CLI_VERSION_MISMATCH');
+  need(String(stderr || '').includes('Vercel CLI ' + PREVIEW_CLI_VERSION + ' (native)'),
+    'PREVIEW_NATIVE_CLI_REQUIRED');
+  return PREVIEW_CLI_VERSION;
 }
 
 async function main() {
@@ -359,21 +462,38 @@ async function main() {
   const pkgDir = path.join(root, 'tmp/preview-deploy-package');
   const archivePath = path.join(pkgDir, 'prebuilt.tar');
   const bundlePath = path.join(pkgDir, 'attestation.sigstore.json');
-  const {expectedArtifactSha256, ...attestContext} = context;
+  const {expectedArtifactSha256, previewCliVersion, ...attestContext} = context;
+  need(previewCliVersion === PREVIEW_CLI_VERSION && attestContext.cliVersion === POLICY.cliVersion,
+    'PREVIEW_CLI_VERSION_MISMATCH');
   const verification = verifyAttestation(archivePath, bundlePath, attestContext);
   const metadata = previewMetadata(context, verification, randomUUID());
   const get = endpoint => getVercelJson(endpoint, process.env.VERCEL_TOKEN);
   const before = await readProductionSnapshot(get);
 
-  const cli = cliPath();
+  const cli = resolvePreviewCli(process.env.RUNNER_TEMP);
   const stageDir = createPreviewStage(root, process.env.RUNNER_TEMP);
+  const configDir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.RUNNER_TEMP),
+    'xandeflix-preview-config-'));
+  // Prove the native binary identity before the real credential reaches it.
+  const versionEnv = previewCliEnvironment(process.env, configDir);
+  delete versionEnv.VERCEL_TOKEN;
+  const versionRun = spawnSync(cli.binary, ['--version'], {
+    cwd: stageDir,
+    encoding: 'utf8',
+    timeout: 60 * 1000,
+    env: versionEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  need(!versionRun.error && versionRun.status === 0, 'PREVIEW_NATIVE_CLI_REQUIRED');
+  parsePreviewCliVersion(versionRun.stdout, versionRun.stderr);
   const extracted = extractVerifiedPrebuiltTar(fs.readFileSync(archivePath), stageDir, context);
-  const args = buildPreviewDeployArgs(cli, metadata);
-  const output = execFileSync(process.execPath, args, {
+  const args = buildPreviewDeployArgs(metadata, configDir);
+  const output = execFileSync(cli.binary, args, {
     cwd: stageDir,
     encoding: 'utf8',
     timeout: 10 * 60 * 1000,
-    env: vercelCliEnvironment(process.env),
+    maxBuffer: 8 * 1024 * 1024,
+    env: previewCliEnvironment(process.env, configDir),
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
   const cliDeployment = parsePreviewCliDeployment(output);
@@ -385,6 +505,8 @@ async function main() {
     productionAuthorized: false,
     projectId: POLICY.projectId,
     teamId: POLICY.teamId,
+    buildCliVersion: POLICY.cliVersion,
+    previewCliVersion: PREVIEW_CLI_VERSION,
     sourceSha: context.sourceSha,
     artifactSha256: extracted.artifactSha256,
     ...identity,

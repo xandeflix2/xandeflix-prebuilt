@@ -4299,3 +4299,8 @@ Retomada nominal na branch feat/vercel-prebuilt-deploy-01, PR #4. Correções RE
 ## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
 
 Complemento autorizado no PR #4. Environments conferidos em leitura. Link A22B e leituras Preview usam recursos do projeto. Homologação live e publicação pendentes por limitações da CLI e requisitos de aprovação.
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
+
+Patch preparado para o PR #4 separando a CLI de build/atestação 64.7.0 da CLI nativa de publicação Preview 69.10.0. Sintaxe `--environment=preview`, resposta JSON, isolamento de credenciais, identidade do projeto e verificação pós-deployment adaptados sem alterar assinatura, digest, proveniência ou snapshot de produção. Nenhum merge ou deployment executado; execução autenticada Preview pendente.

@@ -7,6 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {POLICY, PREBUILT_WORKFLOW, sha256, makePackage, packTar, unpackTar} from './vercel-prebuilt-contract.mjs';
 import {
+  PREVIEW_CLI_VERSION,
   PREVIEW_DEPLOY_WORKFLOW,
   PreviewDeployError,
   validatePreviewDeployWorkflow,
@@ -22,6 +23,10 @@ import {
   verifyPreviewDeployment,
   parsePreviewCliDeployment,
   createPreviewStage,
+  previewCliEnvironment,
+  previewNativeCliTarget,
+  resolvePreviewCli,
+  parsePreviewCliVersion,
 } from './vercel-preview-deploy-contract.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -137,11 +142,17 @@ try {
     validatePreviewDeployWorkflow(wfText + '\n# xandeflix.vercel.app\n')
   );
   reject('PREVIEW_WORKFLOW_REJECTS_UNPINNED_CLI', 'PREVIEW_WORKFLOW_CLI_PIN_REQUIRED', () =>
-    validatePreviewDeployWorkflow(wfText.replace('vercel@64.7.0', 'vercel@latest'))
+    validatePreviewDeployWorkflow(wfText.replace('vercel@69.10.0', 'vercel@latest'))
+  );
+
+  reject('PREVIEW_WORKFLOW_REJECTS_BUILD_CLI', 'PREVIEW_WORKFLOW_BUILD_CLI_FORBIDDEN', () =>
+    validatePreviewDeployWorkflow(wfText.replace('vercel@69.10.0', 'vercel@64.7.0'))
   );
 
   const ctx = previewContextFromEnvironment(validEnv);
   pass('PREVIEW_CONTEXT_VALID', () => {
+    assert.equal(ctx.cliVersion, '64.7.0');
+    assert.equal(ctx.previewCliVersion, PREVIEW_CLI_VERSION);
     assert.equal(ctx.environment, 'preview');
     assert.equal(ctx.projectId, 'prj_OJcEZDNVPI3NV8Z1GfHOB02v20TF');
     assert.equal(ctx.teamId, 'team_gHZGQz2zRhEWsyK2jfOLLD5t');
@@ -162,22 +173,85 @@ try {
     reject('PREVIEW_CONTEXT_REJECTS_' + k, code, () => previewContextFromEnvironment({...validEnv, [k]: v}));
   }
 
+  const configDir = path.join(tmpDir, 'preview-config');
   pass('PREVIEW_CLI_ARGS_SAFE', () => {
-    const args = buildPreviewDeployArgs('/tmp/vc.js', metadata);
-    assert(args.includes('--target=preview'));
+    const args = buildPreviewDeployArgs(metadata, configDir);
+    assert.equal(args[0], 'deploy');
+    assert(args.includes('--environment=preview'));
+    assert(args.includes('--json') && args.includes('--non-interactive'));
     assert(args.includes('xandeflixArtifactSha256=' + validDigest));
+    assert(args.includes('xandeflixPreviewCliVersion=' + PREVIEW_CLI_VERSION));
     assert(args.includes('--prebuilt'));
-    assert(!args.includes('--prod'));
+    assert(!args.includes('--prod') && !args.some(arg => arg.startsWith('--target')));
+    assert(!args.some(arg => arg.startsWith('--scope') || arg.startsWith('--token')));
   });
   reject('PREVIEW_ARGS_REJECTS_PROD', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
-    assertPreviewOnlyArgs(['/tmp/vc.js', 'deploy', '--prebuilt', '--prod'])
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=preview', '--json', '--non-interactive', '--prod'])
   );
-  reject('PREVIEW_ARGS_REJECTS_TARGET_PROD', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
-    assertPreviewOnlyArgs(['/tmp/vc.js', 'deploy', '--prebuilt', '--target=production'])
+  reject('PREVIEW_ARGS_REJECTS_DEPRECATED_TARGET', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--target=preview', '--json', '--non-interactive'])
+  );
+  reject('PREVIEW_ARGS_REJECTS_ENVIRONMENT_PROD', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=production', '--json', '--non-interactive'])
+  );
+  reject('PREVIEW_ARGS_REJECTS_TEMPORARY', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=preview', '--json', '--non-interactive', '--temporary'])
+  );
+  reject('PREVIEW_ARGS_REJECTS_CREATE_IF_MISSING', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=preview', '--json', '--non-interactive', '--create-if-missing'])
+  );
+  reject('PREVIEW_ARGS_REJECTS_TOKEN_FLAG', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=preview', '--json', '--non-interactive', '--token=synthetic'])
+  );
+  reject('PREVIEW_ARGS_REJECTS_SCOPE', 'PREVIEW_PRODUCTION_FLAG_FORBIDDEN', () =>
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=preview', '--json', '--non-interactive', '--scope', POLICY.teamId])
   );
   reject('PREVIEW_ARGS_REJECTS_PROD_DOMAIN', 'PREVIEW_PRODUCTION_DOMAIN_FORBIDDEN', () =>
-    assertPreviewOnlyArgs(['/tmp/vc.js', 'deploy', '--prebuilt', 'xandeflix.vercel.app'])
+    assertPreviewOnlyArgs(['deploy', '--prebuilt', '--environment=preview', '--json', '--non-interactive', 'xandeflix.vercel.app'])
   );
+  pass('PREVIEW_CLI_ENVIRONMENT_ISOLATES_CREDENTIALS', () => {
+    const env = previewCliEnvironment({
+      PATH: '/usr/bin', HOME: '/home/runner', VERCEL_TOKEN: 'synthetic-preview',
+      GH_TOKEN: 'synthetic-gh', GITHUB_TOKEN: 'synthetic-github',
+      VERCEL_BUILD_READ_TOKEN: 'synthetic-build', VERCEL_ORG_ID: 'team_wrong',
+      VERCEL_PROJECT_ID: 'prj_wrong',
+    }, configDir);
+    assert.equal(env.VERCEL_TOKEN, 'synthetic-preview');
+    assert.equal(env.VERCEL_ORG_ID, POLICY.teamId);
+    assert.equal(env.VERCEL_PROJECT_ID, POLICY.projectId);
+    assert.equal(env.HOME, configDir);
+    assert.equal(env.GH_TOKEN, undefined);
+    assert.equal(env.GITHUB_TOKEN, undefined);
+    assert.equal(env.VERCEL_BUILD_READ_TOKEN, undefined);
+  });
+  pass('PREVIEW_NATIVE_CLI_TARGETS', () => {
+    assert.equal(previewNativeCliTarget('linux', 'x64'), 'linux-x64');
+    assert.equal(previewNativeCliTarget('win32', 'x64'), 'win32-x64');
+    assert.equal(parsePreviewCliVersion(PREVIEW_CLI_VERSION + '\n',
+      'Vercel CLI ' + PREVIEW_CLI_VERSION + ' (native)\n'), PREVIEW_CLI_VERSION);
+  });
+  reject('PREVIEW_NATIVE_CLI_REJECTS_UNSUPPORTED_PLATFORM',
+    'PREVIEW_NATIVE_CLI_PLATFORM_UNSUPPORTED', () => previewNativeCliTarget('freebsd', 'x64'));
+  reject('PREVIEW_NATIVE_CLI_REJECTS_JS_BANNER', 'PREVIEW_NATIVE_CLI_REQUIRED', () =>
+    parsePreviewCliVersion(PREVIEW_CLI_VERSION, 'Vercel CLI ' + PREVIEW_CLI_VERSION));
+  const cliFixture = path.join(tmpDir, 'runner-temp');
+  const nativeModules = path.join(cliFixture, 'xandeflix-vercel-preview', 'node_modules');
+  fs.mkdirSync(path.join(nativeModules, 'vercel'), {recursive: true});
+  fs.writeFileSync(path.join(nativeModules, 'vercel', 'package.json'),
+    JSON.stringify({name: 'vercel', version: PREVIEW_CLI_VERSION}));
+  const nativeDir = path.join(nativeModules, '@vercel', 'vc-native-linux-x64');
+  fs.mkdirSync(path.join(nativeDir, 'bin'), {recursive: true});
+  fs.writeFileSync(path.join(nativeDir, 'package.json'),
+    JSON.stringify({name: '@vercel/vc-native-linux-x64', version: PREVIEW_CLI_VERSION}));
+  fs.writeFileSync(path.join(nativeDir, 'bin', 'vercel'), 'synthetic native fixture');
+  pass('PREVIEW_NATIVE_CLI_RESOLVES_PINNED_PACKAGE', () => {
+    const resolved = resolvePreviewCli(cliFixture, 'linux', 'x64');
+    assert.equal(resolved.version, PREVIEW_CLI_VERSION);
+    assert.equal(resolved.packageName, '@vercel/vc-native-linux-x64');
+    assert(resolved.binary.endsWith(path.join('bin', 'vercel')));
+  });
+  reject('PREVIEW_NATIVE_CLI_REJECTS_MISSING_PACKAGE', 'PREVIEW_NATIVE_CLI_REQUIRED', () =>
+    resolvePreviewCli(cliFixture, 'win32', 'x64'));
 
   pass('PREVIEW_URL_ACCEPTS_EPHEMERAL_NM3X', () =>
     assert.equal(
@@ -292,6 +366,8 @@ try {
   reject('PREVIEW_API_ARTIFACT_MISMATCH','PREVIEW_DEPLOYMENT_ARTIFACT_MISMATCH',()=>check(details,{...record,meta:{...metadata,xandeflixArtifactSha256:'0'.repeat(64)}}));
   reject('PREVIEW_API_PROVENANCE_MISMATCH','PREVIEW_DEPLOYMENT_PROVENANCE_INVALID',()=>check(details,{...record,meta:{...metadata,xandeflixDeploymentNonce:'other'}}));
   reject('PREVIEW_API_PRODUCTION_TARGET','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>check({...details,target:'production'}));
+  reject('PREVIEW_API_CUSTOM_ENVIRONMENT','PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID',()=>check({...details,customEnvironment:{slug:'staging'}}));
+  reject('PREVIEW_API_WRONG_PREVIEW_CLI_VERSION','PREVIEW_DEPLOYMENT_PROVENANCE_INVALID',()=>check(details,{...record,meta:{...metadata,xandeflixPreviewCliVersion:'64.7.0'}}));
   reject('PREVIEW_API_PRODUCTION_ALIAS','PREVIEW_PRODUCTION_DOMAIN_FORBIDDEN',()=>check(details,record,{aliases:[{alias:'xandeflix.vercel.app'}]}));
   reject('PREVIEW_API_PRODUCTION_CHANGED','PREVIEW_PRODUCTION_CHANGED',()=>check(details,record,aliasResponse,{...production,deploymentId:id}));
   reject('PREVIEW_API_INCOMPLETE_ALIASES','PREVIEW_DEPLOYMENT_ALIASES_INCOMPLETE',()=>check(details,record,{}));
@@ -304,17 +380,21 @@ try {
   reject('PREVIEW_WORKFLOW_REF_REJECTS_ALTERNATE','PREVIEW_WORKFLOW_IDENTITY_MISMATCH',()=>previewContextFromEnvironment({...validEnv,GITHUB_WORKFLOW_REF: 'other'}));
   reject('PREVIEW_WORKFLOW_HASH_REJECTS_MUTATION','PREVIEW_WORKFLOW_CHANGED',()=>validatePreviewDeployWorkflow(wfText+'\n# altered'));
   pass('PREVIEW_WORKFLOW_LF_CRLF_IDENTICAL',()=>assert.equal(validatePreviewDeployWorkflow(wfText.replaceAll('\r\n','\n').replaceAll('\n','\r\n')).result,'PASS'));
-  reject('PREVIEW_ARGS_REJECTS_MISSING_EXPLICIT_TARGET','PREVIEW_EXPLICIT_TARGET_REQUIRED',()=>assertPreviewOnlyArgs(['vc','deploy','--prebuilt']));
+  reject('PREVIEW_ARGS_REJECTS_MISSING_EXPLICIT_ENVIRONMENT','PREVIEW_EXPLICIT_ENVIRONMENT_REQUIRED',()=>assertPreviewOnlyArgs(['deploy','--prebuilt','--json','--non-interactive']));
   pass('PREVIEW_STAGE_OUTSIDE_CHECKOUT',()=>assert(path.dirname(createPreviewStage(repoRoot,tmpDir))===tmpDir));
   reject('PREVIEW_STAGE_REJECTS_CHECKOUT','PREVIEW_STAGE_LOCATION_INVALID',()=>createPreviewStage(repoRoot,repoRoot));
   const project = {id: POLICY.projectId, name: POLICY.projectName, accountId: POLICY.teamId,
     link:{type:'github',repo:'xandeflix-prebuilt',org:'xandeflix2'}};
-  const cliOutput = {status:'ok',deployment:{id,url:previewUrl,target:null,readyState:'READY'}};
+  const cliOutput = {status:'ok',deployment:{id,url:previewUrl,productionUrl:null,target:null,environment:'preview',readyState:'READY',deploymentApiUrl:'https://api.vercel.com/v13/deployments/'+id}};
   const cliDeployment = parsePreviewCliDeployment(JSON.stringify(cliOutput));
-  pass('PREVIEW_CLI_PINNED_JSON_OUTPUT',()=>assert.deepEqual(cliDeployment,{deploymentId:id,previewUrl}));
+  pass('PREVIEW_CLI_PINNED_JSON_OUTPUT',()=>assert.deepEqual(cliDeployment,{deploymentId:id,previewUrl,environment:'preview',previewCliVersion:PREVIEW_CLI_VERSION}));
   reject('PREVIEW_CLI_REJECTS_URL_ONLY','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(previewUrl));
   reject('PREVIEW_CLI_REJECTS_ERROR','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,status:'error'})));
   reject('PREVIEW_CLI_REJECTS_PRODUCTION','PREVIEW_DEPLOYMENT_TARGET_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,target:'production'}})));
+  reject('PREVIEW_CLI_REJECTS_PRODUCTION_ENVIRONMENT','PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,environment:'production'}})));
+  reject('PREVIEW_CLI_REJECTS_CUSTOM_ENVIRONMENT','PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,environment:'staging'}})));
+  reject('PREVIEW_CLI_REJECTS_PRODUCTION_URL','PREVIEW_PRODUCTION_URL_FORBIDDEN',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,productionUrl:'https://xandeflix.vercel.app'}})));
+  reject('PREVIEW_CLI_REJECTS_FOREIGN_API_URL','PREVIEW_CLI_RESPONSE_INVALID',()=>parsePreviewCliDeployment(JSON.stringify({...cliOutput,deployment:{...cliOutput.deployment,deploymentApiUrl:'https://example.invalid/v13/deployments/'+id}})));
   const officialAlias = '/v4/aliases/xandeflix.vercel.app?projectId=' + POLICY.projectId;
   const mockGet = ({projectResponse = project, aliasProjectId = POLICY.projectId,
     domainProjectId = POLICY.projectId, productionTarget = 'production'} = {}) => async endpoint => {

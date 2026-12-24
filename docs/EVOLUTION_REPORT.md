@@ -4740,3 +4740,8 @@ Especificação e proveniência em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLO
 ## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
 
 A22B link por GET de projeto com verificação do Team ID imutável, vínculo GitHub e parâmetros de build. Snapshot Preview conserva domínios, alias e deployment de produção e valida ownership pelo mesmo accountId. Contratos e pin da CLI mantêm suas fronteiras.
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
+
+Especificação em docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md. Build e atestação permanecem em 64.7.0; somente o workflow Preview passa à CLI nativa 69.10.0 em prefixo isolado, com ambiente explícito, JSON não interativo, credenciais por allowlist e metadata da versão Preview vinculada à verificação pós-deployment.

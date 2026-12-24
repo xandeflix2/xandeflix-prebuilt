@@ -4808,3 +4808,8 @@ A suíte adicional `scripts/test-c125-content-genres.mjs` falhou em sua primeira
 ## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
 
 A CLI 64.7.0 requer leitura de usuário/equipe nos caminhos autenticados de inspect e deploy. A documentação de tokens restritos ao projeto exclui esses recursos. O link A22B deixa de usar inspect. O deploy Preview com token restrito depende de outro caminho previamente adjudicado e homologado. O secret de build registrado pelo proprietário não foi utilizado nesta execução.
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
+
+A CLI 64.7.0 de publicação usava `--target=preview`, sintaxe depreciada na CLI nativa 69.10.0, cujo seletor oficial é `--environment=preview`. O patch separa as versões sem tocar build/atestação. Dry-run do proprietário não comprova deployment real; a execução autenticada Preview continua pendente e nenhum secret foi solicitado ou utilizado nesta preparação.

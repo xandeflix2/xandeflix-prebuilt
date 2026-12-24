@@ -1295,3 +1295,18 @@ Autorização nominal de 2026-12-24, PR #4, Adendo 01 preservado. A22B local lin
   "hash": "8e38b321d9cb9d89b57a35543bd7fee5343e296e"
 }
 ```
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — CLI nativa exclusiva de publicação Preview
+
+Autorização nominal de 2026-12-24, PR #4, baseline `81e5aa92c80dd737b7c1bff19dfb31eaeaf0fd0d`. Build e atestação preservam 64.7.0; somente publicação Preview usa a CLI nativa 69.10.0 isolada, com `--environment=preview`, JSON não interativo, credenciais por allowlist, identidade imutável do projeto e verificação pós-deployment. Escopo e limites em docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md. Merge, Preview real e produção permanecem fora desta execução.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01.json",
+  "hash": "35ccb0ab5db7c75356de23d81cd4be7b2af552af"
+}
+```
