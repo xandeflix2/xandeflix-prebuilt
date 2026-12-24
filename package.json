@@ -84,5 +84,8 @@
     "jszip": "^3.10.1",
     "typescript": "~5.6.3",
     "vite": "^6.0.0"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }

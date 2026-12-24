@@ -1340,3 +1340,18 @@ Autorização nominal de 2026-12-24, baseline `4db92f9903c5da836de8f6118dacf7384
   "hash": "4cc63a9453cf7ef85c3bd94b1f139fcb938612d0"
 }
 ```
+
+
+## XANDEFLIX-DEPENDENCY-SECURITY-01 — eliminação das nove vulnerabilidades de dependências
+
+Autorização nominal de 2026-12-24, baseline `9a3e4a951e39f160f0f85594966b95be480ff160`. Atualizações compatíveis específicas eliminam vite, cross-spawn, brace-expansion, source-map-js, fast-uri, glob, minimatch e semver; `tar` é corrigido por override exato `8.0.2` sob o `@capacitor/cli` 7, com compatibilidade de `tar.extract` comprovada e pin exato no verificador canônico. Vite 6.4.6 é fixado exatamente no contrato A22 e nas fixtures, sem curinga. Versão da aplicação, CLIs, rotas, headers, digest, proveniência e atestação preservados. Escopo e limites em docs/evidence/XANDEFLIX_DEPENDENCY_SECURITY_01.md. Commit, push, merge, dispatch e deployment permanecem fora desta execução.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DEPENDENCY-SECURITY-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-DEPENDENCY-SECURITY-01.json",
+  "hash": "394d998467b819c78580675d67e642a11064bb97"
+}
+```

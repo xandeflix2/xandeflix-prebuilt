@@ -71,7 +71,7 @@ const config = {
     {handle: 'error'},
     {status: 404, src: '^(?!/api).*$', dest: '/404.html'},
   ],
-  framework: {slug: 'vite', version: '6.4.3'},
+  framework: {slug: 'vite', version: '6.4.6'},
   crons: [],
 };
 const files = new Map([

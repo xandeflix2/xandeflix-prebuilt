@@ -4753,3 +4753,7 @@ Especificação em docs/evidence/XANDEFLIX_VERCEL_A22_ROUTE_FIX_01.md. O diagnó
 ## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — 2026-12-24
 
 Especificação em docs/evidence/XANDEFLIX_VERCEL_PREVIEW_PAGINATION_FIX_01.md. Build atestado e deployment Preview reais comprovados pelo proprietário; a correção limita a listagem do ID exato a duas consultas estritas e preserva todas as demais assertivas, CLIs e proteções de produção.
+
+## XANDEFLIX-DEPENDENCY-SECURITY-01 — 2026-12-24
+
+Especificação em docs/evidence/XANDEFLIX_DEPENDENCY_SECURITY_01.md. A cadeia de publicação atestada homologada é preservada; somente lockfile, override exato, pin do Vite e registros de governança evoluem, com controles canônicos adicionais contra adulteração do lockfile e do override.

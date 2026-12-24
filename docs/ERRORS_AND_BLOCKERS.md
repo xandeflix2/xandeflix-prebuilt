@@ -4821,3 +4821,7 @@ O workflow real `51561336580` falhou em `A22_ROUTE_CONTRACT_CHANGED` porque o co
 ## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — 2026-12-24
 
 O workflow Preview `51610874255` publicou o deployment READY e falhou depois em `PREVIEW_DEPLOYMENT_LIST_INCOMPLETE`: com `limit=1`, a API devolve `next=prev=<cursor>` na primeira página cheia e página vazia terminal para `until=<cursor>`, enquanto o contrato exigia `next=null` imediato. A correção aceita somente página única completa ou esse par exato de páginas. Assertivas posteriores à listagem ainda não foram alcançadas pela API real e seguem sem alteração até evidência do próximo run.
+
+## XANDEFLIX-DEPENDENCY-SECURITY-01 — 2026-12-24
+
+A auditoria registrava 9 pacotes vulneráveis em ferramentas de build/CLI e zero em produção (`--omit=dev`). O único bloqueio estrutural era `tar`: a correção exige a major 8, fora da faixa do `@capacitor/cli` 7 e incompatível com adotar a CLI Capacitor 9 sobre a aplicação Capacitor 7. A solução foi override exato `8.0.2` com compatibilidade de extração comprovada localmente e pin no verificador canônico; `cap sync` no Windows/Android do proprietário continua sendo a prova final dessa fronteira.
