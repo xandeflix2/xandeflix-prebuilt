@@ -4817,3 +4817,7 @@ A CLI 64.7.0 de publicação usava `--target=preview`, sintaxe depreciada na CLI
 ## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — 2026-12-24
 
 O workflow real `51561336580` falhou em `A22_ROUTE_CONTRACT_CHANGED` porque o contrato exigia 10 rotas e a CLI 64.7.0 produz 12, com a fase de erro padrão ao final. A correção aceita somente essa fase exata e rejeita qualquer divergência com `A22_ERROR_ROUTE_CHANGED`. O destino `/404.html` não existe no payload por decisão aprovada (Opção 1); o corpo HTTP final do fallback continua não comprovado até a homologação obrigatória no gate de Preview. Nenhum deployment foi executado nesta correção.
+
+## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — 2026-12-24
+
+O workflow Preview `51610874255` publicou o deployment READY e falhou depois em `PREVIEW_DEPLOYMENT_LIST_INCOMPLETE`: com `limit=1`, a API devolve `next=prev=<cursor>` na primeira página cheia e página vazia terminal para `until=<cursor>`, enquanto o contrato exigia `next=null` imediato. A correção aceita somente página única completa ou esse par exato de páginas. Assertivas posteriores à listagem ainda não foram alcançadas pela API real e seguem sem alteração até evidência do próximo run.

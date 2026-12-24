@@ -325,6 +325,53 @@ export async function readProductionSnapshot(get) {
   return {deploymentId: alias.deploymentId, domains: names};
 }
 
+// XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01: the real API answers an
+// exact-ID listing with limit=1 as a full first page (count=1,
+// next=prev=<cursor>) and an empty terminal page for until=<cursor>
+// (count=0, next=prev=null). Accept exactly those two shapes, in at most
+// two queries; anything else fails closed.
+const listingCursor = (value) =>
+  value === null || (Number.isSafeInteger(value) && value > 0);
+function validateListingPage(page) {
+  need(page && typeof page === 'object' && !Array.isArray(page) &&
+    Array.isArray(page.deployments) &&
+    page.pagination && typeof page.pagination === 'object' &&
+    !Array.isArray(page.pagination) &&
+    Object.keys(page.pagination).sort().join(',') === 'count,next,prev' &&
+    Number.isSafeInteger(page.pagination.count) &&
+    page.pagination.count === page.deployments.length &&
+    listingCursor(page.pagination.next) && listingCursor(page.pagination.prev),
+    'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  return page.pagination;
+}
+export function exactDeploymentListingCursor(listing, id) {
+  const pagination = validateListingPage(listing);
+  need(deploymentId(id) && listing.deployments.length === 1 &&
+    listing.deployments[0] && typeof listing.deployments[0] === 'object' &&
+    listing.deployments[0].uid === id, 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  // A full first page reports the same cursor as next and prev.
+  need(pagination.next === null || pagination.prev === pagination.next,
+    'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  return pagination.next;
+}
+function validateTerminalListingPage(page) {
+  const pagination = validateListingPage(page);
+  need(page.deployments.length === 0 && pagination.count === 0 &&
+    pagination.next === null && pagination.prev === null,
+    'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+}
+export async function readExactDeploymentListing(get, id) {
+  need(deploymentId(id), 'PREVIEW_DEPLOYMENT_ID_INVALID');
+  const endpoint = '/v7/deployments?projectId=' + POLICY.projectId +
+    '&ids=' + id + '&limit=1';
+  const first = await get(endpoint);
+  const cursor = exactDeploymentListingCursor(first, id);
+  if (cursor === null) return first;
+  const terminalPage = await get(endpoint + '&until=' + cursor);
+  validateTerminalListingPage(terminalPage);
+  return {...first, terminalPage};
+}
+
 export function assertPreviewDeploymentIdentity(url, details, listing, aliasResponse, metadata, before, after) {
   const host = new URL(assertPreviewDeploymentUrl(url)).hostname;
   need(deploymentId(details?.id) && details.url === host, 'PREVIEW_DEPLOYMENT_ID_INVALID');
@@ -334,10 +381,13 @@ export function assertPreviewDeploymentIdentity(url, details, listing, aliasResp
     'PREVIEW_DEPLOYMENT_ENVIRONMENT_INVALID');
   need(details.projectId === undefined || details.projectId === POLICY.projectId,
     'PREVIEW_PROJECT_IDENTITY_MISMATCH');
-  need(Array.isArray(listing?.deployments) && listing.pagination?.next === null &&
-    listing.deployments.length === 1, 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  const listingCursorValue = exactDeploymentListingCursor(listing, details.id);
+  if (listingCursorValue === null) {
+    need(listing.terminalPage === undefined, 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
+  } else {
+    validateTerminalListingPage(listing.terminalPage);
+  }
   const [record] = listing.deployments;
-  need(record && typeof record === 'object', 'PREVIEW_DEPLOYMENT_LIST_INCOMPLETE');
   need(record.uid === details.id && record.url === host && record.projectId === POLICY.projectId &&
     record.name === POLICY.projectName, 'PREVIEW_PROJECT_IDENTITY_MISMATCH');
   need((record.state === 'READY' || record.readyState === 'READY') &&
@@ -385,7 +435,7 @@ export async function verifyPreviewDeployment(get, cliDeployment, metadata, befo
   const details = await get('/v13/deployments/' + id + '?withGitRepoInfo=true');
   need(details?.id === id && details.url === host, 'PREVIEW_DEPLOYMENT_ID_INVALID');
   const [listing, aliases, after] = await Promise.all([
-    get('/v7/deployments?projectId=' + POLICY.projectId + '&ids=' + details.id),
+    readExactDeploymentListing(get, details.id),
     get('/v2/deployments/' + details.id + '/aliases'),
     readProductionSnapshot(get),
   ]);

@@ -1325,3 +1325,18 @@ Autorização nominal de 2026-12-24, Opção 1 do Analista Mestre, baseline main
   "hash": "caf72e7e8f121465aa5b066dcea4422edfb4c5e1"
 }
 ```
+
+
+## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — paginação exata da listagem Preview
+
+Autorização nominal de 2026-12-24, baseline `4db92f9903c5da836de8f6118dacf73843b66836`. A evidência real do workflow Preview `51610874255` provou que a listagem do ID exato com `limit=1` devolve primeira página cheia com cursor e página vazia terminal para `until=<cursor>`; a validação passa a aceitar somente essas duas formas em no máximo duas consultas, rejeitando registros adicionais, IDs divergentes, cursores inválidos, paginação interminável, contagens inconsistentes e respostas malformadas. Nenhuma outra assertiva pós-deployment, CLI, dependência ou configuração de produção é alterada. Escopo e limites em docs/evidence/XANDEFLIX_VERCEL_PREVIEW_PAGINATION_FIX_01.md. Commit, push, merge, dispatch e deployment permanecem fora desta execução.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01.json",
+  "hash": "4cc63a9453cf7ef85c3bd94b1f139fcb938612d0"
+}
+```

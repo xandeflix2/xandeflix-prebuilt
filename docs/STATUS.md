@@ -4308,3 +4308,7 @@ Patch preparado para o PR #4 separando a CLI de build/atestação 64.7.0 da CLI 
 ## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — 2026-12-24
 
 Patch local isolado corrigindo o contrato A22 para as 12 rotas reais da CLI 64.7.0 (fase de erro padrão exata após headers, filesystem e 8 rewrites inalterados), com as duas fixtures atualizadas e negativos específicos da fase de erro. Opção 1 aprovada: sem `404.html` próprio e sem alterar `vercel.json`. Nenhum commit, push, merge ou deployment executado; homologação HTTP do fallback 404 obrigatória no futuro gate de Preview.
+
+## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — 2026-12-24
+
+Patch local isolado corrigindo a validação pós-deployment Preview para a paginação real da listagem do ID exato (`limit=1`: primeira página cheia com cursor + página vazia terminal, no máximo duas consultas), após o workflow `51610874255` criar o deployment Preview READY e falhar em `PREVIEW_DEPLOYMENT_LIST_INCOMPLETE` com produção preservada. Nenhum commit, push, merge, dispatch ou novo deployment executado; homologação remota aguarda o próximo run real.
