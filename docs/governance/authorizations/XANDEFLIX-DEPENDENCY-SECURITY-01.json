@@ -1,0 +1,84 @@
+{
+  "amendment": "XANDEFLIX-DEPENDENCY-SECURITY-01",
+  "androidBuildAuthorized": false,
+  "authorizationOrigin": "OWNER_NOMINAL_GATE_2026_12_24_DEPENDENCY_SECURITY_SPEC_RECORDED",
+  "changes": [
+    {
+      "after": "7b3f9449e76342f7ac7a6d4200aa4b9475a0ecc2",
+      "before": "4e3caccc738fa6e991990a36a0f76b99f5a3d71e",
+      "path": "package-lock.json"
+    },
+    {
+      "after": "dfe4fc362bebe70e9d1279e7396da2c7aec84dac",
+      "before": "b2b38c0eca2a8a2e36abe198c095fb0624b67d5b",
+      "path": "scripts/test-canonical-regression.mjs"
+    },
+    {
+      "after": "0e98fbaa0e539e54dc3755dbfbe84661d3e8b3d6",
+      "before": "9c75ac224b260bd311c116bb447f7ae25fa56948",
+      "path": "scripts/test-vercel-prebuilt-contract.mjs"
+    },
+    {
+      "after": "dd25d43fa0a439a4db3d4ee6295a23e308277980",
+      "before": "41893579a1e74d2f5f02010a58afdd64b235a914",
+      "path": "scripts/test-vercel-preview-deploy-contract.mjs"
+    },
+    {
+      "after": "55d9cd00abc3a63e9a50413f003016997144e0ca",
+      "before": "2d394eacad16e92d107fa9d3f9147c861d8093de",
+      "path": "scripts/vercel-prebuilt-contract.mjs"
+    },
+    {
+      "after": "08452be0a83a7b6429a7420b075a786e040ad386",
+      "before": "97c05677fab4ec0a660e6e5ec5e6af9163f96f25",
+      "path": "scripts/verify-canonical-contract.mjs"
+    }
+  ],
+  "compatibilityRisk": "tar 8.0.2 is forced by exact override under @capacitor/cli 7.6.11 (declared range ^7.5.3); only tar.extract({file,cwd}) is used by that CLI and extraction compatibility was proven locally, but cap sync on the owner Windows/Android toolchain remains part of post-application homologation. Vite 6.4.6 changes framework.version in Build Output API and is pinned exactly in the A22 contract and fixtures.",
+  "evidence": "docs/evidence/XANDEFLIX_DEPENDENCY_SECURITY_01.md",
+  "gate": "XANDEFLIX-DEPENDENCY-SECURITY-01",
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-vercel-prebuilt-contract.mjs",
+    "node scripts/test-vercel-preview-deploy-contract.mjs"
+  ],
+  "nextGateStarted": false,
+  "parentGate": "CANON-01",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Dependency lockfile, exact security override, Vite framework pin and governance records only. No application version, runtime code, Android, device, merge or deployment state change.",
+  "reason": "Eliminate the nine audited dependency vulnerabilities (vite, cross-spawn, brace-expansion, source-map-js, tar, fast-uri, glob, minimatch, semver) by targeted compatible updates plus one exact wildcard-free override tar=8.0.2 under @capacitor/cli, pinning Vite 6.4.6 exactly in the A22 framework contract and fixtures and the exact override in the canonical verifier, preserving application version 1.0.53, CLI pins 64.7.0/69.10.0, routes, headers, digest, provenance and attestation.",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "restrictions": [
+    "Local isolated patch only from baseline 9a3e4a951e39f160f0f85594966b95be480ff160. No private credentials, global installs, commit, push, merge, dispatch, deployment, promotion, or GitHub/Supabase/Vercel changes. Remote homologation is not simulated."
+  ],
+  "schema": 1,
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "supabaseWriteAuthorized": false,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01",
+    "scripts/test-vercel-prebuilt-contract.mjs": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+    "scripts/test-vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01",
+    "scripts/vercel-prebuilt-contract.mjs": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+    "scripts/verify-canonical-contract.mjs": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02"
+  },
+  "testChangesReviewed": true
+}

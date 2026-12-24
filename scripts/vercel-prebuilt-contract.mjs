@@ -143,7 +143,7 @@ export function inspectOutput(files){
   need(total<=MAX_TOTAL,'A22_OUTPUT_TOO_LARGE');
   const config=json(files.get('config.json')||Buffer.alloc(0));
   need(config&&Object.keys(config).every(k=>['version','routes','overrides','framework','crons'].includes(k)),'A22_OUTPUT_CONFIG_CHANGED');
-  need(!Object.hasOwn(config,'framework')||same(config.framework,{slug:'vite',version:'6.4.3'}),'A22_FRAMEWORK_CHANGED');
+  need(!Object.hasOwn(config,'framework')||same(config.framework,{slug:'vite',version:'6.4.6'}),'A22_FRAMEWORK_CHANGED');
   need(!Object.hasOwn(config,'crons')||same(config.crons,[]),'A22_CRONS_FORBIDDEN');
   need(config.version===3&&Array.isArray(config.routes),'A22_BUILD_OUTPUT_V3_REQUIRED');
   // Vercel's high-level headers/rewrites are compiled by routing-utils into

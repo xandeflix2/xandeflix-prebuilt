@@ -4312,3 +4312,7 @@ Patch local isolado corrigindo o contrato A22 para as 12 rotas reais da CLI 64.7
 ## XANDEFLIX-VERCEL-PREVIEW-PAGINATION-FIX-01 — 2026-12-24
 
 Patch local isolado corrigindo a validação pós-deployment Preview para a paginação real da listagem do ID exato (`limit=1`: primeira página cheia com cursor + página vazia terminal, no máximo duas consultas), após o workflow `51610874255` criar o deployment Preview READY e falhar em `PREVIEW_DEPLOYMENT_LIST_INCOMPLETE` com produção preservada. Nenhum commit, push, merge, dispatch ou novo deployment executado; homologação remota aguarda o próximo run real.
+
+## XANDEFLIX-DEPENDENCY-SECURITY-01 — 2026-12-24
+
+Patch local isolado eliminando as nove vulnerabilidades de dependências por atualizações compatíveis específicas e override exato `tar=8.0.2`, com Vite 6.4.6 fixado exatamente no contrato A22. Auditoria completa e `--omit=dev` em zero no clone isolado. Nenhum commit, push, merge, dispatch ou deployment executado; homologação remota e `cap sync` no toolchain do proprietário pendentes após aplicação.

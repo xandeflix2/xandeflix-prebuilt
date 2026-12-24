@@ -30,7 +30,7 @@ const headers={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Refe
 const config={version:3,routes:[{src:'^(?:/(.*))$',headers,continue:true},{handle:'filesystem'},
   ...[['/','/manager.html'],['/admin','/manager.html'],['/master','/manager.html'],['/manager','/manager.html'],['/manager-reset-password','/manager.html'],['/activate-device','/manager.html'],['/app','/app/app.html'],['/app/','/app/app.html']].map(([src,dest])=>({src:'^'+src+'$',dest,check:true})),
   {handle:'error'},{status:404,src:'^(?!/api).*$',dest:'/404.html'}],
-  framework:{slug:'vite',version:'6.4.3'},crons:[]};
+  framework:{slug:'vite',version:'6.4.6'},crons:[]};
 const files=new Map([['config.json',Buffer.from(JSON.stringify(config))],
   ['static/manager.html',Buffer.from('<html><script src="/assets/manager.js"></script>synthetic manager</html>')],
   ['static/app/app.html',Buffer.from('<html><script src="/app/assets/app.js"></script>synthetic app</html>')],
@@ -155,7 +155,7 @@ try{
   });
   pass('SYNTHETIC_OUTPUT_STRUCTURE_ONLY',()=>assert.equal(inspectOutput(files).publicationAuthorized,false));
   reject('WRONG_OUTPUT_VERSION','A22_BUILD_OUTPUT_V3_REQUIRED',()=>inspectOutput(changeConfig(c=>c.version=2)));
-  pass('PINNED_CLI_INERT_METADATA',()=>inspectOutput(changeConfig(c=>{c.framework={slug:'vite',version:'6.4.3'};c.crons=[];})));
+  pass('PINNED_CLI_INERT_METADATA',()=>inspectOutput(changeConfig(c=>{c.framework={slug:'vite',version:'6.4.6'};c.crons=[];})));
   reject('WRONG_FRAMEWORK','A22_FRAMEWORK_CHANGED',()=>inspectOutput(changeConfig(c=>c.framework={slug:'other',version:'1.0.0'})));
   reject('CRONS_FORBIDDEN','A22_CRONS_FORBIDDEN',()=>inspectOutput(changeConfig(c=>c.crons=[{path:'/api',schedule:'* * * * *'}])));
   reject('MISSING_ROUTE','A22_ROUTE_CONTRACT_CHANGED',()=>inspectOutput(changeConfig(c=>c.routes.splice(2,1))));

@@ -201,7 +201,11 @@ export function verifyCanonical(snapshot){
 
  const pkg=json(required('package.json'),'CANON_PACKAGE_JSON_INVALID'),basePackage=json(baselineText.get('package.json'),'CANON_BASE_PACKAGE_INVALID');
  ensure(pkg.scripts?.prebuild==='npm run c11:new-device:lock'&&pkg.scripts['c11:new-device:lock']==='node scripts/test-c11-new-device-activation-lock.mjs','CANON_C11_HOOK_WEAKENED');
- const expectedPackage=structuredClone(basePackage);Object.assign(expectedPackage.scripts,SCRIPT_CHANGES);ensure(same(pkg,expectedPackage),'CANON_PACKAGE_OR_DEPENDENCIES_CHANGED');
+ const expectedPackage=structuredClone(basePackage);Object.assign(expectedPackage.scripts,SCRIPT_CHANGES);
+ // XANDEFLIX-DEPENDENCY-SECURITY-01: the only authorized package.json
+ // evolution is this exact, wildcard-free security override.
+ expectedPackage.overrides={tar:'8.0.2'};
+ ensure(same(pkg,expectedPackage),'CANON_PACKAGE_OR_DEPENDENCIES_CHANGED');
  const gradle=required(GRADLE),baseGradle=text(baselineText.get(GRADLE));
  const version=value=>{const codes=Array.from(value.matchAll(/\bversionCode\s+(\d+)\b/g)),names=Array.from(value.matchAll(/\bversionName\s+"([^"]+)"/g));ensure(codes.length===1&&names.length===1,'CANON_ANDROID_VERSION_INVALID');const code=Number(codes[0][1]);ensure(Number.isSafeInteger(code)&&code>=37&&code<=2100000000&&/^\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?$/.test(names[0][1]),'CANON_ANDROID_VERSION_INVALID');return{code,name:names[0][1]}};
  const actualVersion=version(gradle);ensure((gradle.match(/\bapplicationId\s+"([^"]+)"/)||[])[1]===PACKAGE_ID&&(gradle.match(/\bnamespace\s+"([^"]+)"/)||[])[1]===PACKAGE_ID,'CANON_ANDROID_PACKAGE_CHANGED');
