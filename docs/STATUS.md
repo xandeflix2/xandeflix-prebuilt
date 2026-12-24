@@ -4289,3 +4289,18 @@ Autorizada a investigação do novo gate. Fallback final indicado: Hoje → Sema
 ## TABLET-PIP-LIVE-01 — 19/11/2026
 
 APK de teste 1.0.53 instalado no SM-X610. Rolagem física verificada do primeiro ao último canal e de volta ao início. Os 100 canais de Filmes e Séries em Canais ao Vivo coincidiram, na mesma ordem, com o catálogo ativo. O painel abriu sem botões Anterior e Próxima. O último canal foi selecionado pelo painel e o Media3 voltou ao estado READY. O player de Canais ao Vivo entrou em PiP e voltou em paisagem. A orientação da Activity principal ficou sem bloqueio de retrato. A rede corporativa informada pelo usuário restringe a reprodução de filmes e séries. A validação física de VOD para este APK fica pendente. Resultado `TABLET_PIP_LIVE_CONTINUOUS_INSTALLED_AND_LIVE_VERIFIED`.
+
+
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
+
+Retomada nominal na branch feat/vercel-prebuilt-deploy-01, PR #4. Correções REV02 de CI/CD, credenciais, TMDB e identidade Preview incorporadas sob emenda registrada. Regressão local canônica aprovada (51 suítes, 209 controles), com divergência adicional preexistente C125 registrada. Homologação remota do SHA final e revisão independente pendentes; nenhum deploy real autorizado.
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
+
+Complemento autorizado no PR #4. Environments conferidos em leitura. Link A22B e leituras Preview usam recursos do projeto. Homologação live e publicação pendentes por limitações da CLI e requisitos de aprovação.
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
+
+Patch preparado para o PR #4 separando a CLI de build/atestação 64.7.0 da CLI nativa de publicação Preview 69.10.0. Sintaxe `--environment=preview`, resposta JSON, isolamento de credenciais, identidade do projeto e verificação pós-deployment adaptados sem alterar assinatura, digest, proveniência ou snapshot de produção. Nenhum merge ou deployment executado; execução autenticada Preview pendente.

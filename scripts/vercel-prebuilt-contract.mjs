@@ -9,11 +9,11 @@ export const PREBUILT_GATE='CANON-01-VERCEL-A22A';
 export const PREBUILT_WORKFLOW='.github/workflows/vercel-prebuilt-attested.yml';
 export const PREBUILT_SCRIPT='scripts/vercel-prebuilt-contract.mjs';
 export const PREBUILT_TEST='scripts/test-vercel-prebuilt-contract.mjs';
-export const PREBUILT_WORKFLOW_SHA256='537b97b586af931d76797df7314083c206e5dc03da259283cf8e3195824a3326';
+export const PREBUILT_WORKFLOW_SHA256='54309df4023bc08a0b0a235f3a08e44f6847d4334c3077ebf72b94633e3ef91b';
 export const POLICY=Object.freeze({repository:'xandeflix2/xandeflix-prebuilt',
   baseline:'b3fc8d1e3844bc5601813ab1b298289af5b3f1fd',
   receivedHead:'a27d7cd4a74bd447221bba2851ee0af033d0a2fd',
-  ref:'refs/heads/fix/source-output-format-recovery',
+  ref:'refs/heads/main',
   projectId:'prj_OJcEZDNVPI3NV8Z1GfHOB02v20TF',
   projectName:'xandeflix-prebuilt-nm3x',teamId:'team_gHZGQz2zRhEWsyK2jfOLLD5t',
   environment:'preview',cliVersion:'64.7.0'});
@@ -69,6 +69,14 @@ export function verifyGitSource(root,context){
 export function validatePublicConfig(env){
   need(env.VITE_SUPABASE_URL==='https://cujbmyhitgomlgwfkaat.supabase.co'&&
     /^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(env.VITE_SUPABASE_PUBLISHABLE_KEY||''),'A22_PUBLIC_CONFIG_REQUIRED');
+  need(!env.VITE_TMDB_API_KEY||/^[a-fA-F0-9]{32}$/.test(env.VITE_TMDB_API_KEY),'A22_TMDB_PUBLIC_API_KEY_INVALID');
+}
+export function vercelCliEnvironment(env){
+  requireReadToken(env);
+  const allowed=['PATH','Path','HOME','USERPROFILE','TMPDIR','TMP','TEMP','SystemRoot','SYSTEMROOT','LANG','LC_ALL'];
+  const result=Object.fromEntries(allowed.filter(key=>typeof env[key]==='string').map(key=>[key,env[key]]));
+  return {...result,CI:'true',VERCEL_TELEMETRY_DISABLED:'1',DO_NOT_TRACK:'1',
+    VERCEL_TOKEN:env.VERCEL_TOKEN,VERCEL_ORG_ID:POLICY.teamId,VERCEL_PROJECT_ID:POLICY.projectId};
 }
 export function requireReadToken(env){need(typeof env.VERCEL_TOKEN==='string'&&env.VERCEL_TOKEN.trim().length>0,'A22_READ_TOKEN_REQUIRED');}
 
@@ -83,6 +91,25 @@ export function selectProjectSettings(project){
   return {orgId:POLICY.teamId,projectId:POLICY.projectId,projectName:POLICY.projectName,
     settings:{framework:'vite',nodeVersion:'24.x',rootDirectory:null,
       buildCommand:'npm run site:build',installCommand:'npm ci',outputDirectory:'tmp/c154-web-production/site'}};
+}
+
+export async function readProjectBuildSettings(token,fetchImpl=fetch){
+  requireReadToken({VERCEL_TOKEN:token});
+  const url=new URL('/v9/projects/'+POLICY.projectId,'https://api.vercel.com');
+  url.searchParams.set('teamId',POLICY.teamId);
+  let project;
+  try{
+    const response=await fetchImpl(url,{
+      method:'GET',headers:{Authorization:'Bearer '+token},
+      signal:AbortSignal.timeout(30000),redirect:'error',
+    });
+    need(response?.ok,'A22_PROJECT_READ_PERMISSION_REQUIRED');
+    project=await response.json();
+  }catch(error){
+    if(error instanceof PrebuiltError)throw error;
+    throw new PrebuiltError('A22_PROJECT_READ_FAILED');
+  }
+  return selectProjectSettings(project);
 }
 
 const safeName=name=>typeof name==='string'&&name.length<=255&&/^[A-Za-z0-9_.\/-]+$/.test(name)&&
@@ -275,18 +302,10 @@ async function main(){
   const command=process.argv[2],dir=path.join(root,PACKAGE_DIR),archivePath=path.join(dir,ARCHIVE);
   if(command==='context'){validatePublicConfig(process.env);}
   if(command==='link'){
-    requireReadToken(process.env);validatePublicConfig(process.env);
+    validatePublicConfig(process.env);
     need(!fs.existsSync(path.join(root,'.vercel')),'A22_EXISTING_LINK_REJECTED');
-    const info=json(run(process.execPath,[cliPath(),'project','inspect',POLICY.projectId,'--scope',POLICY.teamId,'--json','--non-interactive'],{cwd:root}));
-    need(info.id===POLICY.projectId&&info.name===POLICY.projectName&&info.owner?.slug==='xandeflix2','A22_PROJECT_MISMATCH');
-    // CLI inspect omits immutable account ID and Git link. Read just this
-    // existing project via GET; never fetch environment values or write APIs.
-    let remote;
-    try{const response=await fetch('https://api.vercel.com/v9/projects/'+POLICY.projectId+'?teamId='+POLICY.teamId,
-      {headers:{Authorization:'Bearer '+process.env.VERCEL_TOKEN},signal:AbortSignal.timeout(30000),redirect:'error'});
-      need(response.ok,'A22_PROJECT_READ_PERMISSION_REQUIRED');remote=await response.json();
-    }catch(e){if(e instanceof PrebuiltError)throw e;throw new PrebuiltError('A22_PROJECT_READ_FAILED')}
-    const settings=selectProjectSettings(remote);
+    // Project metadata supplies the owning account ID without an account lookup.
+    const settings=await readProjectBuildSettings(process.env.VERCEL_TOKEN);
     fs.mkdirSync(path.join(root,'.vercel'));
     fs.writeFileSync(path.join(root,'.vercel/project.json'),JSON.stringify(settings)+'\n',{flag:'wx',mode:0o600});
   }

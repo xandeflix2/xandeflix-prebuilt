@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "gate": "CANON-01-VERCEL-A22B",
+  "parentGate": "CANON-01",
+  "amendment": "CANON-01-VERCEL-A22B",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "GATE_XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_FASE_C_2026_12_23",
+  "authorizationRequestSha256": "e7a0cd5af578e0f0e963d606d22cb9114dea526df3f2f5cf58ea8c92e0294d32",
+  "reason": "Align POLICY.ref in vercel-prebuilt-contract.mjs to refs/heads/main while preserving baseline, receivedHead, projectId, teamId, CLI pin, workflow SHA-256 and publicationAuthorized=false.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Governance contract alignment only; no runtime, Android, Supabase or production deployment modification.",
+  "testChangesReviewed": true,
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "node scripts/test-vercel-prebuilt-contract.mjs"
+  ],
+  "evidence": "docs/evidence/CANON_01_VERCEL_A22B.md",
+  "compatibilityRisk": "Remote workflow_dispatch execution still requires VERCEL_BUILD_READ_TOKEN secret in GitHub; no publication is authorized by this workflow.",
+  "restrictions": [
+    "Keep publicationAuthorized=false in vercel-prebuilt-contract.mjs and vercel-prebuilt-attested.yml.",
+    "Preserve POLICY.baseline, POLICY.receivedHead, POLICY.projectId, POLICY.teamId, CLI 64.7.0 pin and PREBUILT_WORKFLOW_SHA256."
+  ],
+  "supersedes": {
+    "scripts/vercel-prebuilt-contract.mjs": "CANON-01-VERCEL-PREBUILT-RECOVERY-01",
+    "scripts/test-vercel-prebuilt-contract.mjs": "CANON-01-VERCEL-PREBUILT-RECOVERY-01"
+  },
+  "changes": [
+    {
+      "path": "scripts/vercel-prebuilt-contract.mjs",
+      "before": "ac6e7a5876cbdf5cc31fffb447e4106edc82c570",
+      "after": "a77449011306f3f80b72bc405f4ee2585e95a9a3"
+    },
+    {
+      "path": "scripts/test-vercel-prebuilt-contract.mjs",
+      "before": "cfe4779ec10005618831c5516bc178bbf875ece2",
+      "after": "b63211e3aa8959d23c9a4a376e7337e0b57008e7"
+    }
+  ],
+  "gitCommitAuthorized": true,
+  "gitPushAuthorized": true,
+  "androidBuildAuthorized": false,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

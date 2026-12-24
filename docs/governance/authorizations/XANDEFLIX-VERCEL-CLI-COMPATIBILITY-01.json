@@ -1,0 +1,73 @@
+{
+  "amendment": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01",
+  "androidBuildAuthorized": false,
+  "authorizationOrigin": "OWNER_NOMINAL_GATE_2026_12_24_PATCH_ONLY_SPEC_RECORDED",
+  "changes": [
+    {
+      "after": "533645be859ba5d8444690e5e5fcbfb372cc2648",
+      "before": "e529594ff37a3f1f363e00c60f8d4d26ba1cc38b",
+      "path": ".github/workflows/vercel-preview-deploy.yml"
+    },
+    {
+      "after": "38d48f803f1a34ffc814c5a323c469166bd1a8bd",
+      "before": "779f50dd47ea1d02a3bdef7d2c2fb04e8ea20180",
+      "path": "scripts/vercel-preview-deploy-contract.mjs"
+    },
+    {
+      "after": "b0158e695c8f1c65b5ea9acccc46e813db82d082",
+      "before": "c84e855f604014ff466b9fc55459614d0497bd1a",
+      "path": "scripts/test-vercel-preview-deploy-contract.mjs"
+    },
+    {
+      "after": "87f2c74ce237dddc100e0d06b05d0758331e9e92",
+      "before": "e12700b6b8e9af70bb4a0827440e5fa84e599fbb",
+      "path": "scripts/test-canonical-regression.mjs"
+    }
+  ],
+  "compatibilityRisk": "The pinned native package layout and synthetic JSON fixtures are verified locally; authenticated Preview deployment remains pending and dry-run evidence does not prove a real deployment.",
+  "evidence": "docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md",
+  "gate": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01",
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-vercel-prebuilt-contract.mjs",
+    "node scripts/test-vercel-preview-deploy-contract.mjs"
+  ],
+  "nextGateStarted": false,
+  "parentGate": "CANON-01",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Preview CI/CD contract, workflow and tests only. No runtime, Android, device, merge or deployment state change.",
+  "reason": "Separate the attested build CLI 64.7.0 from the native Preview publication CLI 69.10.0, adopting the official preview environment syntax, JSON response, credential isolation, project identity and post-deployment verification without changing provenance or production protections.",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "restrictions": [
+    "PR #4 patch only. No merge, Preview or production publication, secret request, broader token scope, remote project change or next gate."
+  ],
+  "schema": 1,
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "supabaseWriteAuthorized": false,
+  "supersedes": {
+    ".github/workflows/vercel-preview-deploy.yml": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+    "scripts/test-vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+    "scripts/vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01"
+  },
+  "testChangesReviewed": true
+}

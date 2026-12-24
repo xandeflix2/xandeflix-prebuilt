@@ -1238,3 +1238,75 @@ Autorizado pelo Gate `XANDEFLIX-CI-AND-VERCEL-RECOVERY-01` em 2026-12-23: adicio
   "hash": "88e66dc777f6718153f924cd06ab26b1c6d08339"
 }
 ```
+
+## CANON-01-VERCEL-A22B — alinhamento do contrato de build/atestacao a branch main
+
+Autorizado pela Fase C do Gate `XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01` em 2026-12-23: atualiza `POLICY.ref` em `scripts/vercel-prebuilt-contract.mjs` para `refs/heads/main`, preservando `baseline`, `receivedHead`, `projectId`, `teamId`, pinagem do CLI, hash do workflow e `publicationAuthorized=false`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "CANON-01-VERCEL-A22B",
+  "path": "docs/governance/authorizations/CANON-01-VERCEL-A22B.json",
+  "hash": "1441ed86c215457ea717780065a0963d3601263e"
+}
+```
+
+## CANON-01-VERCEL-PREVIEW-DEPLOY-01 — contrato separado de publicacao exclusivamente Preview
+
+Autorizado pela Fase E do Gate `XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01` em 2026-12-23: adiciona workflow manual separado (`.github/workflows/vercel-preview-deploy.yml`), contrato fail-closed (`scripts/vercel-preview-deploy-contract.mjs`) e 38 testes positivos/negativos (`scripts/test-vercel-preview-deploy-contract.mjs`) restritos a Preview em `xandeflix-prebuilt-nm3x`, proibindo comandos e dominios de producao.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "CANON-01-VERCEL-PREVIEW-DEPLOY-01",
+  "path": "docs/governance/authorizations/CANON-01-VERCEL-PREVIEW-DEPLOY-01.json",
+  "hash": "2ef19918448291c23a7298339bcf63c4d081b190"
+}
+```
+
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — continuidade isolada e endurecimento de Preview
+
+Autorização nominal do Analista Mestre em 2026-12-23 (Gate REV02, Adendo 01 e Ordem de Continuidade). Escopo, critérios e limitações em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_REV02.md. Registros históricos preservados; Preview real, produção e merge permanecem fora desta execução. A proteção canônica inclui agora o workflow Preview.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02.json",
+  "hash": "78318b0f9cdfe27c0335e25867e956e496051f36"
+}
+```
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — leitura Vercel restrita ao projeto
+
+Autorização nominal de 2026-12-24, PR #4, Adendo 01 preservado. A22B local link e snapshot Preview verificam a equipe pelo accountId do projeto autenticado e mantêm os controles de origem e produção. Escopo e limites em docs/evidence/XANDEFLIX_VERCEL_ADMIN_ENABLEMENT_01.md.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01.json",
+  "hash": "8e38b321d9cb9d89b57a35543bd7fee5343e296e"
+}
+```
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — CLI nativa exclusiva de publicação Preview
+
+Autorização nominal de 2026-12-24, PR #4, baseline `81e5aa92c80dd737b7c1bff19dfb31eaeaf0fd0d`. Build e atestação preservam 64.7.0; somente publicação Preview usa a CLI nativa 69.10.0 isolada, com `--environment=preview`, JSON não interativo, credenciais por allowlist, identidade imutável do projeto e verificação pós-deployment. Escopo e limites em docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md. Merge, Preview real e produção permanecem fora desta execução.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01.json",
+  "hash": "35ccb0ab5db7c75356de23d81cd4be7b2af552af"
+}
+```

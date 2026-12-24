@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync,execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {POLICY,PREBUILT_WORKFLOW,PrebuiltError,sha256,verifyPrebuiltWorkflow,
+import {POLICY,PREBUILT_WORKFLOW,PrebuiltError,sha256,verifyPrebuiltWorkflow,vercelCliEnvironment,
   contextFromEnvironment,verifyGitSource,validatePublicConfig,requireReadToken,
-  selectProjectSettings,inspectOutput,readOutput,packTar,unpackTar,makePackage,
+  selectProjectSettings,readProjectBuildSettings,inspectOutput,readOutput,packTar,unpackTar,makePackage,
   inspectPackage,inspectVerifiedClaims,verifyAttestation} from './vercel-prebuilt-contract.mjs';
 
 assert.equal(process.argv.length,2,'A22_TEST_ARGUMENTS_FORBIDDEN');
@@ -36,10 +36,10 @@ const project={id:POLICY.projectId,name:POLICY.projectName,accountId:POLICY.team
   buildCommand:'npm run site:build',installCommand:'npm ci',outputDirectory:'tmp/c154-web-production/site'};
 try{
   pass('MANUAL_CONTEXT_POLICY_ONLY',()=>assert.equal(context.environment,'preview'));
-  pass('RECOVERY_POLICY_REF_EXACT',()=>assert.equal(POLICY.ref,'refs/heads/fix/source-output-format-recovery'));
+  pass('RECOVERY_POLICY_REF_EXACT',()=>assert.equal(POLICY.ref,'refs/heads/main'));
   pass('RECOVERY_HISTORICAL_RECEIVED_HEAD_PRESERVED',()=>assert.equal(POLICY.receivedHead,'a27d7cd4a74bd447221bba2851ee0af033d0a2fd'));
   pass('RECOVERY_CONTEXT_BINDINGS_POLICY_ONLY',()=>{
-    assert.equal(context.ref,'refs/heads/fix/source-output-format-recovery');
+    assert.equal(context.ref,'refs/heads/main');
     assert.equal(context.sourceSha,env.EXPECTED_SOURCE_SHA);
     assert.equal(context.workflow,PREBUILT_WORKFLOW);
   });
@@ -51,17 +51,17 @@ try{
     ['GITHUB_WORKFLOW_SHA','0'.repeat(40),'A22_SOURCE_SHA_MISMATCH'],
     ['GITHUB_WORKFLOW_REF','untrusted/workflow','A22_WORKFLOW_IDENTITY_MISMATCH'],
     ['GITHUB_RUN_ID','0','A22_RUN_ID_INVALID'],['GITHUB_RUN_ATTEMPT','0','A22_RUN_ID_INVALID'],
-    ['GITHUB_REF','refs/heads/main','A22_MANUAL_REVIEW_BRANCH_REQUIRED'],
+    ['GITHUB_REF','refs/heads/fix/source-output-format-recovery','A22_MANUAL_REVIEW_BRANCH_REQUIRED'],
     ['GITHUB_EVENT_NAME','pull_request_target','A22_MANUAL_REVIEW_BRANCH_REQUIRED'],
     ['RUNNER_ENVIRONMENT','self-hosted','A22_HOSTED_ACTIONS_REQUIRED'],
     ['GITHUB_ACTIONS','false','A22_HOSTED_ACTIONS_REQUIRED'],
   ])reject('CONTEXT_REJECTS_'+key,code,()=>contextFromEnvironment({...env,[key]:value}));
   reject('CONTEXT_REJECTS_OLD_BRANCH','A22_MANUAL_REVIEW_BRANCH_REQUIRED',()=>contextFromEnvironment({...env,GITHUB_REF:'refs/heads/governance/canon-01-hardening'}));
-  reject('CONTEXT_REJECTS_MAIN_BRANCH','A22_MANUAL_REVIEW_BRANCH_REQUIRED',()=>contextFromEnvironment({...env,GITHUB_REF:'refs/heads/main'}));
+  reject('CONTEXT_REJECTS_UNAPPROVED_FEATURE_BRANCH','A22_MANUAL_REVIEW_BRANCH_REQUIRED',()=>contextFromEnvironment({...env,GITHUB_REF:'refs/heads/feat/unapproved'}));
   reject('CONTEXT_REJECTS_PUSH_EVENT','A22_MANUAL_REVIEW_BRANCH_REQUIRED',()=>contextFromEnvironment({...env,GITHUB_EVENT_NAME:'push'}));
   reject('CONTEXT_REJECTS_PULL_REQUEST_EVENT','A22_MANUAL_REVIEW_BRANCH_REQUIRED',()=>contextFromEnvironment({...env,GITHUB_EVENT_NAME:'pull_request'}));
   reject('CONTEXT_REJECTS_WORKFLOW_REF_OLD_BRANCH','A22_WORKFLOW_IDENTITY_MISMATCH',()=>contextFromEnvironment({...env,GITHUB_WORKFLOW_REF:POLICY.repository+'/'+PREBUILT_WORKFLOW+'@refs/heads/governance/canon-01-hardening'}));
-  reject('CONTEXT_REJECTS_WORKFLOW_REF_MAIN','A22_WORKFLOW_IDENTITY_MISMATCH',()=>contextFromEnvironment({...env,GITHUB_WORKFLOW_REF:POLICY.repository+'/'+PREBUILT_WORKFLOW+'@refs/heads/main'}));
+  reject('CONTEXT_REJECTS_WORKFLOW_REF_OLD_RECOVERY','A22_WORKFLOW_IDENTITY_MISMATCH',()=>contextFromEnvironment({...env,GITHUB_WORKFLOW_REF:POLICY.repository+'/'+PREBUILT_WORKFLOW+'@refs/heads/fix/source-output-format-recovery'}));
   reject('CONTEXT_REJECTS_MATCHING_BUT_UNREQUESTED_SHA','A22_SOURCE_SHA_MISMATCH',()=>contextFromEnvironment({...env,GITHUB_SHA:'0'.repeat(40),GITHUB_WORKFLOW_SHA:'0'.repeat(40)}));
   reject('CONTEXT_REJECTS_OTHER_WORKFLOW_ON_RECOVERY_BRANCH','A22_WORKFLOW_IDENTITY_MISMATCH',()=>contextFromEnvironment({...env,GITHUB_WORKFLOW_REF:POLICY.repository+'/.github/workflows/canonical-regression.yml@'+POLICY.ref}));
   reject('NO_GIT_REJECTED','A22_GIT_OR_BASELINE_UNAVAILABLE',()=>verifyGitSource(dir,context));
@@ -80,6 +80,38 @@ try{
   reject('MISSING_READ_TOKEN','A22_READ_TOKEN_REQUIRED',()=>requireReadToken({}));
   pass('EXISTING_PROJECT_LINK_WHITELIST',()=>assert.deepEqual(selectProjectSettings({...project,privateUnrelated:'never persisted'}),selectProjectSettings(project)));
   for(const[key,value,code]of [['id','prj_Wrong','A22_PROJECT_MISMATCH'],['accountId','team_Wrong','A22_PROJECT_MISMATCH'],['name','other-project','A22_PROJECT_MISMATCH'],['link',{},'A22_PROJECT_REPOSITORY_MISMATCH'],['buildCommand','echo PASS','A22_PROJECT_SETTINGS_MISMATCH'],['outputDirectory','dist','A22_PROJECT_SETTINGS_MISMATCH'],['rootDirectory','other','A22_PROJECT_SETTINGS_MISMATCH'],['nodeVersion','22.x','A22_PROJECT_SETTINGS_MISMATCH']])reject('PROJECT_REJECTS_'+key,code,()=>selectProjectSettings({...project,[key]:value}));
+  const requests=[];
+  const scopedSettings=await readProjectBuildSettings('synthetic-project-token',async(url,options)=>{
+    requests.push([url.href,options.method,options.redirect,options.headers.Authorization]);
+    return Response.json({...project,unrelated:'must not persist'});
+  });
+  pass('PROJECT_LINK_SCOPE_USES_ONLY_CANONICAL_PROJECT_GET',()=>{
+    assert.deepEqual(requests,[['https://api.vercel.com/v9/projects/'+POLICY.projectId+'?teamId='+POLICY.teamId,
+      'GET','error','Bearer synthetic-project-token']]);
+    assert.deepEqual(scopedSettings,selectProjectSettings(project));
+  });
+  for(const [name,code,response]of[
+    ['FORBIDDEN','A22_PROJECT_READ_PERMISSION_REQUIRED',()=>Response.json({},{status:403})],
+    ['WRONG_OWNER','A22_PROJECT_MISMATCH',()=>Response.json({...project,accountId:'team_other'})],
+    ['MISSING_OWNER','A22_PROJECT_MISMATCH',()=>Response.json({...project,accountId:undefined})],
+    ['WRONG_REPOSITORY_OWNER','A22_PROJECT_REPOSITORY_MISMATCH',()=>Response.json({...project,link:{...project.link,org:'other'}})],
+    ['INVALID_RESPONSE','A22_PROJECT_READ_FAILED',()=>new Response('invalid')],
+  ]){
+    await assert.rejects(readProjectBuildSettings('synthetic-project-token',async()=>response()),
+      e=>e instanceof PrebuiltError&&e.code===code);
+    pass('PROJECT_LINK_SCOPE_REJECTS_'+name,()=>{});
+  }
+  pass('VERCEL_CLI_CREDENTIAL_ALLOWLIST',()=>{
+    const isolated=vercelCliEnvironment({PATH:'/bin',VERCEL_TOKEN:'synthetic-vercel',GH_TOKEN:'synthetic-gh',
+      GITHUB_TOKEN:'synthetic-github',AWS_SECRET_ACCESS_KEY:'synthetic-aws',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'synthetic-oidc'});
+    assert.equal(isolated.VERCEL_TOKEN,'synthetic-vercel');assert.equal(isolated.PATH,'/bin');
+    for(const key of ['GH_TOKEN','GITHUB_TOKEN','AWS_SECRET_ACCESS_KEY','ACTIONS_ID_TOKEN_REQUEST_TOKEN'])assert(!Object.hasOwn(isolated,key));
+  });
+  pass('TMDB_PUBLIC_BUILD_CONFIG_OPTIONAL',()=>{
+    validatePublicConfig({...publicConfig,VITE_TMDB_API_KEY:''});
+    validatePublicConfig({...publicConfig,VITE_TMDB_API_KEY:'a'.repeat(32)});
+  });
+  reject('TMDB_REJECTS_NON_API_KEY','A22_TMDB_PUBLIC_API_KEY_INVALID',()=>validatePublicConfig({...publicConfig,VITE_TMDB_API_KEY:'synthetic-privileged-token'}));
   const workflow=fs.readFileSync(path.join(repoRoot,PREBUILT_WORKFLOW),'utf8');
   pass('REVIEWED_WORKFLOW_REQUIRED',()=>verifyPrebuiltWorkflow(workflow));
   const asCrlf=text=>text.replaceAll('\r\n','\n').replaceAll('\n','\r\n');
@@ -100,6 +132,13 @@ try{
     ['VERIFY_REQUIRED','node scripts/vercel-prebuilt-contract.mjs verify','echo PASS'],
     ['SIGNATURE_PERMISSION','attestations: write','attestations: read'],
   ]){const changed=workflow.replace(from,to);assert.notEqual(changed,workflow);reject('WORKFLOW_'+name,'A22_WORKFLOW_CHANGED',()=>verifyPrebuiltWorkflow(changed));}
+  pass('BUILD_ATTESTED_ENVIRONMENT_AND_MAIN_GUARD',()=>{
+    assert.match(lfWorkflow,/environment: build-attested/);
+    assert.match(lfWorkflow,/if: github.ref == 'refs\/heads\/main'/);
+    assert.match(lfWorkflow,/description: Exact reviewed commit SHA on main/);
+    assert.equal((lfWorkflow.match(/secrets\.VERCEL_BUILD_READ_TOKEN/g)||[]).length,1);
+    assert.match(lfWorkflow,/VITE_TMDB_API_KEY: \$\{\{ vars\.VITE_TMDB_API_KEY \}\}/);
+  });
   pass('ATTEST_ARTIFACT_METADATA_PERMISSION',()=>assert.match(lfWorkflow,/      attestations: write\n      artifact-metadata: write\n/));
   pass('PINNED_PREVIEW_TARGET_NO_PRIVATE_ENV_PULL',()=>{
     const source=fs.readFileSync(path.join(repoRoot,'scripts/vercel-prebuilt-contract.mjs'),'utf8');

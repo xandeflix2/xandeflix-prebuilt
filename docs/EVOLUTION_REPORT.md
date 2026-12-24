@@ -4730,3 +4730,18 @@ Foi autorizado o gate de verificação de mídia. A auditoria identificou a obse
 ## TABLET-PIP-LIVE-01 — 19/11/2026
 
 A política de orientação do tablet usa a janela de tamanho normal e libera o bloqueio transitório ao retornar do PiP. Canais em tela cheia usa uma lista contínua com carregamento local por blocos e escopo próprio. C11, TypeScript, 262 testes Java e 204 controles em 46 suítes de regressão passaram. Evidência em docs/evidence/TABLET_PIP_LIVE_01.md.
+
+
+## XANDEFLIX-VERCEL-PREBUILT-DEPLOY-01-REV02 — 2026-12-23
+
+Especificação e proveniência em docs/evidence/XANDEFLIX_VERCEL_PREBUILT_DEPLOY_01_REV02.md. A22B preserva build e atestação. Preview usa identidade autenticada da API e metadata vinculada à assinatura, digest e run, com proteção canônica do workflow e comparação de produção. CLI 64.7.0 retorna JSON em modo não interativo. Contrato adaptado ao formato inspecionado no pacote fixado e staging fora do checkout Git.
+
+
+## XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01 — 2026-12-24
+
+A22B link por GET de projeto com verificação do Team ID imutável, vínculo GitHub e parâmetros de build. Snapshot Preview conserva domínios, alias e deployment de produção e valida ownership pelo mesmo accountId. Contratos e pin da CLI mantêm suas fronteiras.
+
+
+## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
+
+Especificação em docs/evidence/XANDEFLIX_VERCEL_CLI_COMPATIBILITY_01.md. Build e atestação permanecem em 64.7.0; somente o workflow Preview passa à CLI nativa 69.10.0 em prefixo isolado, com ambiente explícito, JSON não interativo, credenciais por allowlist e metadata da versão Preview vinculada à verificação pós-deployment.
