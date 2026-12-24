@@ -4813,3 +4813,7 @@ A CLI 64.7.0 requer leitura de usuário/equipe nos caminhos autenticados de insp
 ## XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01 — 2026-12-24
 
 A CLI 64.7.0 de publicação usava `--target=preview`, sintaxe depreciada na CLI nativa 69.10.0, cujo seletor oficial é `--environment=preview`. O patch separa as versões sem tocar build/atestação. Dry-run do proprietário não comprova deployment real; a execução autenticada Preview continua pendente e nenhum secret foi solicitado ou utilizado nesta preparação.
+
+## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — 2026-12-24
+
+O workflow real `51561336580` falhou em `A22_ROUTE_CONTRACT_CHANGED` porque o contrato exigia 10 rotas e a CLI 64.7.0 produz 12, com a fase de erro padrão ao final. A correção aceita somente essa fase exata e rejeita qualquer divergência com `A22_ERROR_ROUTE_CHANGED`. O destino `/404.html` não existe no payload por decisão aprovada (Opção 1); o corpo HTTP final do fallback continua não comprovado até a homologação obrigatória no gate de Preview. Nenhum deployment foi executado nesta correção.

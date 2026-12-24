@@ -1,0 +1,73 @@
+{
+  "amendment": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+  "androidBuildAuthorized": false,
+  "authorizationOrigin": "OWNER_NOMINAL_GATE_2026_12_24_OPTION_1_PATCH_ONLY_SPEC_RECORDED",
+  "changes": [
+    {
+      "after": "2d394eacad16e92d107fa9d3f9147c861d8093de",
+      "before": "fd426b3e11f9970f7710b27516b7d5a1eb6859e5",
+      "path": "scripts/vercel-prebuilt-contract.mjs"
+    },
+    {
+      "after": "f15cb3652227935710f22ff29e32ea9f29e03202",
+      "before": "87f2c74ce237dddc100e0d06b05d0758331e9e92",
+      "path": "scripts/test-canonical-regression.mjs"
+    },
+    {
+      "after": "9c75ac224b260bd311c116bb447f7ae25fa56948",
+      "before": "195a918f0d1759c41ed9c1e3629710a52221223e",
+      "path": "scripts/test-vercel-prebuilt-contract.mjs"
+    },
+    {
+      "after": "8d7387e46fdc044e748755798a1eff164791487f",
+      "before": "b0158e695c8f1c65b5ea9acccc46e813db82d082",
+      "path": "scripts/test-vercel-preview-deploy-contract.mjs"
+    }
+  ],
+  "compatibilityRisk": "The exact CLI 64.7.0 error phase points to /404.html, which is absent from the payload by approved Option 1; HTTP fallback homologation is mandatory in the future Preview gate and no deployment is proven by this patch.",
+  "evidence": "docs/evidence/XANDEFLIX_VERCEL_A22_ROUTE_FIX_01.md",
+  "gate": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-vercel-prebuilt-contract.mjs",
+    "node scripts/test-vercel-preview-deploy-contract.mjs"
+  ],
+  "nextGateStarted": false,
+  "parentGate": "CANON-01",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Build-output route validation, synthetic fixtures and governance records only. No runtime, Android, device, merge or deployment state change.",
+  "reason": "Accept exclusively the deterministic default error phase produced by the pinned Vercel CLI 64.7.0 ({handle:'error'} plus exact 404 route to /404.html) after the unchanged headers, filesystem and eight exact rewrites, correcting the A22 contract and both fixtures to the captured real 12-route output without creating 404.html or modifying vercel.json, manifest, digest, provenance or attestation.",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "restrictions": [
+    "Local isolated patch only on branch fix/vercel-a22-route-contract-01 from baseline fe8bb0aaec0d42979cee03aefa164d7769a4fc84. No commit, push, merge, remote workflow dispatch, Preview or production deployment, secret use, dependency change, 404.html creation or next gate."
+  ],
+  "schema": 1,
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "supabaseWriteAuthorized": false,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01",
+    "scripts/test-vercel-prebuilt-contract.mjs": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01",
+    "scripts/test-vercel-preview-deploy-contract.mjs": "XANDEFLIX-VERCEL-CLI-COMPATIBILITY-01",
+    "scripts/vercel-prebuilt-contract.mjs": "XANDEFLIX-VERCEL-ADMIN-ENABLEMENT-01"
+  },
+  "testChangesReviewed": true
+}

@@ -1310,3 +1310,18 @@ Autorização nominal de 2026-12-24, PR #4, baseline `81e5aa92c80dd737b7c1bff19d
   "hash": "35ccb0ab5db7c75356de23d81cd4be7b2af552af"
 }
 ```
+
+
+## XANDEFLIX-VERCEL-A22-ROUTE-FIX-01 — fase de erro exata da CLI 64.7.0 no contrato A22
+
+Autorização nominal de 2026-12-24, Opção 1 do Analista Mestre, baseline main `fe8bb0aaec0d42979cee03aefa164d7769a4fc84`. O validador A22 passa a exigir exatamente as 12 rotas produzidas pela CLI de build 64.7.0: headers, filesystem e 8 rewrites inalterados, seguidos somente de `{handle:"error"}` e da rota 404 exata para `/404.html`. Sem criar `404.html`, sem alterar `vercel.json`, manifest, digest, proveniência ou atestação; homologação HTTP do fallback obrigatória no futuro gate de Preview. Escopo e limites em docs/evidence/XANDEFLIX_VERCEL_A22_ROUTE_FIX_01.md. Commit, push, merge e deployment permanecem fora desta execução.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-VERCEL-A22-ROUTE-FIX-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-VERCEL-A22-ROUTE-FIX-01.json",
+  "hash": "caf72e7e8f121465aa5b066dcea4422edfb4c5e1"
+}
+```
