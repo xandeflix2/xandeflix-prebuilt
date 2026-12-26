@@ -21,6 +21,8 @@ interface MediaCardProps {
   startupArtwork?: boolean;
   railIndex?: number;
   horizontal?: boolean;
+  subtitleOverride?: string;
+  loading?: boolean;
 }
 
 export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
@@ -34,6 +36,8 @@ export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
   parentalEditor=false,
   railIndex,
   horizontal=false,
+  subtitleOverride,
+  loading=false,
 }) {
   const parental = useParentalControl();
   const badge = useContentBadge(item.kind, item.title);
@@ -54,7 +58,8 @@ export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
     <button
       ref={ref}
       type="button"
-      className={`focusable-item media-card ${horizontal ? 'media-card--horizontal ' : ''}${className}`}
+      className={`focusable-item media-card ${horizontal ? 'media-card--horizontal ' : ''}${loading ? 'media-card--loading ' : ''}${className}`}
+      aria-busy={loading || undefined}
       onClick={event=>{event?.currentTarget?.dispatchEvent(new CustomEvent('xandeflix:card-leave',{bubbles:true}));onClick(item);}}
       onFocus={event=>{const uri=displayArtworkUri(horizontal?(item.backdropUri||posterUri):posterUri,horizontal?'backdrop':'poster');if(uri)void loadImage(uri,true);onFocus?.();event?.currentTarget?.dispatchEvent(new CustomEvent('xandeflix:card-focus',{bubbles:true,detail:{item}}));}}
       onBlur={event=>event.currentTarget.dispatchEvent(new CustomEvent('xandeflix:card-leave',{bubbles:true}))}
@@ -83,9 +88,23 @@ export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
         {badge && <span className="media-card-new-badge" aria-hidden="true">{badge}</span>}
       </div>
       <div className="media-card-info">
-        <h3 className="media-card-title">{item.title}</h3>
-        {genres.length > 0 && (
-          <p className="media-card-genres">{genres.slice(0, 2).join(' • ')}</p>
+        {loading ? (
+          <div className="media-card-loading-state" role="status" aria-live="polite">
+            <span className="media-card-loading-label">
+              <span className="media-card-loading-spinner" aria-hidden="true" />
+              Carregando...
+            </span>
+            <span className="media-card-loading-bar" aria-hidden="true">
+              <span className="media-card-loading-bar-fill" />
+            </span>
+          </div>
+        ) : (
+          <>
+            <h3 className="media-card-title">{item.title}</h3>
+            {(subtitleOverride || genres.length > 0) && (
+              <p className="media-card-genres">{subtitleOverride || genres.slice(0, 2).join(' • ')}</p>
+            )}
+          </>
         )}
       </div>
     </button>

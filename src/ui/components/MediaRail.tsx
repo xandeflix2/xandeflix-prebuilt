@@ -31,6 +31,8 @@ interface MediaRailProps {
   moreAvailable?:boolean;
   enlargedDpad?:boolean;
   horizontal?:boolean;
+  getItemSubtitle?:(item:CatalogItemViewModel)=>string|undefined;
+  loadingItemKey?:string|null;
   expansionContext?:'home'|'movies'|'series';
 }
 
@@ -44,7 +46,7 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
   onViewAll: _onViewAll,
   onViewAllFocus: _onViewAllFocus,
   startupArtworkCount = 0,
-  virtualized=false,onApproachEnd,onRequestNext,moreAvailable=false,expansionContext,enlargedDpad=false,horizontal=false,
+  virtualized=false,onApproachEnd,onRequestNext,moreAvailable=false,expansionContext,enlargedDpad=false,horizontal=false,getItemSubtitle,loadingItemKey=null,
 }) {
   const parental = useParentalControl();
   items = useMemo(() => items.filter(canShowParentalItem), [items, parental.revision]);
@@ -146,9 +148,11 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
         onScroll={event=>{if(!virtualized||document.documentElement.dataset.cardInput==='dpad')return;const root=event.currentTarget;const unit=parseFloat(getComputedStyle(root).getPropertyValue('--rail-window-width'))||180;const index=Math.max(0,Math.floor(root.scrollLeft/(unit+6)));setFocusedIndex(index);onApproachEnd?.(Math.min(orderedItems.length-1,index+6));}}>
         {[...(window.start>0?[<div key="virtual-before" className="rail-virtual-spacer" aria-hidden="true" style={{'--rail-spacer-count':window.start} as React.CSSProperties}/>]:[]),
         ...orderedItems.slice(window.start,window.end).map((item, offset) => {
-          const index=window.start+offset;return (
-          <MediaCard key={getItemKey?getItemKey(item):item.id} item={item} onClick={onItemClick} prepareArtwork={preparation.prepare}
-            railIndex={virtualized?index:undefined} startupArtwork={index < Math.min(8, startupArtworkCount)} horizontal={horizontal} />
+          const index=window.start+offset;const itemKey=getItemKey?getItemKey(item):item.id;return (
+          <MediaCard key={itemKey} item={item} onClick={onItemClick} prepareArtwork={preparation.prepare}
+            railIndex={virtualized?index:undefined} startupArtwork={index < Math.min(8, startupArtworkCount)} horizontal={horizontal}
+            subtitleOverride={getItemSubtitle?getItemSubtitle(item):undefined}
+            loading={Boolean(loadingItemKey && loadingItemKey===itemKey)} />
         );}),
         ...(window.end<orderedItems.length?[<div key="virtual-after" className="rail-virtual-spacer" aria-hidden="true" style={{'--rail-spacer-count':orderedItems.length-window.end} as React.CSSProperties}/>]:[])]}
       </div>

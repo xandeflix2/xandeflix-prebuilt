@@ -42,6 +42,12 @@ export class TmdbSeasonEpisodesService {
   private pending=new Map<string,Promise<TmdbSeasonMetadata|null>>();private queue:Array<()=>void>=[];private active=0;private pausedUntil=0;
   constructor(options:Options){this.options=options;}
   private now(){return this.options.now?.()??Date.now();}
+  peek(seriesId:number,seasonNumber:number,language:EpisodeTextLanguage='pt-BR'):TmdbSeasonMetadata|null{
+    if(!number(seriesId,2147483647)||!number(seasonNumber,1000,0)||!['pt-BR','en-US'].includes(language))return null;
+    const key=`${seriesId}:${seasonNumber}:${language}`,cached=this.cache.get(key);
+    if(cached&&cached.expires>this.now()){this.cache.delete(key);this.cache.set(key,cached);return cached.value;}
+    return null;
+  }
   resolve(seriesId:number,seasonNumber:number,language:EpisodeTextLanguage='pt-BR'):Promise<TmdbSeasonMetadata|null>{
     if(!number(seriesId,2147483647)||!number(seasonNumber,1000,0)||!['pt-BR','en-US'].includes(language)||!this.options.credential().trim())return Promise.resolve(null);
     const key=`${seriesId}:${seasonNumber}:${language}`,cached=this.cache.get(key);

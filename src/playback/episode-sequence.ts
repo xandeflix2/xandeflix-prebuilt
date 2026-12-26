@@ -1,6 +1,7 @@
 import type { CatalogReadModel } from '../catalog/catalog-read-model.ts';
 import type { Episode } from '../contracts/catalog.ts';
 import type { NativeEpisodeContext } from './native-android-player.bridge.ts';
+import { getEnrichedEpisodeTitle } from '../ui/episode-display-title.ts';
 
 /** Local active-series projection only. Import order never determines playback order. */
 export function orderedSeriesEpisodes(model: CatalogReadModel, seriesId: string): Episode[] {
@@ -27,7 +28,7 @@ export function episodeContext(model: CatalogReadModel, seriesId: string, episod
     seasonNumber: model.seasonsById.get(current.seasonId)?.seasonNumber ?? 0,
     episodeNumber: current.episodeNumber,
     episodes: episodes.slice(start, start + 200).map(ep => ({
-      id: ep.id, title: ep.title.slice(0, 160),
+      id: ep.id, title: (getEnrichedEpisodeTitle(ep.id) || ep.title).slice(0, 160),
       seasonNumber: model.seasonsById.get(ep.seasonId)?.seasonNumber ?? 0,
       episodeNumber: ep.episodeNumber,
     })),

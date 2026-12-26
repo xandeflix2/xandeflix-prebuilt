@@ -1499,3 +1499,59 @@ Hardening de seguranca da reconciliacao de sessoes C9 em `playback-session.servi
   "hash": "8ac289e39c9491f605d834f7df37cb51f537a3fa"
 }
 ```
+
+## Emenda aprovada XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01 - 2026-12-26
+
+Consolidacao das cinco frentes de UI da branch feat/ui-refinement-04 (Continuar Assistindo com temporada/episodio, cache isolado/limitado e indicador de carregamento com guarda anti-duplicidade; cards 2:1 de categorias no smartphone; pesquisa com backdrops TMDB, metadados e titulos relacionados com separacao arquitetural C126 em SearchEnrichment.tsx; cabecalho em 2 linhas do player nativo com mapa imutavel episode-display-title.ts) e suite dedicada de regressao (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01.json",
+  "hash": "7fce3c4eb8a90d3f86fa351e84a771a1b2a12ca7"
+}
+```
+
+## Emenda aprovada XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01 - 2026-12-26
+
+Unificacao da resolucao de metadados de episodios no cabecalho do player nativo (T<temporada>:E<episodio> · <Nome do Episodio>) em todas as origens de reproducao (Continuar Assistindo, Pesquisa, Lista de Episodios, Proximo Episodio, Selecao no Player, Avanco Automatico e Transicao entre Temporadas), reutilizando caches TMDB existentes sem bloquear a abertura, atualizacao in-place sem reiniciar ExoPlayer com guarda contra respostas tardias e suite dedicada de regressao (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01.json",
+  "hash": "320f08fb63770c0c029d850c03b49094ad0691e9"
+}
+```
+
+## Emenda aprovada XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01 - 2026-12-26
+
+Oculta a inscricao "Continuar assistindo" (e reverte o rotulo do botao para "Assistir") nos episodios da lista da pagina de serie quando o consumo ja ultrapassou 90% (progressPercent > 90), preservando watchHistory e demais melhorias (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01.json",
+  "hash": "abcfffcedd2d7c0ce929135f0ed0f1af40a9f504"
+}
+```
+
+## Emenda aprovada XANDEFLIX-FINAL-UI-AND-PLAYBACK-PREMERGE-01 - 2026-12-26
+
+Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo navigatingEpisode=true para antes da recarga assincrona loadEpisodesForSeries (despejo LRU), com suite deterministica de concorrencia, cancelamento, invalidacao de sessao, ordem C9 e fronteira de 90% (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FINAL-UI-AND-PLAYBACK-PREMERGE-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-FINAL-UI-AND-PLAYBACK-PREMERGE-01.json",
+  "hash": "7c2a30cf1aa124c84d56a075e74930d62b868d37"
+}
+```

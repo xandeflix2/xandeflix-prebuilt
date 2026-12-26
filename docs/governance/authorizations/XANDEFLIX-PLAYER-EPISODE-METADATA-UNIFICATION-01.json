@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Unify native player episode header metadata (T<season>:E<episode> · <Episode Name>) across Continue Watching, Search, Series Detail, Next Episode, Episode Selection, Auto-Advance, and Cross-Season transitions via non-blocking TMDB cache reuse and in-place native header update without restarting ExoPlayer or mutating CatalogReadModel.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Unifica cabecalho de episodios no player nativo em todas as origens de reproducao no Tablet SM-X610 e Smartphone SM-S926B sem alterar C9, controle parental ou reiniciar o player.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-player-episode-metadata-unification.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_PLAYER_EPISODE_METADATA_UNIFICATION_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_PLAYER_HEADER_PRESENTATION_AND_EPISODE_METADATA",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "android/app/src/main/java/com/xandeflix/prebuilt/player/NativeAndroidPlayerPlugin.java": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "android/app/src/main/java/com/xandeflix/prebuilt/player/NativePlayerActivity.java": "CANON-01-PERF-PARENTAL-HERO-REFINEMENT",
+    "android/app/src/main/java/com/xandeflix/prebuilt/player/PlayerControls.java": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
+    "src/artwork/tmdb-season-episodes.service.ts": "CANON-01-TMDB-EPISODE-METADATA-ENRICHMENT",
+    "src/playback/native-android-player.bridge.ts": "TABLET-PIP-LIVE-01-CONTINUOUS",
+    "src/playback/playback.service.ts": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01"
+  },
+  "changes": [
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/player/NativeAndroidPlayerPlugin.java",
+      "before": "f8c4f430c2048442d7fe5d52dc7d3933d8415101",
+      "after": "c02e67140f29f58539b9ba9c4f34e70f410fe404"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/player/NativePlayerActivity.java",
+      "before": "a66b253096d6d6ee539098178181ec9f008e775b",
+      "after": "6a6e95df5bf320a3744805fc274e288f35efa9fa"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/player/PlayerControls.java",
+      "before": "8449c4b1da67877570512350c5053d7e62b2a144",
+      "after": "0b8d5efeb475517624d95cc73309790ba890440f"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "4dc2066c86ba5b07bf2c5dd4bf2c0803d9d23628",
+      "after": "c13d7ab10ba8a91f4b84b941b74381eb095f999a"
+    },
+    {
+      "path": "scripts/test-player-episode-metadata-unification.mjs",
+      "before": null,
+      "after": "eb0e30f6c53051037b3d8bdb1f8be1d75d7c9694"
+    },
+    {
+      "path": "src/artwork/tmdb-season-episodes.service.ts",
+      "before": "34cc23ba464a4b6871848f412c85545bf2903356",
+      "after": "9ffad9e5fd0674da594e8eda78c46aced5c102f8"
+    },
+    {
+      "path": "src/playback/episode-metadata-resolver.ts",
+      "before": null,
+      "after": "84c38c4bb146185fe0f03f46fae9488f0baaced5"
+    },
+    {
+      "path": "src/playback/episode-sequence.ts",
+      "before": "872c832ca70b3091977a138cde522839423a9fd5",
+      "after": "12fcc3af03a5d63c59b29b53a59092f450837fa2"
+    },
+    {
+      "path": "src/playback/native-android-player.bridge.ts",
+      "before": "3a59fe65af164b4ac93419201ab30ec05f6c03e8",
+      "after": "e5e123240dd974075295356c380994646313194f"
+    },
+    {
+      "path": "src/playback/playback.service.ts",
+      "before": "197e34eeb553f06770bafc2461e32e017efb5f44",
+      "after": "d0458436edb5f9869fd3f92446df46256dcbe45d"
+    }
+  ]
+}

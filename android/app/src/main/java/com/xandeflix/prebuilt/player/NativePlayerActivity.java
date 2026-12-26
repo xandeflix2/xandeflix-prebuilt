@@ -144,6 +144,44 @@ public class NativePlayerActivity extends AppCompatActivity {
             }
         });
     }
+    public static void updatePlaybackMetadata(String expectedPlaybackId, String title, String kind, @Nullable String episodeContextJson, EpisodeReply completion) {
+        NativePlayerActivity activity = activeActivity.get();
+        if (activity == null || expectedPlaybackId == null || title == null || title.trim().isEmpty()) {
+            completion.accept(false);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()
+                    || !expectedPlaybackId.equals(activity.watchPlaybackId)
+                    || !activity.currentKind.equals(kind)
+                    || activity.episodeNavigation.pending()) {
+                completion.accept(false);
+                return;
+            }
+            org.json.JSONObject nextContext = activity.episodeContext;
+            if ("series".equals(kind) && episodeContextJson != null && episodeContextJson.length() <= 131072) {
+                try {
+                    org.json.JSONObject parsed = new org.json.JSONObject(episodeContextJson);
+                    String activeEpId = activity.episodeContext != null ? activity.episodeContext.optString("currentEpisodeId", "") : "";
+                    String nextEpId = parsed.optString("currentEpisodeId", "");
+                    if (!activeEpId.isEmpty() && !activeEpId.equals(nextEpId)) {
+                        completion.accept(false);
+                        return;
+                    }
+                    nextContext = parsed;
+                } catch (Exception ignored) {
+                    // Keep existing episodeContext on malformed JSON
+                }
+            }
+            activity.currentTitle = title.trim();
+            activity.episodeContext = nextContext;
+            if (activity.controls != null) {
+                activity.controls.updateHeader(activity.currentTitle, activity.currentKind, activity.episodeContext);
+            }
+            Log.i(TAG, "PLAYBACK_METADATA_UPDATED kind=" + activity.currentKind);
+            completion.accept(true);
+        });
+    }
     private void showEpisodeTransitionOverlay(@Nullable String title) {
         if (episodeTransitionOverlay != null) {
             if (episodeTransitionTitle != null && title != null && !title.isEmpty()) {

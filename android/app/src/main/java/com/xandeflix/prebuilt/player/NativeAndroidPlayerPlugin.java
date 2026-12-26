@@ -245,6 +245,30 @@ public class NativeAndroidPlayerPlugin extends Plugin {
     /**
      * Inicia sessão de preview (Live TV ou vídeo em janela).
      */
+    /** Presentation-only metadata update for active playback (never restarts ExoPlayer or alters stream/session). */
+    @PluginMethod
+    public void updateMetadata(PluginCall call) {
+        if (call == null) return;
+        String playbackId = call.getString("playbackId");
+        String title = call.getString("title");
+        String rawKind = call.getString("kind");
+        String normalizedKind = rawKind != null ? rawKind.trim().toLowerCase(Locale.US) : "";
+        if (!validPlaybackId(playbackId) || title == null || title.trim().isEmpty() || !VALID_KINDS.contains(normalizedKind)) {
+            JSObject result = new JSObject();
+            result.put("updated", false);
+            call.resolve(result);
+            return;
+        }
+        JSObject episodeContext = call.getObject("episodeContext");
+        String episodeContextJson = ("series".equals(normalizedKind) && episodeContext != null && episodeContext.toString().length() <= 131072)
+                ? episodeContext.toString()
+                : null;
+        NativePlayerActivity.updatePlaybackMetadata(playbackId, title.trim(), normalizedKind, episodeContextJson, updated -> {
+            JSObject result = new JSObject();
+            result.put("updated", updated);
+            call.resolve(result);
+        });
+    }
     @PluginMethod
     public void startPreview(PluginCall call) {
         if (call == null) {

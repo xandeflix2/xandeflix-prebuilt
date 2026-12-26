@@ -15,11 +15,20 @@ import { useParentalControl } from '../hooks/useParentalControl.ts';
 import { canShowParentalItem } from '../../parental/parental-content.ts';
 import { LiveCatalogService } from '../../catalog/live/live-catalog.service.ts';
 
+function extractMovieYear(item: CatalogItemViewModel): string | undefined {
+  if (item.yearFormatted && /^\d{4}$/.test(item.yearFormatted.trim())) return item.yearFormatted.trim();
+  const m = item.title?.match(/\b(19\d{2}|20\d{2})\b/);
+  return m ? m[1] : undefined;
+}
+
 interface SearchResultsProps {
   parentalEditor?: boolean;
   results: SearchResultItem[];
   readModel: CatalogReadModel;
   tabletLayout?: boolean;
+  seriesSeasonCounts?: Record<string, number>;
+  watchedEpLabelsBySeriesId?: Record<string, { season: number; episode: number }>;
+  relatedSlot?: React.ReactNode;
   onApplyQuery?: (term: string) => void;
   onSelectItem: (item: CatalogItemViewModel) => void;
   onSelectLive?: (channelId: string) => void;
@@ -162,6 +171,9 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
   results,
   readModel,
   tabletLayout = false,
+  seriesSeasonCounts,
+  watchedEpLabelsBySeriesId,
+  relatedSlot,
   onApplyQuery,
   onSelectItem,
   onSelectLive,
@@ -402,7 +414,16 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
                   </div>
                 </div>
               </button>
-            ) : (
+            ) : (() => {
+              const watchedInfo = card.item.kind === 'series' ? watchedEpLabelsBySeriesId?.[card.item.id] : undefined;
+              const seasonCount = card.item.kind === 'series'
+                ? (seriesSeasonCounts?.[card.item.id] || readModel.seasonsBySeriesId?.get(card.item.id)?.length || 0)
+                : 0;
+              const secondaryMeta = card.item.kind === 'series'
+                ? (seasonCount > 0 ? `${seasonCount} ${seasonCount === 1 ? 'temporada' : 'temporadas'}` : undefined)
+                : extractMovieYear(card.item);
+
+              return (
               <button
                 key={`${card.item.kind}:${card.item.id}`}
                 type="button"
@@ -412,11 +433,19 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
               >
                 <div className="tablet-search-result-thumb">
                   <Artwork
-                    uri={card.item.backdropUri || card.item.posterUri}
+                    uri={card.item.backdropUri}
+                    fallbackUri={card.item.posterUri}
                     title={card.item.title}
-                    kind={card.item.backdropUri ? 'backdrop' : 'poster'}
+                    kind="backdrop"
+                    tmdbBackdropOnly
                     className="tablet-search-result-img"
                     prepare={false}
+                    identity={{
+                      kind: card.item.kind,
+                      title: card.item.title,
+                      year: card.item.yearFormatted,
+                      tmdbId: card.item.externalIds?.tmdbId,
+                    }}
                   />
                   <span className="tablet-search-result-play" aria-hidden="true">▶</span>
                 </div>
@@ -426,19 +455,24 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
                     <span className="tablet-search-result-type">
                       {card.item.kind === 'movie' ? 'Filme' : 'Série'}
                     </span>
-                    {card.item.yearFormatted && <span>{card.item.yearFormatted}</span>}
-                    {card.item.durationFormatted && <span>{card.item.durationFormatted}</span>}
                     {isSubtitledTitle(card.item.title) && (
                       <span className="tablet-search-result-badge">LEG</span>
                     )}
                   </div>
-                  {card.item.genreLabels && card.item.genreLabels.length > 0 && (
-                    <p className="tablet-search-result-genres">{card.item.genreLabels.slice(0, 3).join(' • ')}</p>
+                  {secondaryMeta && (
+                    <p className="tablet-search-result-genres">{secondaryMeta}</p>
+                  )}
+                  {watchedInfo && (
+                    <p className="tablet-search-result-watched">
+                      Último assistido: Temporada {watchedInfo.season} · Episódio {watchedInfo.episode}
+                    </p>
                   )}
                 </div>
               </button>
-            ))}
+              );
+            })())}
           </div>
+          {relatedSlot}
         </div>
       ) : (
         <div className="catalog-grid search-results-grid">

@@ -22,6 +22,7 @@ import { SearchService } from '../../search/search.service.ts';
 import { getClientSearchService } from '../../search/search-client.ts';
 import { SearchInput, recordTvSearchHistory } from '../components/SearchInput.tsx';
 import { SearchResults, filterStrictSearchResults } from '../components/SearchResults.tsx';
+import { useSearchEnrichment } from '../components/SearchEnrichment.tsx';
 import { SearchState } from '../components/SearchState.tsx';
 import { captureSearchPosition, restoreSearchPosition, type SearchReturnPosition } from '../navigation/search-return.ts';
 import { devicePresentationStore } from '../device-presentation.ts';
@@ -162,6 +163,24 @@ export const SearchPage: React.FC<SearchPageProps> = ({
       ? 'SEARCH_NO_RESULTS'
       : status;
   const showResults = filterKind !== 'people' && query.trim().length > 0 && effectiveStatus === 'SEARCH_RESULTS' && filteredResults.length > 0;
+  const handleSelectSearchResult = useCallback(
+    (item: CatalogItemViewModel) => {
+      if (query.trim().length > 0 && item.title?.trim()) {
+        recordTvSearchHistory(item.title);
+        setHistoryVersion(v => v + 1);
+      }
+      rememberPosition();
+      onSelectItem(item);
+    },
+    [query, rememberPosition, onSelectItem],
+  );
+  const { seriesSeasonCounts, watchedEpLabelsBySeriesId, relatedSection } = useSearchEnrichment(
+    showResults ? filteredResults : [],
+    readModel,
+    tabletLayout,
+    parentalEditor,
+    handleSelectSearchResult,
+  );
 
   return (
     <div ref={rootRef} className={`search-page-container${tabletLayout ? ' search-page-container--tablet' : ''}${phoneLayout ? ' search-page-container--phone' : ''}`} hidden={!active}
@@ -246,15 +265,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             results={filteredResults}
             readModel={readModel}
             tabletLayout={tabletLayout}
+            seriesSeasonCounts={seriesSeasonCounts}
+            watchedEpLabelsBySeriesId={watchedEpLabelsBySeriesId}
+            relatedSlot={relatedSection}
             onApplyQuery={tabletLayout ? handleQueryChange : undefined}
-            onSelectItem={item => {
-              if (query.trim().length > 0 && item.title?.trim()) {
-                recordTvSearchHistory(item.title);
-                setHistoryVersion(v => v + 1);
-              }
-              rememberPosition();
-              onSelectItem(item);
-            }}
+            onSelectItem={handleSelectSearchResult}
             onSelectLive={onSelectLive ? id => { rememberPosition(); onSelectLive(id); } : undefined}
           />
         ) : (

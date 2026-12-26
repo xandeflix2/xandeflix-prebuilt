@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Consolidate five UI refinement fronts on feat/ui-refinement-04 (Continuar Assistindo season/episode with scoped bounded cache and loading indicator, smartphone 2:1 category cards, search backdrops/metadata/related titles with C126 architectural separation in SearchEnrichment, 2-line native player header with immutable episode display map) and add dedicated regression suite.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Consolida melhorias visuais homologadas no Tablet SM-X610 e Smartphone SM-S926B com separacao arquitetural C126 preservando test-c126-parental-control.mjs intacto.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-ui-refinement-04-consolidation.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_UI_REFINEMENT_04_CONSOLIDATION_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_UI_REFINEMENT_AND_SEARCH_PRESENTATION",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "android/app/src/main/java/com/xandeflix/prebuilt/player/PlayerControls.java": "CANON-01-PERF-PARENTAL-HERO-REFINEMENT",
+    "src/catalog/related-titles.service.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/index.css": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "src/playback/playback.service.ts": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "src/ui/components/EpisodeListPresentation.tsx": "CANON-01-TMDB-EPISODE-METADATA-ENRICHMENT",
+    "src/ui/components/MediaCard.tsx": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "src/ui/components/MediaRail.tsx": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "src/ui/components/RecentTitles.tsx": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "src/ui/components/SearchResults.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/pages/SearchPage.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01"
+  },
+  "changes": [
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/player/PlayerControls.java",
+      "before": "e013b7082e52c1a28a6e1b1637815c1a26da3f26",
+      "after": "8449c4b1da67877570512350c5053d7e62b2a144"
+    },
+    {
+      "path": "android/app/src/main/res/layout/xandeflix_player_controls.xml",
+      "before": "4b6c207dceb8e19244167cd547af1a41ba2c2d42",
+      "after": "75e954d1b1fd5b02f0e9b84738569d7c47a332ec"
+    },
+    {
+      "path": "src/catalog/related-titles.service.ts",
+      "before": "f47ee39a8254cc851b0f84168e148b39f5d35a42",
+      "after": "068ee377dcaf7139534911d84aa9529256b08535"
+    },
+    {
+      "path": "src/index.css",
+      "before": "acff429b13d23fb14070cd65840659b9edc88fb8",
+      "after": "a6b31c6147116425d54f69e72a631bd30b97e6cd"
+    },
+    {
+      "path": "src/playback/playback.service.ts",
+      "before": "a834b818845efa92a0bba7b249c41d17a63b52cd",
+      "after": "197e34eeb553f06770bafc2461e32e017efb5f44"
+    },
+    {
+      "path": "src/ui/components/EpisodeListPresentation.tsx",
+      "before": "9cfc766698e062614421959a9d2d8fc255edeed0",
+      "after": "409d6d4f4389c5c639bef04240e7bd14cdfc04ba"
+    },
+    {
+      "path": "src/ui/components/MediaCard.tsx",
+      "before": "8aa0e2b6d14760277d4cea3250a8208d4d6a5a6e",
+      "after": "d28a660412a8e74fd7d9e1ca1a36dd0e008c7235"
+    },
+    {
+      "path": "src/ui/components/MediaRail.tsx",
+      "before": "d19e47d3cb46dd10b517ac556ca500f4c6027c13",
+      "after": "5ddcbf84a0d11b92bc9590969ce1d584c158ef2a"
+    },
+    {
+      "path": "src/ui/components/RecentTitles.tsx",
+      "before": "88c6499979d02061717b258a9df9a4cbeadb6e44",
+      "after": "0c0546a94d06c6e00daf41d0030059763b87c143"
+    },
+    {
+      "path": "src/ui/components/SearchEnrichment.tsx",
+      "before": null,
+      "after": "d15d3b8ca59c3528507a87500d1cace2874dcc77"
+    },
+    {
+      "path": "src/ui/components/SearchResults.tsx",
+      "before": "59cf8bc785952a2559070988daafc7e83c1ec8ad",
+      "after": "25f64dd330f8755d4566fed95a18442f018da8d9"
+    },
+    {
+      "path": "src/ui/episode-display-title.ts",
+      "before": null,
+      "after": "f9fa49bf9bd6845ada77f3398136e7693634dc13"
+    },
+    {
+      "path": "src/ui/pages/SearchPage.tsx",
+      "before": "d46c26c2ee4c055272efea239a9ce24a04efe0e5",
+      "after": "515d65278c484b8978f765e41900dcedadca0411"
+    },
+    {
+      "path": "src/ui/recent-episode-label-cache.ts",
+      "before": null,
+      "after": "015174df230215eb9f27e00c0dfc106e1638d8e3"
+    },
+    {
+      "path": "scripts/test-ui-refinement-04-consolidation.mjs",
+      "before": null,
+      "after": "8487cb95e75199889e7fec3bd7df76767c8506c0"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "7d587cf96c7ba799097f6ac6dc4124799d79c0b2",
+      "after": "4dc2066c86ba5b07bf2c5dd4bf2c0803d9d23628"
+    }
+  ]
+}

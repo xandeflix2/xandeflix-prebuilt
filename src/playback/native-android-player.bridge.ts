@@ -46,6 +46,13 @@ export interface NativePlaybackRequest {
   navigationRequestId?: string;
 }
 
+export interface NativePlaybackMetadataUpdate {
+  playbackId: string;
+  title: string;
+  kind: NativePlaybackKind;
+  episodeContext?: NativeEpisodeContext;
+}
+
 export interface NativePreviewRequest {
   requestId?: string;
   uri: string;
@@ -125,6 +132,7 @@ export interface NativeAndroidPlayerPlugin {
   stopPlayback():Promise<void>;
   getWatchProgress(): Promise<{ events: NativePlayerProgressEvent[] }>;
   open(options: NativePlaybackRequest): Promise<{ accepted: boolean; candidateCount?: number; message?: string }>;
+  updateMetadata?(options: NativePlaybackMetadataUpdate): Promise<{ updated: boolean }>;
   startPreview(options: NativePreviewRequest): Promise<{ accepted: boolean; previewId: string; message?: string }>;
   updatePreview(options: NativePreviewUpdateRequest): Promise<{ accepted: boolean; previewId: string; message?: string }>;
   stopPreview(options?: { previewId?: string }): Promise<{ accepted: boolean; previewId?: string; message?: string }>;
@@ -504,6 +512,21 @@ export async function setNativeLiveControls(previewId: string, context: NativeLi
 export async function openNativeLivePanel(previewId: string, panel: 'channels' | 'categories' | 'guide' | 'favorites'): Promise<void> {
   const result = await NativeAndroidPlayer.openLivePanel({ previewId, panel });
   if (!result.accepted) throw Error('LIVE_CONTROLS_UNAVAILABLE');
+}
+
+export async function updateNativePlaybackMetadata(
+  options: NativePlaybackMetadataUpdate,
+  pluginInstance?: NativeAndroidPlayerPlugin,
+): Promise<boolean> {
+  const plugin = pluginInstance || NativeAndroidPlayer;
+  if (!plugin || typeof plugin.updateMetadata !== 'function') return false;
+  if (!pluginInstance && !Capacitor.isNativePlatform() && !isWebValidation()) return false;
+  try {
+    const res = await plugin.updateMetadata(options);
+    return Boolean(res?.updated);
+  } catch {
+    return false;
+  }
 }
 
 function readNativeErrorCode(err: unknown): NativeAndroidPlayerErrorCode | undefined {
