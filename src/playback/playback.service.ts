@@ -272,23 +272,23 @@ export class PlaybackService {
     if (!current || current.playbackId !== event.playbackId || current.run !== this.episodeRun
       || this.navigatingEpisode || !/^[A-Za-z0-9_-]{1,64}$/.test(event.requestId)
       || !['ended', 'next', 'select'].includes(event.reason)) return false;
-    let sequence = orderedSeriesEpisodes(current.model, current.seriesId);
-    let index = sequence.findIndex(ep => ep.id === current.episodeId);
-    if ((sequence.length === 0 || index < 0) && typeof current.model.loadEpisodesForSeries === 'function') {
-      await current.model.loadEpisodesForSeries(current.seriesId).catch(() => {});
-      if (current.run !== this.episodeRun) return false;
-      sequence = orderedSeriesEpisodes(current.model, current.seriesId);
-      index = sequence.findIndex(ep => ep.id === current.episodeId);
-    }
-    const next = event.reason === 'select'
-      ? sequence.find(ep => ep.id === event.episodeId && ep.id !== current.episodeId)
-      : index >= 0 ? sequence[index + 1] : undefined;
-    if (!next) {
-      await NativeAndroidPlayer.cancelEpisodeNavigation({ playbackId: event.playbackId, requestId: event.requestId }).catch(() => {});
-      return false;
-    }
     this.navigatingEpisode = true;
     try {
+      let sequence = orderedSeriesEpisodes(current.model, current.seriesId);
+      let index = sequence.findIndex(ep => ep.id === current.episodeId);
+      if ((sequence.length === 0 || index < 0) && typeof current.model.loadEpisodesForSeries === 'function') {
+        await current.model.loadEpisodesForSeries(current.seriesId).catch(() => {});
+        if (current.run !== this.episodeRun) return false;
+        sequence = orderedSeriesEpisodes(current.model, current.seriesId);
+        index = sequence.findIndex(ep => ep.id === current.episodeId);
+      }
+      const next = event.reason === 'select'
+        ? sequence.find(ep => ep.id === event.episodeId && ep.id !== current.episodeId)
+        : index >= 0 ? sequence[index + 1] : undefined;
+      if (!next) {
+        await NativeAndroidPlayer.cancelEpisodeNavigation({ playbackId: event.playbackId, requestId: event.requestId }).catch(() => {});
+        return false;
+      }
       // Final native journal has already saved completion/manual exit. Close old C9 lease
       // before acquiring the next one; the normal authorization/resolver remains authoritative.
       await this.history.syncNativeProgress();

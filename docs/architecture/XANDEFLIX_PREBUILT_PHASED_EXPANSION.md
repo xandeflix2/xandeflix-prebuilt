@@ -1541,3 +1541,17 @@ Oculta a inscricao "Continuar assistindo" (e reverte o rotulo do botao para "Ass
   "hash": "abcfffcedd2d7c0ce929135f0ed0f1af40a9f504"
 }
 ```
+
+## Emenda aprovada XANDEFLIX-FINAL-UI-AND-PLAYBACK-PREMERGE-01 - 2026-12-26
+
+Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo navigatingEpisode=true para antes da recarga assincrona loadEpisodesForSeries (despejo LRU), com suite deterministica de concorrencia, cancelamento, invalidacao de sessao, ordem C9 e fronteira de 90% (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FINAL-UI-AND-PLAYBACK-PREMERGE-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-FINAL-UI-AND-PLAYBACK-PREMERGE-01.json",
+  "hash": "7c2a30cf1aa124c84d56a075e74930d62b868d37"
+}
+```
