@@ -61,7 +61,7 @@ export function useSearchEnrichment(
   onSelectItem: (item: CatalogItemViewModel) => void,
 ): SearchEnrichmentResult {
   const parental = useParentalControl();
-  const parentalReady = parental.status === 'ready';
+  const parentalReady = parental.status === 'ready' || parental.status === 'unconfigured';
   const editor = parentalEditor && parental.admin;
 
   const cacheScope = buildEpisodeLabelCacheScope(readModel, {

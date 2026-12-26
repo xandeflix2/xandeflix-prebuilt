@@ -87,12 +87,12 @@
     {
       "path": "src/ui/components/RecentTitles.tsx",
       "before": "88c6499979d02061717b258a9df9a4cbeadb6e44",
-      "after": "82e2ec8c3bf31f92843fd6a7f38b408e5a2f755a"
+      "after": "0c0546a94d06c6e00daf41d0030059763b87c143"
     },
     {
       "path": "src/ui/components/SearchEnrichment.tsx",
       "before": null,
-      "after": "9b8816d10cc213750deeebaa39a58266feb04d57"
+      "after": "d15d3b8ca59c3528507a87500d1cace2874dcc77"
     },
     {
       "path": "src/ui/components/SearchResults.tsx",
@@ -117,7 +117,7 @@
     {
       "path": "scripts/test-ui-refinement-04-consolidation.mjs",
       "before": null,
-      "after": "91f65f8624e4d1a6f83127a953d925415d59dd86"
+      "after": "8487cb95e75199889e7fec3bd7df76767c8506c0"
     },
     {
       "path": "scripts/test-canonical-regression.mjs",

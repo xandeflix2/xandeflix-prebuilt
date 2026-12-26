@@ -1510,6 +1510,6 @@ Consolidacao das cinco frentes de UI da branch feat/ui-refinement-04 (Continuar 
   "schema": 1,
   "gate": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
   "path": "docs/governance/authorizations/XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01.json",
-  "hash": "daf5119ae6412796adb00151047cdc2dd9348289"
+  "hash": "7fce3c4eb8a90d3f86fa351e84a771a1b2a12ca7"
 }
 ```

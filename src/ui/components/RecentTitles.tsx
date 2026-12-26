@@ -38,7 +38,7 @@ function parseSeasonEpisode(entry:RecentWatch,readModel:CatalogReadModel,loadedE
 
 export function RecentTitles({readModel,presentation='rail',onViewAll}:{readModel:CatalogReadModel;presentation?:'rail'|'collection';onViewAll?:()=>void}):React.ReactElement|null{
   const parental=useParentalControl();
-  const parentalReady=parental.status==='ready';
+  const parentalReady=parental.status==='ready' || parental.status==='unconfigured';
   const cacheScope=buildEpisodeLabelCacheScope(readModel,{
     parentalStatus:parental.status,
     lockRevision:parental.lockRevision,

@@ -128,7 +128,7 @@ check('SEARCH_ENRICHMENT_SEVEN_PARENTAL_INVARIANTS', () => {
   const enrSrc = read('src/ui/components/SearchEnrichment.tsx');
   assert(!srSrc.includes('tmdb-metadata.service'), 'SearchResults must stay free of uncontrolled TMDB imports for C126');
   assert(!srSrc.includes('related-titles.service'), 'SearchResults must stay free of uncontrolled related imports for C126');
-  assert(enrSrc.includes("parental.status === 'ready'"), 'SearchEnrichment must fail closed when parental status is not ready');
+  assert(enrSrc.includes("parental.status === 'ready' || parental.status === 'unconfigured'"), 'SearchEnrichment must allow ready/unconfigured and fail closed on loading/error');
   assert(enrSrc.includes('relatedState.scope === relatedScope'), 'SearchEnrichment must synchronously invalidate stale related items on relock/profile change');
   assert(enrSrc.includes('isAdultCatalogItem') && enrSrc.includes('canShowParentalItem'), 'SearchEnrichment must filter adult and parental-blocked items in related titles');
   assert(enrSrc.includes('controller.signal.aborted'), 'SearchEnrichment must discard stale async responses');
