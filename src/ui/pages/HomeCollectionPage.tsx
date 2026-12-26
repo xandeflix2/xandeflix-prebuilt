@@ -9,7 +9,7 @@ import { FavoriteTitles } from '../components/FavoriteTitles.tsx';
 import { useSeriesHighlights } from '../hooks/useSeriesHighlights.ts';
 import { prioritizeSeries } from '../../catalog/series-content-updates.ts';
 
-const titles = { 'favorites': 'Favoritos', 'recent-watched': 'Recentes', 'featured-movies': 'Filmes em Destaque', 'featured-series': 'Séries em Destaque' } as const;
+const titles = { 'favorites': 'Favoritos', 'recent-watched': 'Continuar Assistindo', 'featured-movies': 'Filmes em Destaque', 'featured-series': 'Séries em Destaque' } as const;
 export type HomeCollectionId = keyof typeof titles;
 export function isHomeCollectionId(value: unknown): value is HomeCollectionId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(titles, value);

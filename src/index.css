@@ -5957,3 +5957,32 @@ html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app
 html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick .home-rails-container--virtualized {
   overflow-anchor: none !important;
 }
+
+
+/* Continuar Assistindo — Horizontal 16:9 cards on Tablet, Fire TV, Android TV & Desktop (Phone keeps vertical poster). */
+#root .app-shell:not(.app-shell--phone) .recent-titles .media-card.media-card--horizontal {
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+  flex: 0 0 260px !important;
+  height: auto !important;
+}
+#root .app-shell--fire-stick .recent-titles .media-card.media-card--horizontal,
+#root .app-shell--television .recent-titles .media-card.media-card--horizontal,
+#root .app-shell--android-tv .recent-titles .media-card.media-card--horizontal {
+  width: 230px !important;
+  min-width: 230px !important;
+  max-width: 230px !important;
+  flex: 0 0 230px !important;
+}
+#root .app-shell:not(.app-shell--phone) .recent-titles .media-card.media-card--horizontal .media-card-poster-wrapper {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+}
+#root .app-shell:not(.app-shell--phone) .recent-titles .media-card.media-card--horizontal .media-card-poster {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}

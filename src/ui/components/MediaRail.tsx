@@ -30,6 +30,7 @@ interface MediaRailProps {
   onRequestNext?:()=>Promise<void>;
   moreAvailable?:boolean;
   enlargedDpad?:boolean;
+  horizontal?:boolean;
   expansionContext?:'home'|'movies'|'series';
 }
 
@@ -43,7 +44,7 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
   onViewAll: _onViewAll,
   onViewAllFocus: _onViewAllFocus,
   startupArtworkCount = 0,
-  virtualized=false,onApproachEnd,onRequestNext,moreAvailable=false,expansionContext,enlargedDpad=false,
+  virtualized=false,onApproachEnd,onRequestNext,moreAvailable=false,expansionContext,enlargedDpad=false,horizontal=false,
 }) {
   const parental = useParentalControl();
   items = useMemo(() => items.filter(canShowParentalItem), [items, parental.revision]);
@@ -147,7 +148,7 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
         ...orderedItems.slice(window.start,window.end).map((item, offset) => {
           const index=window.start+offset;return (
           <MediaCard key={getItemKey?getItemKey(item):item.id} item={item} onClick={onItemClick} prepareArtwork={preparation.prepare}
-            railIndex={virtualized?index:undefined} startupArtwork={index < Math.min(8, startupArtworkCount)} />
+            railIndex={virtualized?index:undefined} startupArtwork={index < Math.min(8, startupArtworkCount)} horizontal={horizontal} />
         );}),
         ...(window.end<orderedItems.length?[<div key="virtual-after" className="rail-virtual-spacer" aria-hidden="true" style={{'--rail-spacer-count':orderedItems.length-window.end} as React.CSSProperties}/>]:[])]}
       </div>

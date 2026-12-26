@@ -20,6 +20,7 @@ interface MediaCardProps {
   prepareArtwork?: boolean;
   startupArtwork?: boolean;
   railIndex?: number;
+  horizontal?: boolean;
 }
 
 export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
@@ -32,6 +33,7 @@ export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
   startupArtwork=false,
   parentalEditor=false,
   railIndex,
+  horizontal=false,
 }) {
   const parental = useParentalControl();
   const badge = useContentBadge(item.kind, item.title);
@@ -52,9 +54,9 @@ export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
     <button
       ref={ref}
       type="button"
-      className={`focusable-item media-card ${className}`}
+      className={`focusable-item media-card ${horizontal ? 'media-card--horizontal ' : ''}${className}`}
       onClick={event=>{event?.currentTarget?.dispatchEvent(new CustomEvent('xandeflix:card-leave',{bubbles:true}));onClick(item);}}
-      onFocus={event=>{const uri=displayArtworkUri(posterUri,'poster');if(uri)void loadImage(uri,true);onFocus?.();event?.currentTarget?.dispatchEvent(new CustomEvent('xandeflix:card-focus',{bubbles:true,detail:{item}}));}}
+      onFocus={event=>{const uri=displayArtworkUri(horizontal?(item.backdropUri||posterUri):posterUri,horizontal?'backdrop':'poster');if(uri)void loadImage(uri,true);onFocus?.();event?.currentTarget?.dispatchEvent(new CustomEvent('xandeflix:card-focus',{bubbles:true,detail:{item}}));}}
       onBlur={event=>event.currentTarget.dispatchEvent(new CustomEvent('xandeflix:card-leave',{bubbles:true}))}
       aria-label={`${item.title}${item.yearFormatted ? ` (${item.yearFormatted})` : ''} - ${item.kind === 'movie' ? 'Filme' : 'Série'}${badge ? ` - ${badge}` : ''}`}
       data-startup-artwork={startupArtwork || undefined}
@@ -63,11 +65,19 @@ export const MediaCard = React.memo<MediaCardProps>(function MediaCard({
       data-card-preview-identity={`${item.kind}:${item.id}:${item.externalIds?.tmdbId||''}:${item.title}:${item.yearFormatted||''}`}
     >
       <div className="media-card-poster-wrapper">
-        <Artwork uri={posterUri} title={item.title} kind="poster" className="media-card-poster"
-          prepare={prepareArtwork}
-          startup={startupArtwork}
-          identity={{ kind: item.kind, title: item.title, year: item.yearFormatted, tmdbId: item.externalIds?.tmdbId,
-            ...(item.kind === 'series' ? artworkCategoryContext(item.categoryLabels, item.hasEpisodes) : {}) }} />
+        {horizontal ? (
+          <Artwork uri={item.backdropUri} fallbackUri={posterUri} title={item.title} kind="backdrop" tmdbBackdropOnly className="media-card-poster"
+            prepare={prepareArtwork}
+            startup={startupArtwork}
+            identity={{ kind: item.kind, title: item.title, year: item.yearFormatted, tmdbId: item.externalIds?.tmdbId,
+              ...(item.kind === 'series' ? artworkCategoryContext(item.categoryLabels, item.hasEpisodes) : {}) }} />
+        ) : (
+          <Artwork uri={posterUri} title={item.title} kind="poster" className="media-card-poster"
+            prepare={prepareArtwork}
+            startup={startupArtwork}
+            identity={{ kind: item.kind, title: item.title, year: item.yearFormatted, tmdbId: item.externalIds?.tmdbId,
+              ...(item.kind === 'series' ? artworkCategoryContext(item.categoryLabels, item.hasEpisodes) : {}) }} />
+        )}
         {showKindBadge && <span className="media-card-kind-badge">{item.kind==='movie'?'Filme':'Série'}</span>}
         {item.yearFormatted && <div className={`media-card-year${badge ? ' media-card-year--with-new' : ''}`}>{item.yearFormatted}</div>}
         {badge && <span className="media-card-new-badge" aria-hidden="true">{badge}</span>}
