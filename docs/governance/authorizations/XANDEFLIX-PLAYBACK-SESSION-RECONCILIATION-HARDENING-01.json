@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Harden C9 playback session close reconciliation fail-closed: require functional RPC confirmation (success===true, status CLOSED, matching sessionId), reject negative/null/invalid and late unconfirmed responses, preserve pending closes when remote client unavailable, prohibit local fallback bypassing remote pending sessions, eliminate silent pendingCloseSessions.shift() discard, and serialize concurrent acquire/close operations.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Corrige vulnerabilidades de reconciliacao de sessoes concorrentes C9 em playback-session.service.ts mantendo zero duplicidade de sessoes em dispositivos fisicos.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-playback-session-reconciliation-hardening.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_PLAYBACK_SESSION_RECONCILIATION_HARDENING_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_PLAYBACK_SESSION_RECONCILIATION",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/control-plane/client/playback-session.service.ts": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01"
+  },
+  "changes": [
+    {
+      "path": "src/control-plane/client/playback-session.service.ts",
+      "before": "e1985054a2f0f28a2bacddafdba713c617bb0ccf",
+      "after": "8853d62641857c38ef11c3732fc9970c315397c6"
+    },
+    {
+      "path": "scripts/test-playback-session-reconciliation-hardening.mjs",
+      "before": null,
+      "after": "018bb10ed78cb99abb73f9c114ac33fcc95ef8bd"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "4e9579a4a3a91f95f12a1822acc0c1e8291586a5",
+      "after": "7d587cf96c7ba799097f6ac6dc4124799d79c0b2"
+    }
+  ]
+}

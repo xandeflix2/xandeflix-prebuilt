@@ -1484,3 +1484,18 @@ Correcao cirurgica de falha `NEXT_EPISODE_FAILED` por timeout de 30s na troca de
   "hash": "dc42d874c4dfba434f8fcc0af4240ef6583d5515"
 }
 ```
+
+
+## Emenda aprovada XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01 - 2026-12-26
+
+Hardening de seguranca da reconciliacao de sessoes C9 em `playback-session.service.ts`: confirmacao funcional estrita do RPC de encerramento, rejeicao fail-closed de respostas negativas/nulas/invalidas e tardias, preservacao de pendencias sem cliente remoto, proibicao de fallback local com pendencia remota, remocao de `pendingCloseSessions.shift()` e serializacao concorrente (`testChangesReviewed=true`).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01.json",
+  "hash": "c56821f325aa61cd314a411bc36c436f7af43da1"
+}
+```
