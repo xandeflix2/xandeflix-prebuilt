@@ -40,6 +40,7 @@ import { sanitizePlaybackUriForLog } from './playback-redaction.ts';
 import { getAuthorizedPlaybackSessionGuard } from '../control-plane/client/playback-session.service.ts';
 import { bootTelemetry } from '../diagnostics/boot-telemetry.ts';
 import { armCastAuthorization,stopGoogleCast } from './google-cast.ts';
+import { getEnrichedEpisodeTitle } from '../ui/episode-display-title.ts';
 import { NativeAndroidPlayer } from './native-android-player.bridge.ts';
 import {watchHistory,WatchHistory,watchFingerprint} from './watch-history.ts';
 import { isAdultCatalogItem } from './content-adult-policy.ts';
@@ -211,8 +212,11 @@ export class PlaybackService {
       // 4. Resolver requisição direta
       await this.history.syncNativeProgress();
       const fingerprint = watchFingerprint('movie', movie);
+      const movieDisplayTitle = movie.year && !movie.title.includes(String(movie.year))
+        ? `${movie.title} (${movie.year})`
+        : movie.title;
       const resolvedRequest = await this.resolveStream(streamRef, {
-        title: movie.title,
+        title: movieDisplayTitle,
         startPositionMs: options?.startPositionMs ?? this.history.savedPosition('movie', movieId, fingerprint),
       });
 
@@ -366,9 +370,10 @@ export class PlaybackService {
       this.updateSession({ streamRefId: streamRef.id });
 
       // 4. Resolver requisição direta
+      const displayEpisodeTitle = getEnrichedEpisodeTitle(episode.id) || episode.title;
       const title = series
-        ? `${series.title} — EP ${episode.episodeNumber}: ${episode.title}`
-        : episode.title;
+        ? `${series.title} — EP ${episode.episodeNumber}: ${displayEpisodeTitle}`
+        : displayEpisodeTitle;
 
       await this.history.syncNativeProgress();
       assertActive();

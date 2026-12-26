@@ -10,6 +10,8 @@ export interface RelatedGenreContext {
   genresFor: (candidate: Title) => readonly string[];
   similarRankFor?: (candidate: Title) => number | undefined;
   requireSameCategoryWhenNotSimilar?: boolean;
+  prioritizeFranchise?: boolean;
+  requirePrimaryGenreWhenNotSimilar?: boolean;
 }
 export const RELATED_TITLE_LIMIT = 20;
 export function relatedTitleScore(reference: Title, candidate: Title, context?: RelatedGenreContext): number {
@@ -17,6 +19,12 @@ export function relatedTitleScore(reference: Title, candidate: Title, context?: 
   const refCats = new Set(reference.categoryIds || []);
   const sharedCats = (candidate.categoryIds || []).filter(id => refCats.has(id)).length;
   if (context) {
+    if (context.prioritizeFranchise) {
+      const refFranchise = franchiseKey(reference.title);
+      if (refFranchise && refFranchise.length >= 3 && franchiseKey(candidate.title) === refFranchise) {
+        return 20000 + (sharedCats > 0 ? 500 : 0);
+      }
+    }
     const similarRank = context.similarRankFor ? context.similarRankFor(candidate) : undefined;
     if (similarRank !== undefined) {
       return 10000 - Math.min(similarRank, 4000) + (sharedCats > 0 ? 500 : 0);
@@ -25,8 +33,14 @@ export function relatedTitleScore(reference: Title, candidate: Title, context?: 
       return 0;
     }
     const key = (s: string) => s.trim().toLocaleLowerCase('pt-BR');
-    const wanted = new Set(context.referenceGenres.map(key).filter(g => g && g !== 'geral'));
-    const genreOverlap = new Set(context.genresFor(candidate).map(key).filter(g => wanted.has(g))).size;
+    const orderedWanted = context.referenceGenres.map(key).filter(g => g && g !== 'geral');
+    const wanted = new Set(orderedWanted);
+    const candidateGenres = context.genresFor(candidate).map(key).filter(g => g && g !== 'geral');
+    if (context.requirePrimaryGenreWhenNotSimilar && orderedWanted.length > 0) {
+      const primaryGenre = orderedWanted[0];
+      if (!candidateGenres.includes(primaryGenre)) return 0;
+    }
+    const genreOverlap = new Set(candidateGenres.filter(g => wanted.has(g))).size;
     if (genreOverlap > 0) return genreOverlap * 100 + sharedCats * 25;
     return context.requireSameCategoryWhenNotSimilar && sharedCats > 0 ? sharedCats * 25 : 0;
   }

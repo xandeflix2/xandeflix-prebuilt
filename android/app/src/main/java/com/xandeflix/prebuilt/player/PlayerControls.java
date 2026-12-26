@@ -65,10 +65,72 @@ final class PlayerControls {
         }
     }
 
+    private static boolean isGenericEpisodeName(String epName, String seriesName) {
+        if (epName == null) return true;
+        String clean = epName.trim();
+        if (clean.isEmpty()) return true;
+        String lower = clean.toLowerCase(java.util.Locale.ROOT);
+        if (lower.matches("^(?:ep\\.?|epis[oó]dio|episode)?\\s*\\d+$")) return true;
+        if (lower.matches("^s\\d{1,2}\\s*e\\d{1,3}$")) return true;
+        if (lower.matches("^t\\d{1,2}[:\\s-]*e\\d{1,3}$")) return true;
+        if (seriesName != null && !seriesName.trim().isEmpty()) {
+            String sLower = seriesName.trim().toLowerCase(java.util.Locale.ROOT);
+            if (lower.equals(sLower)) return true;
+            if (lower.startsWith(sLower)) {
+                String tail = lower.substring(sLower.length()).replaceAll("^[\\s:\\-—·]+", "").trim();
+                if (tail.isEmpty() || tail.matches("^(?:s\\d{1,2}\\s*e\\d{1,3}|t\\d{1,2}[:\\s-]*e\\d{1,3}|(?:ep\\.?|epis[oó]dio|episode)\\s*\\d+)$")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     void bind(String title, String kind, JSONObject context) {
         episodes="series".equals(kind)?context:null;
-        String prefix=episodes!=null?"T"+episodes.optInt("seasonNumber")+":E"+episodes.optInt("episodeNumber")+"  ":"";
-        ((TextView)view.findViewById(R.id.player_title)).setText(prefix+title);
+        String safeTitle = title != null ? title.trim() : "";
+        String line1 = safeTitle;
+        String line2 = "";
+        if (episodes != null) {
+            int seasonNum = episodes.optInt("seasonNumber", 0);
+            int epNum = episodes.optInt("episodeNumber", 0);
+            String seriesName = safeTitle;
+            String epName = "";
+            int sep = safeTitle.indexOf(" — EP ");
+            if (sep > 0) {
+                seriesName = safeTitle.substring(0, sep).trim();
+                String rest = safeTitle.substring(sep + 6).trim();
+                int colon = rest.indexOf(':');
+                epName = colon >= 0 ? rest.substring(colon + 1).trim() : rest;
+            }
+            line1 = seriesName.isEmpty() ? safeTitle : seriesName;
+            boolean hasRealEpName = !isGenericEpisodeName(epName, line1);
+            if (hasRealEpName) {
+                if (seasonNum > 0 && epNum > 0) {
+                    line2 = "T" + seasonNum + ":E" + epNum + " · " + epName;
+                } else {
+                    line2 = epName;
+                }
+            } else if (seasonNum > 0 && epNum > 0) {
+                line2 = "Temporada " + seasonNum + " · Episódio " + epNum;
+            } else if (epNum > 0) {
+                line2 = "Episódio " + epNum;
+            }
+        } else {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)\\s*\\(((?:19|20)\\d{2})\\)\\s*$").matcher(safeTitle);
+            if (m.matches()) {
+                String cleanName = m.group(1) != null ? m.group(1).trim() : "";
+                String yr = m.group(2) != null ? m.group(2).trim() : "";
+                if (!cleanName.isEmpty()) line1 = cleanName;
+                line2 = yr;
+            }
+        }
+        ((TextView)view.findViewById(R.id.player_title)).setText(line1);
+        TextView sub = view.findViewById(R.id.player_subtitle);
+        if (sub != null) {
+            sub.setText(line2);
+            sub.setVisibility(line2.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         view.findViewById(R.id.player_episodes).setVisibility(episodes!=null?View.VISIBLE:View.GONE);
         view.findViewById(R.id.player_next).setVisibility(hasNext()?View.VISIBLE:View.GONE);
         updateTracks();
@@ -109,7 +171,7 @@ final class PlayerControls {
     }
     private void setLocked(boolean value) {
         locked=value;
-        for(int id:new int[]{R.id.player_back,R.id.player_title,R.id.player_cast_slot,R.id.player_center,R.id.player_bottom,R.id.player_brightness})view.findViewById(id).setVisibility(value?View.INVISIBLE:View.VISIBLE);
+        for(int id:new int[]{R.id.player_back,R.id.player_title_group,R.id.player_cast_slot,R.id.player_center,R.id.player_bottom,R.id.player_brightness})view.findViewById(id).setVisibility(value?View.INVISIBLE:View.VISIBLE);
         ((Button)view.findViewById(R.id.player_lock)).setText(value?"Desbloquear":"Bloquear");
         view.setControllerShowTimeoutMs(value?0:NativePlayerActivity.AUTO_HIDE_CONTROLLER_MS);
         view.showController();

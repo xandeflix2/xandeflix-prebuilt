@@ -1484,3 +1484,18 @@ Correcao cirurgica de falha `NEXT_EPISODE_FAILED` por timeout de 30s na troca de
   "hash": "dc42d874c4dfba434f8fcc0af4240ef6583d5515"
 }
 ```
+
+
+## Emenda aprovada XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01 - 2026-12-26
+
+Consolidacao das cinco frentes de UI da branch feat/ui-refinement-04 (Continuar Assistindo com temporada/episodio, cache isolado/limitado e indicador de carregamento com guarda anti-duplicidade; cards 2:1 de categorias no smartphone; pesquisa com backdrops TMDB, metadados e titulos relacionados com separacao arquitetural C126 em SearchEnrichment.tsx; cabecalho em 2 linhas do player nativo com mapa imutavel episode-display-title.ts) e suite dedicada de regressao (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01.json",
+  "hash": "80e7ad6bdf3daa7ae12cbdb96c1100d33de37dc0"
+}
+```
