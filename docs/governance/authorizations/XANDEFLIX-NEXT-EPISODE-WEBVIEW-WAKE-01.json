@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Fix background WebView suspension on next-episode transition, harden C9 closeSession timeout/reconciliation fail-closed, rename Recentes to Continuar Assistindo with horizontal 16:9 cards on Tablet/FireTV/AndroidTV/Desktop and vertical cards on Smartphone, and add dedicated regression suite.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Corrige falha real NEXT_EPISODE_FAILED por timeout de 30s com WebView suspenso em reproducao longa e ajusta layout de Continuar Assistindo no Tablet/FireTV/AndroidTV preservando vertical no Smartphone.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-next-episode-webview-wake-and-continue-watching.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_NEXT_EPISODE_WEBVIEW_WAKE_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_EPISODE_TRANSITION_AND_CONTINUE_WATCHING",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "android/app/src/main/java/com/xandeflix/prebuilt/player/NativeAndroidPlayerPlugin.java": "TABLET-PIP-LIVE-01-VALIDATION",
+    "src/ui/components/RecentTitles.tsx": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/pages/HomeCollectionPage.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/components/MediaRail.tsx": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+    "src/ui/components/MediaCard.tsx": "CANON-01-ACTOR-PROFILE",
+    "src/index.css": "XANDEFLIX-CONSOLIDATED-UI-AND-PRODUCTION-ALIGNMENT-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-CONSOLIDATED-UI-AND-PRODUCTION-ALIGNMENT-01"
+  },
+  "changes": [
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/player/NativeAndroidPlayerPlugin.java",
+      "before": "1cd1bd533481f0fed61034743e2f5735318e279d",
+      "after": "f8c4f430c2048442d7fe5d52dc7d3933d8415101"
+    },
+    {
+      "path": "src/control-plane/client/playback-session.service.ts",
+      "before": "6627a2daef745315d6fe6be4ad542a259ab317bc",
+      "after": "e1985054a2f0f28a2bacddafdba713c617bb0ccf"
+    },
+    {
+      "path": "src/playback/playback.service.ts",
+      "before": "0a9c32d3600bfe3667e37c881cd6b8ef0e63dad4",
+      "after": "a834b818845efa92a0bba7b249c41d17a63b52cd"
+    },
+    {
+      "path": "src/ui/components/RecentTitles.tsx",
+      "before": "89b5e09a03264c1bfe14685fb1bc77f5a89b8e6a",
+      "after": "88c6499979d02061717b258a9df9a4cbeadb6e44"
+    },
+    {
+      "path": "src/ui/pages/HomeCollectionPage.tsx",
+      "before": "aa600c33796e93b2a7f8f3b6d34b2bc13859fc7d",
+      "after": "328b5a7de90a482a25d38eaada5fd8c9a5380b61"
+    },
+    {
+      "path": "src/ui/components/MediaRail.tsx",
+      "before": "021773ed0bec8a0b0868f8ffb8b3e2fadcf63995",
+      "after": "d19e47d3cb46dd10b517ac556ca500f4c6027c13"
+    },
+    {
+      "path": "src/ui/components/MediaCard.tsx",
+      "before": "0fb153dcc2fe6aaf590ec65e117af45d6bffc0c3",
+      "after": "8aa0e2b6d14760277d4cea3250a8208d4d6a5a6e"
+    },
+    {
+      "path": "src/index.css",
+      "before": "323abf82f3ffd959091aea49ca664ed37e80dd4d",
+      "after": "acff429b13d23fb14070cd65840659b9edc88fb8"
+    },
+    {
+      "path": "scripts/test-next-episode-webview-wake-and-continue-watching.mjs",
+      "before": null,
+      "after": "dda6e18095c5209e5ecba196b18786559fbce608"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "14dce4ca4ad3c81a84fbc8cd6cdaf226cb836de0",
+      "after": "4e9579a4a3a91f95f12a1822acc0c1e8291586a5"
+    }
+  ]
+}

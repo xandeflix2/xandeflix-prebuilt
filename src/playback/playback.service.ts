@@ -376,7 +376,7 @@ export class PlaybackService {
       const resolvedRequest = await this.resolveStream(streamRef, {
         title,
         startPositionMs: options?.startPositionMs ?? this.history.savedPosition('series', seriesId, fingerprint, episodeId),
-      }, () => run === this.episodeRun);
+      }, () => run === this.episodeRun, !replacement);
       assertActive();
 
       // 5. Iniciar player nativo
@@ -402,13 +402,14 @@ export class PlaybackService {
     streamRef: StreamRef,
     options?: { title?: string; startPositionMs?: number },
     isCurrent?: () => boolean,
+    allowForceRefresh = true,
   ): Promise<ResolvedPlaybackRequest> {
     const hasDirectUrl = Boolean(streamRef.directStreamUrl);
 
     // Lazy resolution: se o contexto não está disponível, consultar o provider
     if (!hasDirectUrl && this.contextProvider) {
       const resolved = await this.contextProvider.resolve({
-        forceRefresh: Boolean(this.runtimeContext),
+        forceRefresh: allowForceRefresh && Boolean(this.runtimeContext),
       });
       this.runtimeContext = resolved;
     }

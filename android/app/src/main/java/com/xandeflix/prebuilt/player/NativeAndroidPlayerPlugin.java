@@ -1174,6 +1174,29 @@ public class NativeAndroidPlayerPlugin extends Plugin {
                 +" uptime="+android.os.SystemClock.uptimeMillis());
         JSObject payload=new JSObject();payload.put("playbackId",playbackId);payload.put("requestId",requestId);payload.put("reason",reason);
         if(episodeId!=null)payload.put("episodeId",episodeId);
+        try {
+            android.app.Activity activity = plugin.getActivity();
+            if (activity != null && (activity.isFinishing() || activity.isDestroyed())) {
+                return;
+            }
+            com.getcapacitor.Bridge bridge = plugin.getBridge();
+            android.webkit.WebView webView = bridge != null ? bridge.getWebView() : null;
+            if (webView != null) {
+                webView.post(() -> {
+                    try {
+                        android.app.Activity currentActivity = plugin.getActivity();
+                        if (currentActivity != null && (currentActivity.isFinishing() || currentActivity.isDestroyed())) {
+                            return;
+                        }
+                        webView.dispatchWindowVisibilityChanged(android.view.View.VISIBLE);
+                        webView.onResume();
+                        webView.resumeTimers();
+                    } catch (Exception ignored) {}
+                    try { plugin.notifyListeners("episodeNavigation", payload); } catch (Exception ignored) {}
+                });
+                return;
+            }
+        } catch (Exception ignored) {}
         try{plugin.notifyListeners("episodeNavigation",payload);}catch(Exception ignored){}
     }
     @PluginMethod public void cancelEpisodeNavigation(PluginCall call) {

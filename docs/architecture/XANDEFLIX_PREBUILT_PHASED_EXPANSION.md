@@ -1470,3 +1470,17 @@ Consolidacao nominal de encerramento dos 9 blocos desde `c0ff72c5` (alinhamento 
   "hash": "62f70ecb503682f540a8c86be2c7768c7f8bba63"
 }
 ```
+
+## Emenda aprovada XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01 - 2026-12-26
+
+Correcao cirurgica de falha `NEXT_EPISODE_FAILED` por timeout de 30s na troca de episodio apos reproducao longa (wake de WebView com guarda de ciclo de vida em `notifyEpisodeNavigation`, timeout de 8s com reconciliacao fail-closed em `closeSession`/`acquireSession` e reuso de contexto de fonte valido durante transicao de episodio), renomeacao de `Recentes` para `Continuar Assistindo` com cards horizontais 16:9 em Tablet/Fire TV/Android TV/Desktop e verticais no Smartphone, e suite deterministica de regressao (`testChangesReviewed=true`).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01.json",
+  "hash": "dc42d874c4dfba434f8fcc0af4240ef6583d5515"
+}
+```

@@ -9,12 +9,14 @@ import {CatalogGrid} from './CatalogGrid.tsx';
 import {getClientBootstrapService} from '../../bootstrap/client.ts';
 import {resolveRecentTitleBindings} from '../recent-title-resolution.ts';
 import {isAdultCatalogItem} from '../../playback/content-adult-policy.ts';
+import {usePhoneLayout} from '../hooks/usePhoneLayout.ts';
 
 export function RecentTitles({readModel,presentation='rail',onViewAll}:{readModel:CatalogReadModel;presentation?:'rail'|'collection';onViewAll?:()=>void}):React.ReactElement|null{
   const [records,setRecords]=useState(()=>watchHistory.list());
   const [resolved,setResolved]=useState<CatalogItemViewModel[]>([]);
   const [status,setStatus]=useState('');const [busy,setBusy]=useState(false);
   const [resolving,setResolving]=useState(records.length>0);
+  const isPhone=usePhoneLayout();
   const limit=presentation==='collection'?60:20;
   const resumeEntries=useRef(new Map<string,RecentWatch>());
   useEffect(()=>watchHistory.subscribe(()=>setRecords(watchHistory.list())),[]);
@@ -43,12 +45,12 @@ export function RecentTitles({readModel,presentation='rail',onViewAll}:{readMode
     }catch{setStatus('Não foi possível retomar este conteúdo na fonte atual.');}finally{setBusy(false);}
   };
   if(!resolved.length && presentation==='rail')return null;
-  return <section className="recent-titles" aria-label="Recentes" aria-busy={busy}>
+  return <section className="recent-titles" aria-label="Continuar Assistindo" aria-busy={busy}>
     {presentation==='collection'
       ? <CatalogGrid items={resolved} onItemClick={item=>{void resume(item);}} autoLoadMore
           getItemKey={item=>`${item.kind}:${item.id}`}
           emptyMessage={resolving?'Carregando títulos recentes…':'Nenhum título recente disponível no catálogo atual.'}/>
-      : <MediaRail enlargedDpad id="rail-recent-watched" title="Recentes" items={resolved} preserveOrder onItemClick={item=>{void resume(item);}} onViewAll={onViewAll}/>}
+      : <MediaRail enlargedDpad={isPhone} horizontal={!isPhone} id="rail-recent-watched" title="Continuar Assistindo" items={resolved} preserveOrder onItemClick={item=>{void resume(item);}} onViewAll={onViewAll}/>}
     {status && <p role="status" aria-live="polite">{status}</p>}
   </section>;
 }

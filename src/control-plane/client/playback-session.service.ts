@@ -37,14 +37,121 @@ export interface ActivePlaybackSessionInfo {
 
 export type PlaybackTerminationHandler = (reason: string, code?: string) => void;
 
+interface PendingCloseSession {
+  sessionId: string;
+  deviceId: string;
+  sessionToken: string;
+  closeReason: string;
+}
+
 export class PlaybackSessionService {
   private activeSession: ActivePlaybackSessionInfo | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private terminationCallbacks = new Set<PlaybackTerminationHandler>();
   private preferLocalEngine: boolean = false;
+  private closeSessionTimeoutMs: number = 8000;
+  private pendingCloseSessions: PendingCloseSession[] = [];
+  private rpcClientOverride: { rpc: (fn: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }> } | null = null;
 
-  constructor(options?: { preferLocalEngine?: boolean }) {
+  constructor(options?: {
+    preferLocalEngine?: boolean;
+    closeSessionTimeoutMs?: number;
+    rpcClientOverride?: { rpc: (fn: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }> };
+  }) {
     this.preferLocalEngine = options?.preferLocalEngine ?? false;
+    if (typeof options?.closeSessionTimeoutMs === 'number' && options.closeSessionTimeoutMs > 0) {
+      this.closeSessionTimeoutMs = options.closeSessionTimeoutMs;
+    }
+    this.rpcClientOverride = options?.rpcClientOverride ?? null;
+  }
+
+  getPendingCloseCount(): number {
+    return this.pendingCloseSessions.length;
+  }
+
+  private getRpcClient() {
+    return this.rpcClientOverride ?? getSupabaseBrowserClient();
+  }
+
+  private enqueuePendingClose(entry: PendingCloseSession): void {
+    if (this.pendingCloseSessions.some((s) => s.sessionId === entry.sessionId)) return;
+    this.pendingCloseSessions.push(entry);
+    if (this.pendingCloseSessions.length > 4) {
+      this.pendingCloseSessions.shift();
+    }
+  }
+
+  private clearPendingClose(sessionId: string): void {
+    this.pendingCloseSessions = this.pendingCloseSessions.filter((s) => s.sessionId !== sessionId);
+  }
+
+  async reconcilePendingCloses(timeoutMs?: number): Promise<boolean> {
+    if (this.pendingCloseSessions.length === 0) return true;
+    const client = this.getRpcClient();
+    if (!client) {
+      this.pendingCloseSessions = [];
+      return true;
+    }
+    const effectiveTimeout = timeoutMs ?? Math.min(this.closeSessionTimeoutMs, 4000);
+    const snapshot = [...this.pendingCloseSessions];
+    for (const entry of snapshot) {
+      const result = await this.invokeCloseRpcWithTimeout(client, entry, effectiveTimeout);
+      if (result.confirmed) {
+        this.clearPendingClose(entry.sessionId);
+      }
+    }
+    return this.pendingCloseSessions.length === 0;
+  }
+
+  private async invokeCloseRpcWithTimeout(
+    client: { rpc: (fn: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }> },
+    entry: PendingCloseSession,
+    timeoutMs: number
+  ): Promise<{ confirmed: boolean; response: DeviceClosePlaybackSessionResponse }> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const rpcPromise = Promise.resolve(
+        client.rpc('rpc_device_close_playback_session', {
+          p_session_id: entry.sessionId,
+          p_device_id: entry.deviceId,
+          p_session_token: entry.sessionToken,
+          p_close_reason: entry.closeReason,
+        })
+      );
+      void rpcPromise.then(
+        (res) => {
+          if (!res?.error) this.clearPendingClose(entry.sessionId);
+        },
+        () => {}
+      );
+      const timeoutPromise = new Promise<{ data: null; error: { message: string } }>((resolve) => {
+        timeoutId = setTimeout(() => resolve({ data: null, error: { message: 'CLOSE_SESSION_TIMEOUT' } }), timeoutMs);
+      });
+      const { data, error } = await Promise.race([rpcPromise, timeoutPromise]);
+      if (error) {
+        return {
+          confirmed: false,
+          response: {
+            success: false,
+            code: error.message === 'CLOSE_SESSION_TIMEOUT' ? 'CLOSE_SESSION_TIMEOUT' : 'RPC_EXECUTION_ERROR',
+            message: error.message || 'Falha ao encerrar sessão.',
+          },
+        };
+      }
+      this.clearPendingClose(entry.sessionId);
+      return { confirmed: true, response: data as DeviceClosePlaybackSessionResponse };
+    } catch (err: unknown) {
+      return {
+        confirmed: false,
+        response: {
+          success: false,
+          code: 'NETWORK_ERROR',
+          message: err instanceof Error ? err.message : 'Falha ao comunicar encerramento de sessão.',
+        },
+      };
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
 
   setPreferLocalEngine(prefer: boolean): void {
@@ -87,7 +194,7 @@ export class PlaybackSessionService {
     }
 
     // 2. Caminho remoto via Supabase RPC
-    const client = getSupabaseBrowserClient();
+    const client = this.getRpcClient();
     if (!client) {
       // Fallback gracioso para engine local se cliente supabase não inicializado
       const engine = getControlPlaneEngine();
@@ -104,6 +211,17 @@ export class PlaybackSessionService {
         };
       }
       return res;
+    }
+
+    if (this.pendingCloseSessions.length > 0) {
+      const reconciled = await this.reconcilePendingCloses();
+      if (!reconciled) {
+        return {
+          success: false,
+          code: 'PREVIOUS_SESSION_CLOSE_INDETERMINATE',
+          message: 'Não foi possível confirmar o encerramento da sessão anterior antes de abrir uma nova sessão.',
+        };
+      }
     }
 
     try {
@@ -215,7 +333,7 @@ export class PlaybackSessionService {
       });
     }
 
-    const client = getSupabaseBrowserClient();
+    const client = this.getRpcClient();
     if (!client) {
       const engine = getControlPlaneEngine();
       return engine.closePlaybackSession({
@@ -226,30 +344,17 @@ export class PlaybackSessionService {
       });
     }
 
-    try {
-      const { data, error } = await client.rpc('rpc_device_close_playback_session', {
-        p_session_id: current.sessionId,
-        p_device_id: current.deviceId,
-        p_session_token: current.sessionToken,
-        p_close_reason: closeReason,
-      });
-
-      if (error) {
-        return {
-          success: false,
-          code: 'RPC_EXECUTION_ERROR',
-          message: error.message,
-        };
-      }
-
-      return data as DeviceClosePlaybackSessionResponse;
-    } catch (err: unknown) {
-      return {
-        success: false,
-        code: 'NETWORK_ERROR',
-        message: err instanceof Error ? err.message : 'Falha ao comunicar encerramento de sessão.',
-      };
+    const entry: PendingCloseSession = {
+      sessionId: current.sessionId,
+      deviceId: current.deviceId,
+      sessionToken: current.sessionToken,
+      closeReason,
+    };
+    const { confirmed, response } = await this.invokeCloseRpcWithTimeout(client, entry, this.closeSessionTimeoutMs);
+    if (!confirmed) {
+      this.enqueuePendingClose(entry);
     }
+    return response;
   }
 
   /**
