@@ -51,58 +51,153 @@ export const Header: React.FC<HeaderProps> = ({
   catalogVersion,
   primeTvLayout = false,
 }) => {
+  const topNavRef = React.useRef<HTMLElement | null>(null);
+  const overlayOpenRef = React.useRef(false);
+  const overlayOpenedScrollYRef = React.useRef(0);
+  const openOverlayRef = React.useRef<(() => void) | null>(null);
+  const closeOverlayRef = React.useRef<(() => void) | null>(null);
+
+  const isLiveView = currentView === 'live';
+  const isBrowseTopNavView = currentView === 'home' || currentView === 'movies' || currentView === 'series' || currentView === 'adult';
+  const isInternalTopNavHidden = !isBrowseTopNavView && !isLiveView;
+
   React.useEffect(() => {
-    if (!primeTvLayout || typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (!primeTvLayout || isLiveView || typeof window === 'undefined' || typeof document === 'undefined') return;
     let rafId = 0;
-    let lastDarken = -1;
-    let cachedFadeDistance = 320;
+    let lastOffset = Number.NaN;
+    let lastScrolledAttr = '';
     const shell = document.querySelector<HTMLElement>('.app-shell--prime-tv');
-    const topNav = shell?.querySelector<HTMLElement>('.tv-top-nav') || null;
+    const topNav = topNavRef.current || shell?.querySelector<HTMLElement>('.tv-top-nav') || null;
     const appContent = shell?.querySelector<HTMLElement>(':scope > .app-content') || null;
-    const refreshFadeDistance = () => {
-      const page = appContent?.querySelector<HTMLElement>('.page-container');
-      const rawHalo = page?.style.getPropertyValue('--artwork-halo-height') || '';
-      const parsedHalo = Number.parseFloat(rawHalo);
-      cachedFadeDistance = Number.isFinite(parsedHalo) && parsedHalo > 120
-        ? Math.max(200, parsedHalo * 0.65)
-        : 320;
+
+    const getScrollY = () => Math.max(
+      window.scrollY || 0,
+      document.documentElement.scrollTop || 0,
+      appContent?.scrollTop || 0,
+    );
+
+    const applyScrolledState = (scrollY: number) => {
+      if (!topNav) return;
+      if (isInternalTopNavHidden) {
+        if (lastOffset !== 0) {
+          lastOffset = 0;
+          topNav.style.setProperty('--tv-top-nav-offset', '0px');
+        }
+        if (lastScrolledAttr !== '') {
+          lastScrolledAttr = '';
+          delete topNav.dataset.topNavScrolled;
+        }
+        return;
+      }
+      const navH = Math.max(32, topNav.offsetHeight || 41);
+      const isScrolledAway = scrollY >= navH;
+      const offset = isScrolledAway ? -(navH + 6) : (scrollY <= 0.5 ? 0 : -Math.round(scrollY));
+      if (offset !== lastOffset) {
+        lastOffset = offset;
+        topNav.style.setProperty('--tv-top-nav-offset', `${offset}px`);
+      }
+      const nextAttr = isScrolledAway ? 'true' : '';
+      if (nextAttr !== lastScrolledAttr) {
+        lastScrolledAttr = nextAttr;
+        if (nextAttr) topNav.dataset.topNavScrolled = 'true';
+        else delete topNav.dataset.topNavScrolled;
+      }
     };
+
+    const closeOverlay = () => {
+      if (!overlayOpenRef.current) return;
+      overlayOpenRef.current = false;
+      if (topNav) {
+        delete topNav.dataset.topNavOverlay;
+      }
+      applyScrolledState(getScrollY());
+    };
+
+    const openOverlay = () => {
+      if (!topNav) return;
+      const scrollY = getScrollY();
+      const navH = Math.max(32, topNav.offsetHeight || 41);
+      overlayOpenRef.current = true;
+      overlayOpenedScrollYRef.current = scrollY;
+      // Ensure starting state is above viewport before sliding down if needed
+      if (!isInternalTopNavHidden && !topNav.dataset.topNavScrolled) {
+        lastOffset = -(navH + 6);
+        lastScrolledAttr = 'true';
+        topNav.style.setProperty('--tv-top-nav-offset', `${-(navH + 6)}px`);
+        topNav.dataset.topNavScrolled = 'true';
+        void topNav.offsetHeight;
+      }
+      topNav.dataset.topNavOverlay = 'true';
+    };
+
+    openOverlayRef.current = openOverlay;
+    closeOverlayRef.current = closeOverlay;
+
     const syncTopNavBackdrop = () => {
       rafId = 0;
       if (!topNav) return;
-      const scrollY = Math.max(
-        window.scrollY || 0,
-        document.documentElement.scrollTop || 0,
-        appContent?.scrollTop || 0,
-      );
-      const darken = Math.min(1, Math.max(0, scrollY / cachedFadeDistance));
-      const quantized = Math.round(darken * 20) / 20;
-      if (quantized === lastDarken) return;
-      lastDarken = quantized;
-      // Set ONLY on .tv-top-nav (4 children), NEVER on .app-shell (entire page tree), to avoid full-DOM style recalc!
-      topNav.style.setProperty('--tv-top-nav-darken', quantized.toFixed(2));
+      const scrollY = getScrollY();
+      if (overlayOpenRef.current) {
+        if (!isInternalTopNavHidden && scrollY <= 2) {
+          closeOverlay();
+          return;
+        }
+        if (Math.abs(scrollY - overlayOpenedScrollYRef.current) > 6) {
+          closeOverlay();
+          return;
+        }
+        return;
+      }
+      applyScrolledState(scrollY);
     };
     const scheduleSync = (event?: Event) => {
       // Ignore horizontal rail scrolling so it never triggers work on the top nav.
       const target = event?.target;
-      if (target instanceof HTMLElement && target.classList.contains('media-rail-track')) return;
+      if (target instanceof HTMLElement && (target.classList.contains('media-rail-track') || target.classList.contains('category-carousel-track'))) return;
       if (rafId) return;
       rafId = window.requestAnimationFrame(syncTopNavBackdrop);
     };
-    const onResize = () => {
-      refreshFadeDistance();
-      scheduleSync();
+    const onFocusIn = (event: FocusEvent) => {
+      if (!overlayOpenRef.current) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.tv-top-nav') || target.closest('.tv-side-menu-btn')) return;
+      closeOverlay();
     };
-    refreshFadeDistance();
-    syncTopNavBackdrop();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!overlayOpenRef.current) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.tv-top-nav') || target.closest('.tv-side-menu-btn')) return;
+      closeOverlay();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!overlayOpenRef.current) return;
+      if (event.key === 'Escape' || event.key === 'Backspace' || event.key === 'GoBack') {
+        closeOverlay();
+      }
+    };
+    // Reset overlay on route change and re-sync after scroll resets settle
+    overlayOpenRef.current = false;
+    if (topNav) delete topNav.dataset.topNavOverlay;
+    applyScrolledState(getScrollY());
+    scheduleSync();
     window.addEventListener('scroll', scheduleSync, { passive: true, capture: true });
-    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
+      openOverlayRef.current = null;
+      closeOverlayRef.current = null;
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', scheduleSync, true);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', scheduleSync);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [primeTvLayout, currentView]);
+  }, [primeTvLayout, currentView, isLiveView, isInternalTopNavHidden]);
 
   React.useEffect(() => {
     if (!primeTvLayout || currentView !== 'home' || typeof document === 'undefined') return;
@@ -128,12 +223,43 @@ export const Header: React.FC<HeaderProps> = ({
 
   if (primeTvLayout) {
     const focusTopHome = () => {
-      const topHome = document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]');
-      if (topHome) topHome.focus({ preventScroll: true });
+      if (isLiveView) return;
+      const topNav = topNavRef.current || document.querySelector<HTMLElement>('.tv-top-nav');
+      const appContent = document.querySelector<HTMLElement>('.app-shell--prime-tv > .app-content');
+      const scrollY = Math.max(
+        window.scrollY || 0,
+        document.documentElement.scrollTop || 0,
+        appContent?.scrollTop || 0,
+      );
+      const navH = Math.max(32, topNav?.offsetHeight || 41);
+      const hero = document.querySelector<HTMLElement>('.hero-banner');
+      const heroHidden = hero ? hero.getBoundingClientRect().bottom <= navH + 8 : scrollY > navH;
+      const isHidden = isInternalTopNavHidden
+        || topNav?.dataset.topNavScrolled === 'true'
+        || scrollY > 4
+        || heroHidden;
+
+      if (isHidden) {
+        if (overlayOpenRef.current) {
+          closeOverlayRef.current?.();
+          return;
+        }
+        openOverlayRef.current?.();
+      }
+      const topTarget =
+        document.querySelector<HTMLElement>('.tv-top-nav .nav-link.active:not([disabled])') ||
+        document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]:not([disabled])');
+      if (topTarget) topTarget.focus({ preventScroll: true });
     };
     return (
       <>
-        <nav className="tv-top-nav" aria-label="Navegação Principal">
+        {!isLiveView && (
+        <nav
+          ref={topNavRef}
+          className="tv-top-nav"
+          data-top-nav-internal-hidden={isInternalTopNavHidden ? 'true' : undefined}
+          aria-label="Navegação Principal"
+        >
           <button
             type="button"
             className={`focusable-item nav-link tv-top-link ${currentView === 'home' ? 'active' : ''}`}
@@ -163,9 +289,8 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
           <button
             type="button"
-            className={`focusable-item nav-link tv-top-link ${currentView === 'live' ? 'active' : ''}`}
+            className="focusable-item nav-link tv-top-link"
             data-nav-view="live"
-            aria-current={currentView === 'live' ? 'page' : undefined}
             onClick={() => onNavigate('live')}
           >
             TV ao vivo
@@ -188,6 +313,7 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
         </nav>
+        )}
 
         <aside className="app-header tv-side-rail" aria-label="Atalhos laterais">
           <div className="header-left tv-side-brand">
@@ -205,6 +331,21 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="header-nav tv-side-actions">
+            {isLiveView && (
+              <button
+                type="button"
+                className="focusable-item nav-link tv-side-btn tv-side-home-btn"
+                data-nav-view="home"
+                aria-label="Início"
+                title="Início"
+                onClick={() => onNavigate('home')}
+              >
+                <span className="tv-side-icon-box" aria-hidden="true">
+                  <NavigationIcon view="home" />
+                </span>
+                <span className="tv-side-label">Início</span>
+              </button>
+            )}
             <button
               type="button"
               className={`focusable-item nav-link tv-side-btn ${currentView === 'search' ? 'active' : ''}`}
@@ -214,8 +355,12 @@ export const Header: React.FC<HeaderProps> = ({
               title="Busca"
               onClick={() => onNavigate('search')}
             >
-              <NavigationIcon view="search" />
+              <span className="tv-side-icon-box" aria-hidden="true">
+                <NavigationIcon view="search" />
+              </span>
+              <span className="tv-side-label">Busca</span>
             </button>
+            {!isLiveView && (
             <button
               type="button"
               className="focusable-item nav-link tv-side-btn tv-side-menu-btn"
@@ -224,15 +369,19 @@ export const Header: React.FC<HeaderProps> = ({
               title="Menu principal"
               onClick={focusTopHome}
             >
-              <span className="nav-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
-                  <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
-                  <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
-                  <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
-                </svg>
+              <span className="tv-side-icon-box" aria-hidden="true">
+                <span className="nav-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
+                    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
+                    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
+                    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
+                  </svg>
+                </span>
               </span>
+              <span className="tv-side-label">Menu principal</span>
             </button>
+            )}
             <button
               type="button"
               className={`focusable-item nav-link tv-side-btn tv-side-saved-btn ${currentView === 'saved' ? 'active' : ''}`}
@@ -242,11 +391,14 @@ export const Header: React.FC<HeaderProps> = ({
               title="Salvos"
               onClick={() => onNavigate('saved')}
             >
-              <span className="nav-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-3.8L6 21z" />
-                </svg>
+              <span className="tv-side-icon-box" aria-hidden="true">
+                <span className="nav-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-3.8L6 21z" />
+                  </svg>
+                </span>
               </span>
+              <span className="tv-side-label">Salvos</span>
             </button>
           </div>
 
@@ -260,7 +412,10 @@ export const Header: React.FC<HeaderProps> = ({
               title="Configurações"
               onClick={() => onNavigate('settings')}
             >
-              <NavigationIcon view="settings" />
+              <span className="tv-side-icon-box" aria-hidden="true">
+                <NavigationIcon view="settings" />
+              </span>
+              <span className="tv-side-label">Configurações</span>
             </button>
           </div>
         </aside>

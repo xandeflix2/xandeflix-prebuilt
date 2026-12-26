@@ -38,7 +38,8 @@ function decode(job:Job):void {
     if(ended)return;ended=true;image.onload=image.onerror=null;active--;
     ok=ok && image.naturalWidth>0 && image.naturalHeight>0;
     const value={ok,width:image.naturalWidth||0,height:image.naturalHeight||0,src:ok?job.src:undefined};
-    if(ok){recent.set(job.uri,value);while(recent.size>96)recent.delete(recent.keys().next().value!);}else image.removeAttribute('src');
+    const maxRecent=typeof document!=='undefined'&&(document.documentElement?.dataset?.deviceModel==='fire_tv'||document.documentElement?.dataset?.firetvHardware==='true'||Boolean(document.querySelector('.app-shell--fire-stick')))?36:96;
+    if(ok){recent.set(job.uri,value);while(recent.size>maxRecent)recent.delete(recent.keys().next().value!);}else image.removeAttribute('src');
     finish(job,value);drain();
   };
   if(!job.timer)job.timer=setTimeout(()=>done(false),8000);

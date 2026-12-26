@@ -4,6 +4,7 @@ import type {CatalogItemViewModel} from '../../catalog/catalog-view-model.ts';
 import {installExpandedCards,eligibleExpansionRail,type CardSelection} from '../expanded-card-controller.ts';
 import {cardPreviewSession} from '../card-preview-session.ts';
 import {openCardPreview} from '../card-preview-media.ts';
+import {fireTvMediaBudget} from '../firetv-media-budget.ts';
 import {heroArtworkIdentity} from '../../artwork/hero-artwork.service.ts';
 import {displayArtworkUri} from '../../artwork/artwork-uri.ts';
 import {tmdbMetadataService} from '../../artwork/tmdb-metadata.service.ts';
@@ -11,8 +12,8 @@ import {resolveMoviePresentation,resolveSeriesPresentation,selectPreviewTrailer}
 import {DetailBackdrop} from './DetailBackdrop.tsx';
 import './CardExpansion.css';
 
-const resolvedTrailerCache = new Map<string, string | null>();
-const inflightTrailerCache = new Map<string, Promise<string | null>>();
+const resolvedTrailerCache = new Map<string, string[]>();
+const inflightTrailerCache = new Map<string, Promise<string[]>>();
 let preconnectedYoutube = false;
 
 function ensureYoutubePreconnect(): void {
@@ -26,30 +27,34 @@ function ensureYoutubePreconnect(): void {
   }
 }
 
-function resolveTrailerKeyFast(item: CatalogItemViewModel): Promise<string | null> {
+function resolveTrailerKeysFast(item: CatalogItemViewModel): Promise<string[]> {
   const cacheKey = `${item.kind}:${item.id}:${item.externalIds?.tmdbId || ''}`;
   if (resolvedTrailerCache.has(cacheKey)) {
-    return Promise.resolve(resolvedTrailerCache.get(cacheKey) ?? null);
+    return Promise.resolve(resolvedTrailerCache.get(cacheKey) ?? []);
   }
   const existing = inflightTrailerCache.get(cacheKey);
   if (existing) return existing;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(null);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve([]);
   const identity = heroArtworkIdentity(item);
   const job = (async () => {
     try {
       const matched = await tmdbMetadataService.resolve(identity, 'high');
-      if (!matched) return null;
+      if (!matched) return [];
       const presentation = await (identity.kind === 'movie'
         ? resolveMoviePresentation(identity)
         : resolveSeriesPresentation(identity));
-      const key = presentation?.tmdbId === matched.tmdbId ? (selectPreviewTrailer(presentation)?.key || null) : null;
-      resolvedTrailerCache.set(cacheKey, key);
+      if (presentation?.tmdbId !== matched.tmdbId) return [];
+      const primary = selectPreviewTrailer(presentation)?.key;
+      const ordered = [primary, ...(presentation.trailers || []).map(t => t.key)]
+        .filter((k): k is string => Boolean(k));
+      const keys = [...new Set(ordered)].slice(0, 3);
+      resolvedTrailerCache.set(cacheKey, keys);
       if (resolvedTrailerCache.size > 120) {
         resolvedTrailerCache.delete(resolvedTrailerCache.keys().next().value!);
       }
-      return key;
+      return keys;
     } catch {
-      return null;
+      return [];
     } finally {
       inflightTrailerCache.delete(cacheKey);
     }
@@ -59,9 +64,11 @@ function resolveTrailerKeyFast(item: CatalogItemViewModel): Promise<string | nul
 }
 
 function preloadHorizontalBackdrop(item:CatalogItemViewModel):void {
+  if(!fireTvMediaBudget.canPreloadBackdrop())return;
+  const fireTvPolicy=fireTvMediaBudget.getCardExpansionPolicy();
   ensureYoutubePreconnect();
   const warm=(rawUri?:string)=>{
-    const uri=displayArtworkUri(rawUri,'backdrop');
+    const uri=displayArtworkUri(rawUri,'backdrop',false,fireTvPolicy.fireTvActive);
     if(!uri||typeof Image==='undefined')return;
     const img=new Image();img.decoding='async';img.src=uri;
     if(typeof img.decode==='function')void img.decode().catch(()=>{});
@@ -70,10 +77,10 @@ function preloadHorizontalBackdrop(item:CatalogItemViewModel):void {
   if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
   const identity=heroArtworkIdentity(item);
   void tmdbMetadataService.resolve(identity,'high').then(matched=>{
-    if(matched?.backdropUri)warm(matched.backdropUri);
+    if(matched?.backdropUri&&fireTvMediaBudget.canPreloadBackdrop())warm(matched.backdropUri);
   }).catch(()=>{});
-  // Start resolving the trailer videoId immediately on focus (0ms) so ExpandedCard reuses the in-flight promise.
-  void resolveTrailerKeyFast(item);
+  // Resolve the trailer key while the card dwells so playback starts immediately upon expansion.
+  void resolveTrailerKeysFast(item);
 }
 
 export function CardExpansionHost({view}:{view:string}):React.ReactElement|null{
@@ -92,17 +99,84 @@ function ExpandedCard({selection}:{selection:CardSelection}):React.ReactElement{
   useEffect(()=>{
     setPlaying(false);
     if(!root.current)return;
+    const ownerId=`expanded-card:${selection.identity}`;
+    const policy=fireTvMediaBudget.getCardExpansionPolicy();
     const current=()=>Boolean(element.isConnected&&eligibleExpansionRail(element))&&document.activeElement===element&&element.dataset.cardPreviewIdentity===selection.identity;
+    let portal:HTMLDivElement|null=null;
+    let portalObserver:ResizeObserver|null=null;
+    let portalRaf=0;
+    const syncPortal=()=>{
+      if(!portal||!root.current)return false;
+      const r=root.current.getBoundingClientRect();
+      if(r.width<140||r.height<120)return false;
+      // Keep the fixed video portal strictly inside .media-card:focus::after's 2px frame (top/left/right).
+      const inset=2;
+      const left=Math.ceil(r.left)+inset;
+      const top=Math.ceil(r.top)+inset;
+      const right=Math.floor(r.right)-inset;
+      const bottom=Math.ceil(r.bottom);
+      portal.style.left=`${left}px`;
+      portal.style.top=`${top}px`;
+      portal.style.width=`${Math.max(120,right-left)}px`;
+      portal.style.height=`${Math.max(100,bottom-top)}px`;
+      return true;
+    };
+    const schedulePortalSync=()=>{
+      if(!portal||portalRaf)return;
+      portalRaf=requestAnimationFrame(()=>{portalRaf=0;syncPortal();});
+    };
+    const cleanupPortal=()=>{
+      if(portalRaf){cancelAnimationFrame(portalRaf);portalRaf=0;}
+      portalObserver?.disconnect();portalObserver=null;
+      window.removeEventListener('scroll',schedulePortalSync,true);
+      window.removeEventListener('resize',schedulePortalSync);
+      portal?.remove();portal=null;
+    };
     const stop=cardPreviewSession.schedule(async signal=>{
       if(signal.aborted||!current()||navigator.onLine===false)return null;
-      const key=await resolveTrailerKeyFast(item);
-      if(signal.aborted||!current())return null;
-      return key;
-    },async(videoId,signal)=>{
+      const keys=await resolveTrailerKeysFast(item);
+      if(signal.aborted||!current()||!keys.length)return null;
+      return keys;
+    },async(keys,signal)=>{
       if(!root.current||!current()||signal.aborted)return null;
-      return openCardPreview(root.current,videoId,signal,setPlaying);
-    },{startupMs:25000,delayMs:0});
-    return stop;
+      // On Fire TV WebView (AWV), hardware video SurfaceViews ignore ancestor scrollLeft of
+      // .media-rail-track, pushing videos off-screen on scrolled cards. Mount the iframe host
+      // in a viewport-fixed portal directly under document.body (zero scrolled ancestors).
+      let hostEl:HTMLElement=root.current;
+      if(policy.fireTvActive&&typeof document!=='undefined'&&document.body){
+        cleanupPortal();
+        portal=document.createElement('div');
+        portal.className='card-preview-fixed-portal';
+        portal.setAttribute('aria-hidden','true');
+        if(!syncPortal()){cleanupPortal();return null;}
+        document.body.append(portal);
+        if(typeof ResizeObserver!=='undefined'){
+          portalObserver=new ResizeObserver(schedulePortalSync);
+          portalObserver.observe(root.current);
+        }
+        window.addEventListener('scroll',schedulePortalSync,{capture:true,passive:true});
+        window.addEventListener('resize',schedulePortalSync);
+        hostEl=portal;
+      }
+      const onPlayChange=(isPlaying:boolean)=>{
+        setPlaying(isPlaying);
+        if(portal){
+          if(isPlaying)portal.dataset.cardPreviewPlaying='true';
+          else delete portal.dataset.cardPreviewPlaying;
+        }
+      };
+      for(const videoId of keys){
+        if(!root.current||!current()||signal.aborted){cleanupPortal();return null;}
+        if(portal&&!syncPortal()){cleanupPortal();return null;}
+        const handle=await openCardPreview(hostEl,videoId,signal,onPlayChange);
+        if(handle){
+          return {stop:async()=>{try{await handle.stop();}finally{cleanupPortal();}}};
+        }
+      }
+      cleanupPortal();
+      return null;
+    },{startupMs:25000,delayMs:policy.fireTvActive?policy.previewDelayMs:0,ownerId,kind:'card-expanded'});
+    return()=>{stop();cleanupPortal();fireTvMediaBudget.releaseOwner(ownerId);};
   },[identity,element,selection.identity]);
   return <div ref={root} className="card-expansion" aria-hidden="true" data-card-preview-playing={playing||undefined}>
     <DetailBackdrop title={item.title} identity={identity} backdrop={item.backdropUri} poster={item.posterUri} className="card-expansion-image" preview/>

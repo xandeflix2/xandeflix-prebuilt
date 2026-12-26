@@ -230,7 +230,28 @@ export default function App(): React.JSX.Element {
     if (settingsWindow) { settingsWindow.close(); return; }
     const dialog = document.querySelector<HTMLDialogElement>('dialog[data-detail-modal][open]');
     if (dialog) { dialog.close(); return; }
+    const openTopNav = document.querySelector<HTMLElement>('.tv-top-nav[data-top-nav-overlay="true"]');
+    if (openTopNav) {
+      delete openTopNav.dataset.topNavOverlay;
+      document.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn, .tv-side-rail .focusable-item')?.focus({ preventScroll: true });
+      return;
+    }
     const current = routeStateRef.current;
+    const active = typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const inMenu = Boolean(active?.closest?.('.tv-side-rail, .tv-top-nav'));
+    const view = current.current.view;
+    if (
+      active && active !== document.body && !inMenu && (
+        view === 'home' || view === 'movies' || view === 'series' ||
+        ((view === 'movie-detail' || view === 'series-detail') && Boolean(active.closest?.('.media-rail-track, .media-card, .episode-card, .cast-card')))
+      )
+    ) {
+      const menuBtn = document.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn, .tv-side-rail .tv-side-home-btn, .tv-side-rail .focusable-item');
+      if (menuBtn) {
+        menuBtn.focus({ preventScroll: true });
+        return;
+      }
+    }
     const hasInternalRoute = current.history.length > 0 || current.current.view !== 'home';
     if (!hasInternalRoute) {
       if (Capacitor.isNativePlatform()) {
@@ -294,6 +315,27 @@ export default function App(): React.JSX.Element {
       if (document.querySelector('.playback-error-notice, dialog[data-detail-modal][open], dialog[data-settings-modal][open]')) { handleBack(); return; }
       const current = routeStateRef.current;
       if (current.current.view === 'live' && !window.dispatchEvent(new Event('xandeflix:live-epg-back', { cancelable: true }))) return;
+      const openTopNav = document.querySelector<HTMLElement>('.tv-top-nav[data-top-nav-overlay="true"]');
+      if (openTopNav) {
+        delete openTopNav.dataset.topNavOverlay;
+        document.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn, .tv-side-rail .focusable-item')?.focus({ preventScroll: true });
+        return;
+      }
+      const active = typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const inMenu = Boolean(active?.closest?.('.tv-side-rail, .tv-top-nav'));
+      const view = current.current.view;
+      if (
+        active && active !== document.body && !inMenu && (
+          view === 'home' || view === 'movies' || view === 'series' ||
+          ((view === 'movie-detail' || view === 'series-detail') && Boolean(active.closest?.('.media-rail-track, .media-card, .episode-card, .cast-card')))
+        )
+      ) {
+        const menuBtn = document.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn, .tv-side-rail .tv-side-home-btn, .tv-side-rail .focusable-item');
+        if (menuBtn) {
+          menuBtn.focus({ preventScroll: true });
+          return;
+        }
+      }
       const hasInternalRoute = current.history.length > 0 || current.current.view !== 'home';
       if (hasInternalRoute) {
         handleBack();

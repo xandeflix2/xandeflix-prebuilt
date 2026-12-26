@@ -75,7 +75,7 @@ export function openCardPreview(element:HTMLElement,videoId:string,signal:AbortS
         if(stopped||signal.aborted||!element.isConnected)return;
         layer=document.createElement('div');layer.className='card-preview-player';layer.style.opacity='0';
         const holder=document.createElement('div');layer.append(holder);element.append(layer);
-        player=new api.Player(holder,{width:'100%',height:'100%',videoId,playerVars:{autoplay:1,playsinline:1,controls:0,disablekb:1,fs:0,rel:0,origin:location.origin},events:{
+        player=new api.Player(holder,{width:'100%',height:'100%',videoId,playerVars:{autoplay:1,playsinline:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,cc_load_policy:0,modestbranding:1,origin:location.origin},events:{
           onReady:(event:{target:YouTubePlayer})=>{if(stopped){event.target.destroy();return;}event.target.getIframe().tabIndex=-1;event.target.unMute();event.target.setVolume(100);event.target.playVideo();},
           onStateChange:(event:{data:number})=>{if(event.data===1)playing();else if(event.data===0||(event.data===2&&ready))void stop();},onError:abort,onAutoplayBlocked:abort,
         }});

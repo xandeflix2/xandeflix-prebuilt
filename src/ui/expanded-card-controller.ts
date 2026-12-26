@@ -1,5 +1,6 @@
 import type {CatalogItemViewModel} from '../catalog/catalog-view-model.ts';
 import {cardPreviewSession} from './card-preview-session.ts';
+import {fireTvMediaBudget} from './firetv-media-budget.ts';
 export const CARD_FOCUS='xandeflix:card-focus',CARD_LEAVE='xandeflix:card-leave';
 export const EXPAND_DWELL_MS=180,PRELOAD_DWELL_MS=0;
 export interface CardSelection {element:HTMLButtonElement;item:CatalogItemViewModel;generation:number;identity:string;focusedAt?:number}
@@ -67,8 +68,9 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
         if(current!==selection||!selection.element.isConnected||document.activeElement!==selection.element||disposed)return;
         if(typeof selection.element.getBoundingClientRect==='function'){
           const top=selection.element.getBoundingClientRect().top;
+          const topNavBottom=Math.max(0,document.querySelector<HTMLElement>('.tv-top-nav')?.getBoundingClientRect().bottom??0);
           const vh=typeof window!=='undefined'&&window.innerHeight?window.innerHeight:1080;
-          anchorTop=top>=0&&top<vh?top:null;
+          anchorTop=top>=topNavBottom&&top<vh?top:null;
         }
       });
     });
@@ -79,7 +81,9 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
     stabilizeFrame=requestAnimationFrame(()=>{
       stabilizeFrame=0;
       if(current!==selection||!selection.element.isConnected||document.activeElement!==selection.element)return;
+      const topNavBottom=Math.max(0,document.querySelector<HTMLElement>('.tv-top-nav')?.getBoundingClientRect().bottom??0);
       const currentTop=selection.element.getBoundingClientRect().top;
+      if(currentTop<topNavBottom)return;
       // Only compensate downward layout shifts caused by async rails mounting above; never undo upward/downward D-pad scroll.
       if(currentTop<=expectedTop+4)return;
       compensateVerticalLayoutShift(selection.element,expectedTop);
@@ -148,7 +152,7 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
     if(event.altKey||event.ctrlKey||event.metaKey||event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement||(event.target as HTMLElement)?.isContentEditable)return;
     if(['Enter',' ','Escape','Backspace'].includes(event.key)||event.keyCode===23)clearSelection();
     if(event.key==='Tab')setMode('pointer');
-    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))setMode('dpad');
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){setMode('dpad');fireTvMediaBudget.recordDpadInput();}
   };
   const pointer=()=>setMode('pointer');
   const focus=(event:Event)=>{
@@ -160,13 +164,14 @@ export function installExpandedCards(enabled:boolean,select:(value:CardSelection
     requestAnimationFrame(()=>{if(!disposed&&element.isConnected&&document.activeElement===element)alignRail(element);});
     const next:CardSelection={element,item,generation:++generation,identity:element.dataset.cardPreviewIdentity||'',focusedAt:performance.now()};
     pending=next;
-    // Warm the horizontal backdrop after 350ms so it is already cached & decoded before the 2s slide-open starts.
+    // Warm the horizontal backdrop after dwell (450ms on Fire TV low-RAM profile, 0ms elsewhere).
     if(onPreload){
+      const preloadDelay=fireTvMediaBudget.getCardExpansionPolicy().preloadDelayMs || PRELOAD_DWELL_MS;
       preloadTimer=setTimeout(()=>{
         preloadTimer=null;
         if(disposed||pending!==next||!next.element.isConnected||document.activeElement!==next.element)return;
         onPreload(next.item);
-      },PRELOAD_DWELL_MS);
+      },preloadDelay);
     }
     // Wait 2s of dwell on the card before expanding horizontally so vertical/horizontal navigation stays completely fluid.
     expandTimer=setTimeout(()=>{

@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FIRETV-VIRTUALIZED-RAIL-FOCUS-RESTORATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_FIRETV_VIRTUALIZED_RAIL_FOCUS_RESTORATION_01",
+  "reason": "Correcao funcional pontual exclusiva para Fire TV: restauracao deterministica de identidade do card focado e scrollLeft horizontal ao revisitar rails virtualizadas desmontadas, com fallback por indice e invalidacao por snapshot.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Corrige falha fisica comprovada em NAVIGATION_VALIDATION_D.json (scrollLeft 870px -> 0px e foco no card 0 ao revisitar rail-cat-cat:vod:4744-movie via DPAD_UP); homologacao fisica D x E sera executada apos autorizacao para instalacao do APK E.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-firetv-virtualized-rail-focus-restoration.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_FIRETV_VIRTUALIZED_RAIL_FOCUS_RESTORATION_01.md",
+  "compatibilityRisk": "LOW_SCOPED_STRICTLY_TO_FIRE_TV_VIRTUALIZED_RAILS",
+  "testChangesReviewed": true,
+  "changes": [
+    {
+      "path": "src/ui/firetv-rail-window.ts",
+      "before": "a558ade93615181ddf737cc986031b0f8e1c8061",
+      "after": "68c4a223f54516b52457eb4fac424602bfb7500a"
+    },
+    {
+      "path": "src/ui/components/VirtualizedHomeRails.tsx",
+      "before": "84b614ddf9a28ee2dd5be3dfb33e2e90d26f944d",
+      "after": "6e4d8707242b1533b2d8920f7f9aad2b6111e0d6"
+    },
+    {
+      "path": "src/ui/components/MediaRail.tsx",
+      "before": "ab256b48f91243fdfe402459dc216e8216baf9fc",
+      "after": "e5f965d4cddf6abfe7575c50919ad697708b3576"
+    },
+    {
+      "path": "src/ui/hooks/useDpadNavigation.ts",
+      "before": "aa48e8e1bdfa5bdd29a5a9dcb4535a39d49eb3e5",
+      "after": "3c3fc73cf97adb344e7d3e31f895506548a2a28e"
+    },
+    {
+      "path": "scripts/test-firetv-virtualized-rail-focus-restoration.mjs",
+      "before": null,
+      "after": "1b1400c16945aca96a7ec24c8c96b2a911bbfba7"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "d61f29149e065a869afd9389c7daa84af8a7876d",
+      "after": "5af247470591f7fcf062410179ca8b6d322a84ec"
+    }
+  ],
+  "supersedes": {
+    "src/ui/firetv-rail-window.ts": "XANDEFLIX-FIRETV-RAIL-VIRTUALIZATION-01",
+    "src/ui/components/VirtualizedHomeRails.tsx": "XANDEFLIX-FIRETV-RAIL-VIRTUALIZATION-01",
+    "src/ui/components/MediaRail.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/hooks/useDpadNavigation.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

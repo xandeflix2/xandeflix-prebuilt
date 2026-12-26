@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FIRETV-RAIL-VIRTUALIZATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_FIRETV_RAIL_VIRTUALIZATION_01",
+  "reason": "Implementacao de virtualizacao vertical real (janela 5-7 rails) no Fire TV Stick (AFTSSS) preservando catalogo completo, foco DPAD, expansao de cards, scroll horizontal e descarte de recursos de rails desmontadas.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Otimizacao estrutural voltada ao Fire TV Stick fisico (900 MB RAM / PowerVR GE8300); metas fisicas serao validadas mediante teste A/B/C com APK C apos autorizacao do proprietario.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-firetv-rail-virtualization.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_FIRETV_RAIL_VIRTUALIZATION_01.md",
+  "compatibilityRisk": "LOW_SCOPED_STRICTLY_TO_FIRE_TV_PROFILE",
+  "testChangesReviewed": true,
+  "changes": [
+    {
+      "path": "src/ui/firetv-rail-window.ts",
+      "before": null,
+      "after": "a558ade93615181ddf737cc986031b0f8e1c8061"
+    },
+    {
+      "path": "src/ui/components/VirtualizedHomeRails.tsx",
+      "before": null,
+      "after": "84b614ddf9a28ee2dd5be3dfb33e2e90d26f944d"
+    },
+    {
+      "path": "src/ui/pages/HomePage.tsx",
+      "before": "f3374617adcdfbbec964edba829023e64986afd7",
+      "after": "f5eeb7aad7c909d022fa64eaafbb64c893ab72e4"
+    },
+    {
+      "path": "src/index.css",
+      "before": "9eb72e30d37af67f59d925f3e207f99a989cd119",
+      "after": "25a6f0a8b0f2d40c721eaf8ecc1b87d8b8cf24ea"
+    },
+    {
+      "path": "scripts/test-firetv-rail-virtualization.mjs",
+      "before": null,
+      "after": "eed1eee23c61e680741d36909bf3b194a2f944cb"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "ceed158a9e75495748f2fbd3fb4e536def663757",
+      "after": "d5eb4fea2d1abe32615b6274d7d7acbbf33a372c"
+    }
+  ],
+  "supersedes": {
+    "src/ui/pages/HomePage.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/index.css": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-TEST-TEMP-HYGIENE-01"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

@@ -73,11 +73,44 @@ function adjacentRailTarget(current: HTMLElement, forward: boolean, preferAction
     }
   }
   const pickFromRail = (candidateRail: Element): HTMLElement | null => {
+    if (
+      candidateRail.getAttribute('data-virtualized') === 'true' ||
+      candidateRail.classList.contains('media-rail--virtual-placeholder')
+    ) {
+      return null;
+    }
     const track = candidateRail.querySelector('.media-rail-track');
     if (!track) return null;
     if (preferAction) {
       const action = candidateRail.querySelector('.rail-view-all');
       if (isFocusable(action)) return action;
+    }
+    const virtualSlot = candidateRail.closest<HTMLElement>('[data-virtual-rail-slot]');
+    if (virtualSlot) {
+      const savedIdentity = virtualSlot.dataset.virtualRailSavedIdentity || null;
+      const savedIndexRaw = virtualSlot.dataset.virtualRailSavedIndex;
+      const savedIndex = savedIndexRaw !== undefined && savedIndexRaw !== '' ? Number(savedIndexRaw) : Number.NaN;
+      if (savedIdentity || (Number.isInteger(savedIndex) && savedIndex >= 0)) {
+        const cards = Array.from(track.querySelectorAll<HTMLElement>('.media-card, .focusable-item')).filter(isFocusable);
+        if (cards.length > 0) {
+          if (savedIdentity) {
+            const exact = cards.find((c) => {
+              const previewId = c.dataset.cardPreviewIdentity || c.getAttribute('data-card-preview-identity');
+              if (previewId && previewId === savedIdentity) return true;
+              const categoryId = c.dataset.categoryId || c.getAttribute('data-category-id');
+              if (categoryId && `category:${categoryId}` === savedIdentity) return true;
+              return false;
+            });
+            if (exact) return exact;
+          }
+          if (Number.isInteger(savedIndex) && savedIndex >= 0) {
+            const byAttr = cards.find((c) => c.hasAttribute('data-rail-index') && Number(c.dataset.railIndex) === savedIndex);
+            if (byAttr) return byAttr;
+            const clamped = cards[Math.min(cards.length - 1, savedIndex)];
+            if (clamped) return clamped;
+          }
+        }
+      }
     }
     if (track.hasAttribute('data-rail-window')) return rememberedRailCard(candidateRail);
     let fallback: HTMLElement | null = null;
@@ -128,10 +161,15 @@ function pageHeroTarget(current: HTMLElement): HTMLElement | null {
 }
 
 function topNavTarget(): HTMLElement | null {
+  const nav = document.querySelector<HTMLElement>('.tv-top-nav');
+  if (!nav) return null;
+  if ((nav.dataset.topNavInternalHidden === 'true' || nav.dataset.topNavScrolled === 'true') && nav.dataset.topNavOverlay !== 'true') {
+    return null;
+  }
   const el =
-    document.querySelector<HTMLElement>('.tv-top-nav .nav-link.active:not([disabled])') ||
-    document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]:not([disabled])') ||
-    document.querySelector<HTMLElement>('.tv-top-nav .focusable-item:not([disabled])');
+    nav.querySelector<HTMLElement>('.nav-link.active:not([disabled])') ||
+    nav.querySelector<HTMLElement>('.nav-link[data-nav-view="home"]:not([disabled])') ||
+    nav.querySelector<HTMLElement>('.focusable-item:not([disabled])');
   return el && isFocusable(el) && el.getClientRects().length > 0 ? el : null;
 }
 
@@ -147,7 +185,10 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
   if(searchTarget!==undefined)return searchTarget;
   const sideShell = current.closest('.app-shell--side-nav');
   const sideMenu = sideShell && !current.closest('.modal-content, .player-overlay')
-    ? sideShell.querySelector<HTMLElement>('.header-nav .nav-link.active') || sideShell.querySelector<HTMLElement>('.header-nav .focusable-item')
+    ? sideShell.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn')
+      || sideShell.querySelector<HTMLElement>('.tv-side-rail .tv-side-home-btn')
+      || sideShell.querySelector<HTMLElement>('.header-nav .nav-link.active')
+      || sideShell.querySelector<HTMLElement>('.header-nav .focusable-item')
     : null;
   if (sideMenu && key === 'ArrowLeft' && current.closest('[data-dpad-region="live-categories"]')) return sideMenu;
   const liveCategories = current.closest('[data-dpad-region="live-categories"]');
@@ -274,10 +315,42 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     }
   }
   // 1. FAST-PATH: Trilhas Horizontais de Mídia (.media-rail-track)
-  const railTrack = current.closest('.media-rail-track');
+  const railTrack = current.closest<HTMLElement>('.media-rail-track');
   if (railTrack) {
-    if (key === 'ArrowRight') return focusableSibling(current, true);
-    if (key === 'ArrowLeft') return focusableSibling(current, false) || sideMenu;
+    if (key === 'ArrowRight') {
+      const next = focusableSibling(current, true);
+      if (next) return next;
+      if (railTrack.dataset.infiniteLoop === 'true') {
+        const mainItems = Array.from(railTrack.querySelectorAll<HTMLElement>('.focusable-item')).filter(isFocusable);
+        const firstMain = mainItems[0] || null;
+        if (firstMain && firstMain !== current) {
+          const cycleW = Number(railTrack.dataset.infiniteCycleWidth || 0);
+          if (cycleW > 0) {
+            railTrack.dataset.dpadAnimating = 'true';
+            railTrack.scrollLeft = Math.max(0, railTrack.scrollLeft - cycleW);
+          }
+          return firstMain;
+        }
+      }
+      return null;
+    }
+    if (key === 'ArrowLeft') {
+      const prev = focusableSibling(current, false);
+      if (prev) return prev;
+      if (railTrack.dataset.infiniteLoop === 'true') {
+        const mainItems = Array.from(railTrack.querySelectorAll<HTMLElement>('.focusable-item')).filter(isFocusable);
+        const lastMain = mainItems[mainItems.length - 1] || null;
+        if (lastMain && lastMain !== current) {
+          const cycleW = Number(railTrack.dataset.infiniteCycleWidth || 0);
+          if (cycleW > 0) {
+            railTrack.dataset.dpadAnimating = 'true';
+            railTrack.scrollLeft = railTrack.scrollLeft + cycleW;
+          }
+          return lastMain;
+        }
+      }
+      return sideMenu;
+    }
 
     if (key === 'ArrowDown') {
       return adjacentRailTarget(current, true, false);
@@ -328,7 +401,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
       const searchFilter = document.querySelector<HTMLElement>('.search-page-container .filter-chip[aria-selected="true"]:not([disabled])')
         || document.querySelector<HTMLElement>('.search-page-container .filter-chip:not([disabled])');
       if (searchFilter && isFocusable(searchFilter)) return searchFilter;
-      const heroBtn = document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled])');
+      const heroBtn = document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled]), .detail-hero-wide .focusable-item:not([disabled])');
       if (heroBtn && isFocusable(heroBtn)) return heroBtn;
       const firstRailCard = document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])');
       if (firstRailCard && isFocusable(firstRailCard)) return firstRailCard;
@@ -382,7 +455,7 @@ function findNextDpadTarget(current: HTMLElement, key: Direction, previousConten
     }
 
     if (key === 'ArrowDown') {
-      const heroBtn = document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled])');
+      const heroBtn = document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled]), .detail-hero-wide .focusable-item:not([disabled])');
       if (heroBtn && isFocusable(heroBtn)) return heroBtn;
 
       const firstRailCard = document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])');
@@ -579,8 +652,54 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
         return;
       }
       const track = target.closest<HTMLElement>('.media-rail-track');
+      const animateTrackScrollLeft = (el: HTMLElement, desiredLeft: number, durationMs = 170) => {
+        const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+        const clamped = Math.max(0, Math.min(maxLeft, Math.round(desiredLeft)));
+        const startLeft = el.scrollLeft;
+        const delta = clamped - startLeft;
+        const prevRaf = Number(el.dataset.dpadScrollRaf || 0);
+        if (prevRaf) cancelAnimationFrame(prevRaf);
+        if (Math.abs(delta) < 2) {
+          el.scrollLeft = clamped;
+          delete el.dataset.dpadAnimating;
+          delete el.dataset.dpadScrollRaf;
+          return;
+        }
+        el.dataset.dpadAnimating = 'true';
+        const t0 = performance.now();
+        const step = (now: number) => {
+          if (!el.isConnected) return;
+          const p = Math.min(1, (now - t0) / durationMs);
+          const eased = 1 - Math.pow(1 - p, 3);
+          el.scrollLeft = startLeft + delta * eased;
+          if (p < 1) {
+            el.dataset.dpadScrollRaf = String(requestAnimationFrame(step));
+          } else {
+            el.scrollLeft = clamped;
+            delete el.dataset.dpadAnimating;
+            delete el.dataset.dpadScrollRaf;
+          }
+        };
+        el.dataset.dpadScrollRaf = String(requestAnimationFrame(step));
+      };
+      const computeAnchoredTrackLeft = (el: HTMLElement, item: HTMLElement): number | null => {
+        if (el.classList.contains('top10-brazil-track')) {
+          // Prime Video Top 10: keep focused rank card anchored at the leading focus slot while cards slide behind it all the way to #10
+          return Math.max(0, item.offsetLeft - 8);
+        }
+        if (el.classList.contains('category-carousel-track')) {
+          // Category carousels: anchor focused category cleanly at the leading edge right under the rail title while cards loop infinitely
+          return Math.max(0, item.offsetLeft - 4);
+        }
+        return null;
+      };
       if ((key === 'ArrowLeft' || key === 'ArrowRight') && track && current?.closest('.media-rail-track') === track) {
         if(document.documentElement.dataset.cardInput==='dpad'&&track.hasAttribute('data-card-dpad-ready'))return;
+        const anchoredLeft = computeAnchoredTrackLeft(track, target);
+        if (anchoredLeft !== null) {
+          animateTrackScrollLeft(track, anchoredLeft, 170);
+          return;
+        }
         const bounds = track.getBoundingClientRect(), rect = target.getBoundingClientRect();
         if (rect.left < bounds.left + 6) track.scrollLeft -= bounds.left + 6 - rect.left;
         else if (rect.right > bounds.right - 6) track.scrollLeft += rect.right - bounds.right + 6;
@@ -589,47 +708,92 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
       if (sideShell && current?.closest('.app-header')) {
         target.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
       } else if (key === 'ArrowDown' || key === 'ArrowUp') {
-        const focusAnchor = (target.closest<HTMLElement>('.media-rail, .episode-card') || target);
-        const topNav = document.querySelector<HTMLElement>('.tv-top-nav');
-        const topOffset = topNav ? topNav.getBoundingClientRect().bottom : 0;
-        const rect = focusAnchor.getBoundingClientRect();
-        const visibleHeight = Math.max(200, window.innerHeight - topOffset);
-        const desiredCenter = topOffset + visibleHeight / 2;
-        const currentCenter = rect.top + rect.height / 2;
-        const delta = currentCenter - desiredCenter;
-        if (Math.abs(delta) < 2) return;
-
-        const mainRoot = focusAnchor.closest<HTMLElement>('main');
-        let scrollContainer: HTMLElement | null = null;
-        if (mainRoot && scrollContainerCacheRef.current.root === mainRoot) {
-          const cached = scrollContainerCacheRef.current.container;
-          if (!cached || cached.isConnected) scrollContainer = cached;
-        } else {
-          let cur = focusAnchor.parentElement;
-          while (cur) {
-            const oy = getComputedStyle(cur).overflowY;
-            if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) {
-              scrollContainer = cur;
-              break;
+        const verticalTrack = target.closest<HTMLElement>('.media-rail-track');
+        if (verticalTrack) {
+          const anchoredLeft = computeAnchoredTrackLeft(verticalTrack, target);
+          if (anchoredLeft !== null) {
+            verticalTrack.scrollLeft = Math.max(0, Math.min(Math.max(0, verticalTrack.scrollWidth - verticalTrack.clientWidth), Math.round(anchoredLeft)));
+          } else {
+            const tBounds = verticalTrack.getBoundingClientRect();
+            const itemRect = target.getBoundingClientRect();
+            if (itemRect.width > 0 && tBounds.width > 0) {
+              if (itemRect.left < tBounds.left + 4) {
+                verticalTrack.scrollLeft = Math.max(0, verticalTrack.scrollLeft - (tBounds.left + 6 - itemRect.left));
+              } else if (itemRect.right > tBounds.right - 4) {
+                verticalTrack.scrollLeft += itemRect.right - tBounds.right + 6;
+              }
             }
-            cur = cur.parentElement;
           }
-          if (mainRoot) scrollContainerCacheRef.current = { root: mainRoot, container: scrollContainer };
         }
+        const isVirtualizedFireTv = Boolean(target.closest('[data-virtualized-rails="true"]'));
+        const alignVertical = () => {
+          if (!target.isConnected || document.activeElement !== target) return;
+          const focusAnchor = (target.closest<HTMLElement>('.media-rail, .episode-card') || target);
+          const topNav = document.querySelector<HTMLElement>('.tv-top-nav');
+          const topOffset = topNav ? Math.max(0, topNav.getBoundingClientRect().bottom) : 0;
+          const rect = focusAnchor.getBoundingClientRect();
+          const cardRect = target.getBoundingClientRect();
+          const vh = window.innerHeight || 540;
+          const safeTopMargin = topOffset + 10;
+          const safeBottomMargin = Math.max(safeTopMargin + 40, vh - 8);
+          const visibleHeight = Math.max(200, vh - topOffset);
+          const desiredCenter = topOffset + visibleHeight / 2;
+          const currentCenter = rect.top + rect.height / 2;
+          let delta = currentCenter - desiredCenter;
 
-        const startTop = scrollContainer ? scrollContainer.scrollTop : window.scrollY;
-        const maxTop = scrollContainer
-          ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight)
-          : Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
-        const targetTop = Math.min(maxTop, Math.max(0, startTop + delta));
-        const distance = targetTop - startTop;
-        if (Math.abs(distance) < 2) return;
+          const minElemTop = Math.min(rect.top, cardRect.top);
+          if (minElemTop - delta < safeTopMargin) {
+            delta = minElemTop - safeTopMargin;
+          }
+          if (cardRect.bottom - delta > safeBottomMargin) {
+            const bottomDelta = cardRect.bottom - safeBottomMargin;
+            if (minElemTop - bottomDelta >= safeTopMargin) {
+              delta = bottomDelta;
+            }
+          }
+          if (Math.abs(delta) < 2) return;
 
-        // Delegate vertical scroll directly to the browser's GPU compositor thread (zero main-thread JS frame loop).
-        if (scrollContainer) {
-          scrollContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
-        } else {
-          window.scrollTo({ top: targetTop, left: window.scrollX, behavior: 'smooth' });
+          const mainRoot = focusAnchor.closest<HTMLElement>('main');
+          let scrollContainer: HTMLElement | null = null;
+          if (mainRoot && scrollContainerCacheRef.current.root === mainRoot) {
+            const cached = scrollContainerCacheRef.current.container;
+            if (!cached || cached.isConnected) scrollContainer = cached;
+          } else {
+            let cur = focusAnchor.parentElement;
+            while (cur) {
+              const oy = getComputedStyle(cur).overflowY;
+              if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) {
+                scrollContainer = cur;
+                break;
+              }
+              cur = cur.parentElement;
+            }
+            if (mainRoot) scrollContainerCacheRef.current = { root: mainRoot, container: scrollContainer };
+          }
+
+          const startTop = scrollContainer ? scrollContainer.scrollTop : window.scrollY;
+          const maxTop = scrollContainer
+            ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight)
+            : Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - vh);
+          const targetTop = Math.min(maxTop, Math.max(0, startTop + delta));
+          const distance = targetTop - startTop;
+          if (Math.abs(distance) < 2) return;
+
+          const behavior: ScrollBehavior = isVirtualizedFireTv ? 'auto' : 'smooth';
+          if (scrollContainer) {
+            scrollContainer.scrollTo({ top: targetTop, behavior });
+          } else {
+            window.scrollTo({ top: targetTop, left: window.scrollX, behavior });
+          }
+        };
+
+        alignVertical();
+        if (isVirtualizedFireTv) {
+          // One post-commit verification frame guarantees alignment if a remounting rail above settled in the same render.
+          smoothAnimRef.current = requestAnimationFrame(() => {
+            smoothAnimRef.current = 0;
+            alignVertical();
+          });
         }
       } else {
         target.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
@@ -652,7 +816,7 @@ export function useDpadNavigation(options: UseDpadNavigationOptions = {}): void 
 
       if (!isAlreadyFocused) {
         const first =
-          document.querySelector<HTMLElement>('.tv-top-nav .nav-link[data-nav-view="home"]:not([disabled])') ||
+          topNavTarget() ||
           document.querySelector<HTMLElement>('.header-nav .nav-link.active') ||
           document.querySelector<HTMLElement>('.hero-actions .focusable-item:not([disabled])') ||
           document.querySelector<HTMLElement>('.media-rail-track .focusable-item:not([disabled])') ||

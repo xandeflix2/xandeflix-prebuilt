@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FIRETV-DPAD-VERTICAL-ALIGNMENT-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_FIRETV_DPAD_VERTICAL_ALIGNMENT_01",
+  "reason": "Correcao cirurgica de desalinhamento vertical e oclusao pelo cabecalho fixo no Fire TV: guarda de updateFromViewport contra sobrescrita de foco DPAD, estabilidade de alturas de placeholders (338/234/0px), alinhamento vertical deterministico instantaneo com clamp anti-oclusao abaixo de .tv-top-nav, guarda de anchorTop e overflow-anchor: none.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Corrige oclusao vertical comprovada 10/10 vezes no APK F (Especial de Natal -> Series em Destaque, cardTop=-176..-303px); preservada integralmente a linha Categorias de Series; homologacao fisica do APK G sera executada apos autorizacao expressa.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-firetv-dpad-vertical-alignment.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_FIRETV_DPAD_VERTICAL_ALIGNMENT_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_FIRE_TV_VIRTUALIZED_VERTICAL_ALIGNMENT",
+  "testChangesReviewed": true,
+  "changes": [
+    {
+      "path": "src/ui/firetv-rail-window.ts",
+      "before": "7ba296d9c0767056bdea65cf6e27cdac00059cc4",
+      "after": "317f31b46490e8b3e4a2ce28effac8d01b13c9e1"
+    },
+    {
+      "path": "src/ui/components/VirtualizedHomeRails.tsx",
+      "before": "99d3668325c43a977bdd84001ee2a834496ef9aa",
+      "after": "b5e1bb296e98abc07da6f4d542e0b97dc6fc022a"
+    },
+    {
+      "path": "src/ui/hooks/useDpadNavigation.ts",
+      "before": "a964595ee88020c258bdc8b5771986742f2c0003",
+      "after": "ec3cee3f3d195a75ac279f8237b434a88221eb3f"
+    },
+    {
+      "path": "src/ui/expanded-card-controller.ts",
+      "before": "92248fcf947d56b5091450893a2d638416943e99",
+      "after": "457761fa000e2445bd16f2b8322791a305ffc0f8"
+    },
+    {
+      "path": "src/index.css",
+      "before": "06ac52081d13e8f00014d41a511f23749af1952c",
+      "after": "323abf82f3ffd959091aea49ca664ed37e80dd4d"
+    },
+    {
+      "path": "scripts/test-firetv-dpad-vertical-alignment.mjs",
+      "before": null,
+      "after": "e6d9f3d545d0ff0d2710128a7d8f4fef411e15d4"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "42fb9730f8ff220d7f75188475c712c0825df663",
+      "after": "f0031eff680198407fc63feeaba6aec81c71f99a"
+    },
+    {
+      "path": "src/ui/firetv-image-resolution.ts",
+      "before": "85f56a3e3233752ddf3d0d2bf1d718ff7b8120c6",
+      "after": "7692f6ad2e5a58f923e322c2cc97dfb831bd8614"
+    },
+    {
+      "path": "scripts/test-firetv-media-gpu-budget.mjs",
+      "before": "acb972dc9cfd7cc7039b7733ff58163620889018",
+      "after": "8862873b24cea95f91ff547ac3fce989f9cebd3b"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/artwork/ArtworkCachePlugin.java",
+      "before": "68d6f476e4156f81c20346e148b65072b235cb60",
+      "after": "12954e64aee136d4a030156464edbed2cbfae4be"
+    },
+    {
+      "path": "src/ui/components/Header.tsx",
+      "before": "f7b76890e9d14caaef1488bf6d08362d135bc98d",
+      "after": "b87e13a60a4b7727b4a5f10777550fb340026f46"
+    },
+    {
+      "path": "src/ui/components/CategoryCarouselRail.tsx",
+      "before": "5a53de1744d43e2a4677d9f4fe8f4875bf2c1792",
+      "after": "c56f6cb9dfc2c1f54af28b2dc43cd5c4b0fd98d8"
+    },
+    {
+      "path": "src/artwork/tmdb-metadata.service.ts",
+      "before": "b0f71d1daf6c92e0ac40ef1e350f7630c7c27672",
+      "after": "fa8333262e7c617ca4ef4eb66ca7a625a177b6f5"
+    },
+    {
+      "path": "src/ui/search-dpad-navigation.ts",
+      "before": "0c384d555370426ca8d9ceb40c5cd290e16c9bce",
+      "after": "fdafac818c1d108910e6001a20a85a05f265c8fc"
+    },
+    {
+      "path": "src/ui/components/CardExpansion.css",
+      "before": "61f65d4de461a53ae583325ff865086377b1bc23",
+      "after": "fefdeabe06cc6aebf665cd9734a5a28150483240"
+    },
+    {
+      "path": "src/ui/card-preview-media.ts",
+      "before": "2272d4849052edee1d30cc28ec13fa7c57afa867",
+      "after": "769aeccfc0825411b58ced77dcf963af5b405c35"
+    },
+    {
+      "path": "android/app/src/main/java/com/xandeflix/prebuilt/trailer/CardTrailerFramePolicy.java",
+      "before": "9d02cdd8facc7a0c7c2ebe4ffca17bc82c2651d1",
+      "after": "ea6fcf67dd800feaa52390d9de698423aa4b079d"
+    },
+    {
+      "path": "src/ui/firetv-media-budget.ts",
+      "before": "e2585c30c0170994b2f24fc93b00c8400481e63b",
+      "after": "76bc22ea821df5ab7487e7bda8a7e7ada0e723fa"
+    },
+    {
+      "path": "src/ui/card-preview-session.ts",
+      "before": "57b95d259ab3d368c4bb971b07d86f0466a4939b",
+      "after": "8c6f040529901d33e995d14b9a29710fa2211142"
+    },
+    {
+      "path": "src/ui/components/CardExpansion.tsx",
+      "before": "2072aea585ea2ba25d108a7ab1bf0e182a638004",
+      "after": "bd9bbd2fd75a3203106237909752ce039db17068"
+    },
+    {
+      "path": "src/artwork/series-presentation.service.ts",
+      "before": "73ca1b565bf80378fa4d5f5cbda5fa2271f751ac",
+      "after": "dc161496821ac9759098c5581df90d18fbdd4820"
+    },
+    {
+      "path": "src/App.tsx",
+      "before": "6d137a2e71cb895c6535cdf23c0927181c1d2b23",
+      "after": "67d3fa71e975ce194c8087016c819b93580e5d16"
+    },
+    {
+      "path": "src/catalog/tmdb-curation.service.ts",
+      "before": "f943c2c4cc51210ac1166a5c680d62ff0ced8b1d",
+      "after": "7e8b12151f59ed4c7e2cdcf061efaa1eb7711bb3"
+    },
+    {
+      "path": "src/catalog/category-presentation.ts",
+      "before": "c51c8fcdfe7ac0c7e5dccbfab2904d80a7f711d8",
+      "after": "37d77447a87862398fe6a9034c4de1fa3440b3f8"
+    },
+    {
+      "path": "src/ui/hooks/useFeaturedRotation.ts",
+      "before": "5e4c495b495868f7ecfdcc1b13dc77431d1c7e2b",
+      "after": "c4f3e5e1ca7f9a24101a5485963de75806925b52"
+    },
+    {
+      "path": "src/ui/components/AsyncCategoryRail.tsx",
+      "before": "41f79114a28ab99e65ae1494897ed1dd66a514b1",
+      "after": "dea414a7f9bb44a511d1783707b9472331fef282"
+    },
+    {
+      "path": "src/ui/pages/HomePage.tsx",
+      "before": "f5eeb7aad7c909d022fa64eaafbb64c893ab72e4",
+      "after": "2cf58ceb3ee8915dd818fbe1a298d00bc37a13d8"
+    }
+  ],
+  "supersedes": {
+    "src/ui/firetv-rail-window.ts": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+    "src/ui/components/VirtualizedHomeRails.tsx": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+    "src/ui/hooks/useDpadNavigation.ts": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+    "src/ui/expanded-card-controller.ts": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "src/index.css": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+    "src/ui/firetv-image-resolution.ts": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "scripts/test-firetv-media-gpu-budget.mjs": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "android/app/src/main/java/com/xandeflix/prebuilt/artwork/ArtworkCachePlugin.java": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/components/Header.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/components/CategoryCarouselRail.tsx": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+    "src/artwork/tmdb-metadata.service.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/search-dpad-navigation.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/card-preview-media.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "android/app/src/main/java/com/xandeflix/prebuilt/trailer/CardTrailerFramePolicy.java": "CANON-01-CARD-TRAILER-AUDIO",
+    "src/ui/firetv-media-budget.ts": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "src/ui/card-preview-session.ts": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "src/artwork/series-presentation.service.ts": "CANON-01-DETAIL-HERO-REFINEMENT",
+    "src/ui/components/CardExpansion.tsx": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+    "src/ui/components/CardExpansion.css": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/App.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/catalog/tmdb-curation.service.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/catalog/category-presentation.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/hooks/useFeaturedRotation.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/components/AsyncCategoryRail.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/pages/HomePage.tsx": "XANDEFLIX-FIRETV-RAIL-VIRTUALIZATION-01"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

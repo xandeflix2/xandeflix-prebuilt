@@ -31,6 +31,7 @@ export {
   curateCategoryFromCatalog,
   curateTop10BrazilFromCatalog,
   curateItemsWithTmdb,
+  curateInitialItemsSync,
   getCachedCuratedFeatured,
   getCachedCuratedCategory,
   getCachedTop10Brazil,

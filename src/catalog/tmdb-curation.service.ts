@@ -566,8 +566,8 @@ async function scanCatalogForCuration(
             for (let i = start; i < end; i++) consider(rows[i]);
             await new Promise<void>(resolve => setTimeout(resolve, 0));
           }
-          // Early exit once we have plenty of high-ranked TMDB matches
-          if (matched.size >= limit * 2) break;
+          // Early exit once we have enough high-ranked TMDB matches for the rail
+          if (tmdbEntries.length > 0 && matched.size >= Math.min(limit, tmdbEntries.length)) break;
         }
       }
     } catch {
@@ -650,10 +650,9 @@ export async function curateCategoryFromCatalog(
       const genreId = resolveTmdbGenreId(categoryName, kind);
       if (genreId) bucket = `${kind === 'movies' ? 'genre-movies' : 'genre-series'}:${genreId}`;
     }
-    const tmdbEntries = bucket ? await getTmdbCuratedList(bucket, signal) : [];
-    if (signal?.aborted) return [];
-    const curated = await scanCatalogForCuration(kind, readModel, toViewModel, storage ?? sharedStorage, tmdbEntries, Math.max(limit, 48), categoryId, signal);
-    if (!signal?.aborted && curated.length > 0) {
+    const tmdbEntries = bucket ? await getTmdbCuratedList(bucket) : [];
+    const curated = await scanCatalogForCuration(kind, readModel, toViewModel, storage ?? sharedStorage, tmdbEntries, Math.min(Math.max(limit, 24), 30), categoryId);
+    if (curated.length > 0) {
       curatedCategoryCache.set(cacheKey, curated);
       while (curatedCategoryCache.size > MAX_CATEGORY_CURATIONS) {
         curatedCategoryCache.delete(curatedCategoryCache.keys().next().value!);
@@ -666,7 +665,31 @@ export async function curateCategoryFromCatalog(
   });
 
   curatedCategoryJobs.set(cacheKey, job);
-  return job.then(items => items.slice(0, limit));
+  return job.then(items => (signal?.aborted ? [] : items.slice(0, limit)));
+}
+
+/** Synchronous best-effort curation for initial first-fold items using cached/persisted TMDB lists + recency + franchise cap. */
+export function curateInitialItemsSync<T extends CuratableItem>(
+  kind: CurationKind,
+  categoryName: string,
+  items: readonly T[],
+  limit = 20
+): T[] {
+  if (items.length <= 1) return [...items];
+  let bucket: CurationBucket | null = null;
+  if (!categoryName) {
+    bucket = kind === 'movies' ? 'featured-movies' : 'featured-series';
+  } else if (kind === 'movies' && isReleaseCategoryName(categoryName)) {
+    return items.slice(0, limit);
+  } else {
+    const genreId = resolveTmdbGenreId(categoryName, kind);
+    if (genreId) bucket = `${kind === 'movies' ? 'genre-movies' : 'genre-series'}:${genreId}`;
+  }
+  const now = Date.now();
+  const entries = bucket
+    ? (memoryListCache.get(bucket)?.entries ?? readPersistedList(bucket, now) ?? [])
+    : [];
+  return curateItemsWithTmdb(items, entries, { maxFranchiseInTop: 2, topWindow: Math.max(limit, 20) }).slice(0, limit);
 }
 
 const top10BrazilCache = new Map<string, CatalogItemViewModel[]>();

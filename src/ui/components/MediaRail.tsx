@@ -49,7 +49,10 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
   items = useMemo(() => items.filter(canShowParentalItem), [items, parental.revision]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const preparation = useRailArtworkPreparation();
-  const [seed] = useState(createPresentationSeed);
+  const [seed] = useState(() => {
+    const resolver = (globalThis as { __xandeflixResolveFireTvRailSeed?: (railId: string, factory: () => number) => number }).__xandeflixResolveFireTvRailSeed;
+    return typeof resolver === 'function' ? resolver(id, createPresentationSeed) : createPresentationSeed();
+  });
   const [displayedIds, setDisplayedIds] = useState<string[]>([]);
   const orderedItems = useMemo(() => {
     if (preserveOrder || isReleaseCategory(title)) return items;
@@ -63,7 +66,10 @@ export const MediaRail = React.memo<MediaRailProps>(function MediaRail({
     const ids = orderedItems.map(item => item.id);
     setDisplayedIds(previous => previous.length === ids.length && previous.every((id, index) => id === ids[index]) ? previous : ids);
   }, [orderedItems]);
-  const [focusedIndex,setFocusedIndex]=useState(0);
+  const [focusedIndex,setFocusedIndex]=useState(()=>{
+    const resolver=(globalThis as {__xandeflixResolveFireTvRailInitialIndex?:(railId:string,list:ReadonlyArray<{kind:string;id:string}>)=>number}).__xandeflixResolveFireTvRailInitialIndex;
+    return typeof resolver==='function'?resolver(id,orderedItems):0;
+  });
   const pendingFocus=useRef<{index:number;previous:Element|null}|undefined>(undefined);
   const [focusRequest,setFocusRequest]=useState(0);
   const window=virtualized?railWindow(orderedItems.length,focusedIndex):{start:0,end:orderedItems.length};
