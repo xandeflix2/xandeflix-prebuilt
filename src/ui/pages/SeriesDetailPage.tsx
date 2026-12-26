@@ -283,6 +283,7 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                    const progressPercent = savedProgress && savedProgress.durationMs > 0 && (savedProgress.positionMs > 0 || savedProgress.completed)
                      ? Math.min(100, Math.max(0, savedProgress.completed ? 100 : 100 * savedProgress.positionMs / savedProgress.durationMs))
                      : null;
+                   const showContinueWatching = resumePosition > 0 && (progressPercent === null || progressPercent <= 90);
                   return (
                   <li key={ep.id} className={`episode-card episode-card--metadata${selectedEpisode===ep.id?' episode-card--selected':''}`}
                     onFocusCapture={()=>setSelectedEpisodeId(ep.id)} onClickCapture={()=>setSelectedEpisodeId(ep.id)}>
@@ -293,13 +294,13 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                           <button
                             type="button"
                             data-series-episode-id={ep.id}
-                            aria-label={`${resolvingEpisodeId === ep.id ? 'Preparando' : resumePosition > 0 ? 'Continuar assistindo' : 'Assistir'} episódio ${ep.episodeNumber}: ${ep.title}`}
+                            aria-label={`${resolvingEpisodeId === ep.id ? 'Preparando' : showContinueWatching ? 'Continuar assistindo' : 'Assistir'} episódio ${ep.episodeNumber}: ${ep.title}`}
                             className={`focusable-item episode-scene-action ${resolvingEpisodeId === ep.id ? 'btn-resolving' : ''}`}
                             onClick={() => handlePlayEpisode(ep.id)}
                             disabled={resolvingEpisodeId !== null}
                           >
                             <span className="episode-scene-action-label">
-                              {resolvingEpisodeId === ep.id ? 'Preparando...' : resumePosition > 0 ? '▶ Continuar' : '▶ Assistir'}
+                              {resolvingEpisodeId === ep.id ? 'Preparando...' : showContinueWatching ? '▶ Continuar' : '▶ Assistir'}
                             </span>
                           </button>
                           {progressPercent !== null && (
@@ -325,16 +326,16 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                       <p className="episode-overview">{ep.overview || ''}</p>
                       {phone && (
 <div className="episode-playback-action">
-                        {resumePosition>0 && <span className="episode-resume-notice">Continuar assistindo</span>}
+                        {showContinueWatching && <span className="episode-resume-notice">Continuar assistindo</span>}
                         <button
                           type="button"
                           data-series-episode-id={ep.id}
-                          aria-label={`${resolvingEpisodeId === ep.id ? 'Preparando' : resumePosition>0 ? 'Continuar' : 'Assistir'} episódio ${ep.episodeNumber}: ${ep.title}`}
+                          aria-label={`${resolvingEpisodeId === ep.id ? 'Preparando' : showContinueWatching ? 'Continuar' : 'Assistir'} episódio ${ep.episodeNumber}: ${ep.title}`}
                           className={`focusable-item btn-primary btn-episode-play ${resolvingEpisodeId === ep.id ? 'btn-resolving' : ''}`}
                           onClick={() => handlePlayEpisode(ep.id)}
                           disabled={resolvingEpisodeId !== null}
                         >
-                          <span className="episode-play-label">{resolvingEpisodeId === ep.id ? 'Preparando...' : resumePosition>0 ? '▶ Continuar' : '▶ Assistir'}</span>
+                          <span className="episode-play-label">{resolvingEpisodeId === ep.id ? 'Preparando...' : showContinueWatching ? '▶ Continuar' : '▶ Assistir'}</span>
                         </button>
                       </div>
 )}

@@ -1527,3 +1527,17 @@ Unificacao da resolucao de metadados de episodios no cabecalho do player nativo 
   "hash": "320f08fb63770c0c029d850c03b49094ad0691e9"
 }
 ```
+
+## Emenda aprovada XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01 - 2026-12-26
+
+Oculta a inscricao "Continuar assistindo" (e reverte o rotulo do botao para "Assistir") nos episodios da lista da pagina de serie quando o consumo ja ultrapassou 90% (progressPercent > 90), preservando watchHistory e demais melhorias (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01.json",
+  "hash": "abcfffcedd2d7c0ce929135f0ed0f1af40a9f504"
+}
+```

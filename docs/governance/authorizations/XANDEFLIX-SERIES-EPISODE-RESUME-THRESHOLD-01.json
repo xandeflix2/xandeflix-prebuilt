@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SERIES-EPISODE-RESUME-THRESHOLD-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_UI_REFINEMENT_CONTINUITY_01",
+  "reason": "Hide \"Continuar assistindo\" notice and \"Continuar\" label on SeriesDetailPage episode rows when episode consumption exceeds 90% (progressPercent > 90) and fix mobile episode synopsis 4th-line clipping in EpisodeMetadata.css (height: 6.1em preserving zero layout shift with -webkit-line-clamp: 4).",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Ajuste puramente visual de apresentacao na lista de episodios da pagina de serie para ocultar a inscricao Continuar assistindo acima de 90% de consumo.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_SERIES_EPISODE_RESUME_THRESHOLD_01.md",
+  "compatibilityRisk": "MINIMAL_UI_LABEL_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01",
+    "src/ui/components/EpisodeMetadata.css": "CANON-01-EPISODE-ROW-ALIGNMENT",
+    "src/ui/pages/SeriesDetailPage.tsx": "CANON-01-IDENTITY-HERO-RECOVERY"
+  },
+  "changes": [
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "c13d7ab10ba8a91f4b84b941b74381eb095f999a",
+      "after": "063a2e8e9be97dfd6e5e169d75aa0ee0da114ed7"
+    },
+    {
+      "path": "src/ui/components/EpisodeMetadata.css",
+      "before": "6327485a9d5619de3a33ec5f9329f6d6066ad0c1",
+      "after": "9db3ca72912f3011ba8d456058992d9323d8a19c"
+    },
+    {
+      "path": "src/ui/pages/SeriesDetailPage.tsx",
+      "before": "22df6cd43ec257b3547eded67ba1003c35c7c364",
+      "after": "9985d6daa2b707a66ada7472d19328dce15766a6"
+    }
+  ]
+}
