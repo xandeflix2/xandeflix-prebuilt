@@ -1496,6 +1496,6 @@ Hardening de seguranca da reconciliacao de sessoes C9 em `playback-session.servi
   "schema": 1,
   "gate": "XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01",
   "path": "docs/governance/authorizations/XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01.json",
-  "hash": "c56821f325aa61cd314a411bc36c436f7af43da1"
+  "hash": "8ac289e39c9491f605d834f7df37cb51f537a3fa"
 }
 ```

@@ -104,10 +104,11 @@ export class PlaybackSessionService {
   private isCloseRpcConfirmed(data: unknown, entry: PendingCloseSession): boolean {
     if (!data || typeof data !== 'object') return false;
     const record = data as Record<string, unknown>;
-    if (record.success !== true) return false;
-    if (record.status !== undefined && record.status !== 'CLOSED') return false;
-    if (record.sessionId !== undefined && record.sessionId !== entry.sessionId) return false;
-    return true;
+    return (
+      record.success === true &&
+      record.status === 'CLOSED' &&
+      record.sessionId === entry.sessionId
+    );
   }
 
   private enqueuePendingClose(entry: PendingCloseSession): void {
@@ -235,11 +236,11 @@ export class PlaybackSessionService {
     return this.runSerialized(async () => {
       // 1. Caminho local via engine em memória se explicitamente configurado
       if (this.preferLocalEngine) {
-        if (this.pendingCloseSessions.length > 0) {
+        if (this.pendingCloseSessions.length > 0 || this.activeSessionOrigin === 'remote') {
           return {
             success: false,
             code: 'PREVIOUS_SESSION_CLOSE_INDETERMINATE',
-            message: 'Não é permitido abrir sessão local enquanto houver sessão remota pendente de encerramento.',
+            message: 'Não é permitido abrir sessão local enquanto houver sessão remota ativa ou pendente de encerramento.',
           };
         }
         const engine = getControlPlaneEngine();
@@ -349,13 +350,20 @@ export class PlaybackSessionService {
   async sendHeartbeat(
     req: DeviceHeartbeatPlaybackSessionRequest
   ): Promise<DeviceHeartbeatPlaybackSessionResponse> {
-    if (this.preferLocalEngine) {
+    if (this.preferLocalEngine && this.activeSessionOrigin !== 'remote') {
       const engine = getControlPlaneEngine();
       return engine.heartbeatPlaybackSession(req);
     }
 
-    const client = getSupabaseBrowserClient();
+    const client = this.getRpcClient();
     if (!client) {
+      if (this.activeSessionOrigin === 'remote') {
+        return {
+          success: false,
+          code: 'REMOTE_CLIENT_UNAVAILABLE',
+          message: 'Cliente remoto indisponível para heartbeat de sessão remota.',
+        };
+      }
       const engine = getControlPlaneEngine();
       return engine.heartbeatPlaybackSession(req);
     }
@@ -407,7 +415,8 @@ export class PlaybackSessionService {
       this.activeSession = null;
       this.activeSessionOrigin = null;
 
-      if (this.preferLocalEngine || origin === 'local') {
+      // Uma sessão remota ativa nunca pode ser encerrada localmente mesmo após mudança de preferLocalEngine
+      if (origin === 'local') {
         const engine = getControlPlaneEngine();
         return engine.closePlaybackSession({
           sessionId: current.sessionId,
@@ -458,15 +467,22 @@ export class PlaybackSessionService {
         return;
       }
 
+      const expectedSessionId = session.sessionId;
       const hbRes = await this.sendHeartbeat({
         sessionId: session.sessionId,
         deviceId: session.deviceId,
         sessionToken: session.sessionToken,
       });
 
+      // Heartbeat antigo nunca pode invalidar uma sessão nova ou já encerrada
+      if (!this.activeSession || this.activeSession.sessionId !== expectedSessionId) {
+        return;
+      }
+
       if (!hbRes.success) {
         this.stopHeartbeatLoop();
         this.activeSession = null;
+        this.activeSessionOrigin = null;
         for (const callback of this.terminationCallbacks) {
           callback(
             hbRes.message || 'Sessão revogada ou expirada pelo plano de controle.',

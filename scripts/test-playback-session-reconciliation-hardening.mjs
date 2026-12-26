@@ -104,14 +104,17 @@ await run('NEGATIVE_RPC_RESPONSE_FAILS_CLOSED', async () => {
   assert.equal(startCount, 1, 'Must never start a second session while close is unconfirmed');
 });
 
-// 3. Null, invalid, wrong-status, or mismatched-sessionId responses MUST fail closed
-await run('NULL_AND_INVALID_RPC_RESPONSES_FAIL_CLOSED', async () => {
+// 3. Null, invalid, missing-status, missing-sessionId, wrong-status, or mismatched-sessionId responses MUST fail closed
+await run('NULL_MISSING_FIELDS_AND_INVALID_RPC_RESPONSES_FAIL_CLOSED', async () => {
   const badPayloads = [
     null,
     undefined,
     'CLOSED',
     {},
-    { success: true, status: 'ACTIVE' },
+    { success: true },
+    { success: true, status: 'CLOSED' },
+    { success: true, sessionId: 'sess-expected' },
+    { success: true, status: 'ACTIVE', sessionId: 'sess-expected' },
     { success: true, sessionId: 'wrong-session', status: 'CLOSED' },
   ];
   for (const payload of badPayloads) {
@@ -132,6 +135,86 @@ await run('NULL_AND_INVALID_RPC_RESPONSES_FAIL_CLOSED', async () => {
     assert.equal(c.success, false, `Bad payload ${JSON.stringify(payload)} must not confirm close`);
     assert.equal(svc.getPendingCloseCount(), 1);
   }
+});
+
+// 9. Remote session cannot be closed locally or replaced locally after preferLocalEngine flip
+await run('REMOTE_SESSION_ORIGIN_BLOCKS_LOCAL_CLOSE_AND_LOCAL_ACQUIRE', async () => {
+  const { PlaybackSessionService, getLocalCounts } = loadPlaybackSessionModule();
+  let remoteCloseCalls = 0;
+  const svc = new PlaybackSessionService({
+    closeSessionTimeoutMs: 100,
+    rpcClientOverride: {
+      async rpc(fn, params) {
+        if (fn === 'rpc_device_start_playback_session') {
+          return { data: { success: true, sessionId: 'sess-rem-origin', sessionToken: 'st' }, error: null };
+        }
+        remoteCloseCalls++;
+        return { data: { success: true, status: 'CLOSED', sessionId: params.p_session_id }, error: null };
+      },
+    },
+  });
+  const a1 = await svc.acquireSession(baseReq);
+  assert.equal(a1.success, true);
+
+  // Flip preferLocalEngine while remote session is active
+  svc.setPreferLocalEngine(true);
+
+  // Local acquire must be blocked while remote session is active
+  const blockedLocal = await svc.acquireSession(baseReq);
+  assert.equal(blockedLocal.success, false);
+  assert.equal(blockedLocal.code, 'PREVIOUS_SESSION_CLOSE_INDETERMINATE');
+  assert.equal(getLocalCounts().localStartCalls, 0);
+
+  // closeSession must still invoke REMOTE RPC, never local engine
+  const closed = await svc.closeSession('USER_EXIT');
+  assert.equal(closed.success, true);
+  assert.equal(remoteCloseCalls, 1);
+  assert.equal(getLocalCounts().localCloseCalls, 0);
+});
+
+// 10. Stale in-flight heartbeat failure must NOT invalidate a newly acquired session
+await run('STALE_HEARTBEAT_DOES_NOT_INVALIDATE_NEW_SESSION', async () => {
+  const { PlaybackSessionService } = loadPlaybackSessionModule();
+  let resolveSlowHb;
+  let startCount = 0;
+  const svc = new PlaybackSessionService({
+    closeSessionTimeoutMs: 100,
+    rpcClientOverride: {
+      rpc(fn, params) {
+        if (fn === 'rpc_device_start_playback_session') {
+          startCount++;
+          return Promise.resolve({ data: { success: true, sessionId: `sess-hb-${startCount}`, sessionToken: 'st' }, error: null });
+        }
+        if (fn === 'rpc_device_close_playback_session') {
+          return Promise.resolve({ data: { success: true, status: 'CLOSED', sessionId: params.p_session_id }, error: null });
+        }
+        if (fn === 'rpc_device_heartbeat_playback_session') {
+          return new Promise((r) => { resolveSlowHb = r; });
+        }
+        return Promise.resolve({ data: null, error: { message: 'UNEXPECTED' } });
+      },
+    },
+  });
+  let terminated = 0;
+  svc.onTermination(() => { terminated++; });
+
+  await svc.acquireSession(baseReq);
+  svc.startHeartbeatLoop(15);
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(typeof resolveSlowHb, 'function', 'Heartbeat for session 1 must be in flight');
+
+  // Close session 1 and acquire session 2 while old heartbeat is still in flight
+  await svc.closeSession('NEXT_EPISODE');
+  const a2 = await svc.acquireSession(baseReq);
+  assert.equal(a2.success, true);
+  assert.equal(a2.sessionId, 'sess-hb-2');
+
+  // Old heartbeat resolves with failure -> MUST NOT revoke session 2!
+  resolveSlowHb({ data: { success: false, code: 'SESSION_EXPIRED' }, error: null });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(terminated, 0, 'Stale heartbeat failure must never fire termination for new session');
+  assert.equal(svc.getActiveSession()?.sessionId, 'sess-hb-2', 'New session must remain active');
+  svc.stopHeartbeatLoop();
 });
 
 // 4. Late responses after timeout: negative/null late response must NOT clear pending; valid late response DOES clear pending
