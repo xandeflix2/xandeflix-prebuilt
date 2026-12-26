@@ -27,10 +27,12 @@ import { MediaRail } from '../components/MediaRail.tsx';
 import { CategoryCarouselRail } from '../components/CategoryCarouselRail.tsx';
 import { Top10BrazilRail } from '../components/Top10BrazilRail.tsx';
 import { AsyncCategoryRail, SimpleRailQueue } from '../components/AsyncCategoryRail.tsx';
+import { VirtualizedHomeRails, type VirtualRailSlot } from '../components/VirtualizedHomeRails.tsx';
+import { shouldEnableFireTvRailVirtualization } from '../firetv-rail-window.ts';
 import { EmptyState } from '../components/EmptyState.tsx';
 import { useCategoryPreviews } from '../hooks/useCategoryPreviews.ts';
 import { StartupArtworkPreparation } from '../components/StartupArtworkPreparation.tsx';
-import { isReleaseCategory } from '../../catalog/category-presentation.ts';
+import { isReleaseCategory, curateInitialItemsSync } from '../../catalog/category-presentation.ts';
 import type { HomeCollectionId } from './HomeCollectionPage.tsx';
 import { useSeriesHighlights } from '../hooks/useSeriesHighlights.ts';
 import { prioritizeSeries } from '../../catalog/series-content-updates.ts';
@@ -115,10 +117,11 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
   );
 
   const renderMovieCategory = (cat: (typeof movieCategories)[number], index: number) => {
-    const initial = readModel.moviesByCategoryId
-      .get(cat.id)
-      ?.slice(0, 20)
-      .map((m) => movieToViewModel(readModel, m));
+    const rawCatMovies = readModel.moviesByCategoryId.get(cat.id);
+    const initial = rawCatMovies
+      ? (isReleaseCategory(cat.name) ? rawCatMovies.slice(0, 20) : curateInitialItemsSync('movies', cat.name, rawCatMovies, 20))
+          .map((m) => movieToViewModel(readModel, m))
+      : undefined;
     return (
       <AsyncCategoryRail
         key={`${readModel.catalog.metadata.snapshotId}-cat-movie-${cat.id}`}
@@ -152,13 +155,19 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
     );
   }
 
-  return (
-    <main ref={root} className="page-container home-page" data-card-expansion-page="home">
-      <CardExpansionHost view="home"/>
-      <StartupArtworkPreparation root={root} snapshot={readModel.catalog.metadata.snapshotId} posters={startupPosters} onPreparing={setPreparingArtwork}/>
-      <HomeHero {...hero} {...heroPlayback} options={hero.candidates} onSelect={onSelectItem} />
+  const fireTvVirtualized = useMemo(() => {
+    if (typeof document === 'undefined' || typeof navigator === 'undefined') return false;
+    return shouldEnableFireTvRailVirtualization(
+      document.documentElement.dataset.deviceModel ?? null,
+      navigator.userAgent ?? '',
+    );
+  }, []);
 
-      <div className="home-rails-container">
+  const homeRailSlots: VirtualRailSlot[] = [
+    {
+      id: 'rail-movie-categories-carousel',
+      kind: 'carousel',
+      render: () => (
         <CategoryCarouselRail
           id="rail-movie-categories-carousel"
           title="Categorias de Filmes"
@@ -167,29 +176,49 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
           previewIndex={previewIndex}
           onSelectCategory={(categoryId) => onSelectCategory('movies', categoryId)}
         />
-
-        {movieCategories.map((cat, index) =>
-          isReleaseCategory(cat.name) ? renderMovieCategory(cat, index) : null
-        )}
-
+      ),
+    },
+    ...movieCategories
+      .map((cat, index) => (isReleaseCategory(cat.name) ? {
+        id: `rail-cat-${cat.id}-movie`,
+        kind: 'media' as const,
+        render: () => renderMovieCategory(cat, index),
+      } : null))
+      .filter((s): s is NonNullable<typeof s> => s !== null),
+    {
+      id: 'rail-top10-brazil',
+      kind: 'top10',
+      render: () => (
         <Top10BrazilRail
           readModel={readModel}
           storage={storage}
           onItemClick={onSelectItem}
         />
-
-        <RecentTitles readModel={readModel}/>
-
-        {featuredMovies.length > 0 && (
-          <MediaRail expansionContext="home"
-            id="rail-movies"
-            title="Filmes em Destaque"
-            items={featuredMovies}
-            onItemClick={onSelectItem}
-            startupArtworkCount={preparingArtwork ? 8 : 0}
-          />
-        )}
-
+      ),
+    },
+    {
+      id: 'rail-recent-titles',
+      kind: 'compact',
+      render: () => <RecentTitles readModel={readModel} />,
+    },
+    ...(featuredMovies.length > 0 ? [{
+      id: 'rail-movies',
+      kind: 'media' as const,
+      render: () => (
+        <MediaRail expansionContext="home"
+          id="rail-movies"
+          title="Filmes em Destaque"
+          items={featuredMovies}
+          preserveOrder
+          onItemClick={onSelectItem}
+          startupArtworkCount={preparingArtwork ? 8 : 0}
+        />
+      ),
+    }] : []),
+    {
+      id: 'rail-series-categories-carousel',
+      kind: 'carousel',
+      render: () => (
         <CategoryCarouselRail
           id="rail-series-categories-carousel"
           title="Categorias de Séries"
@@ -198,52 +227,76 @@ export const HomePage: React.FC<HomePageProps> = ({ readModel, onSelectItem, onS
           previewIndex={previewIndex}
           onSelectCategory={(categoryId) => onSelectCategory('series', categoryId)}
         />
-
-        {featuredSeries.length > 0 && (
-          <MediaRail expansionContext="home"
-            id="rail-series"
-            title="Séries em Destaque"
-            items={featuredSeries}
-            preserveOrder
+      ),
+    },
+    ...(featuredSeries.length > 0 ? [{
+      id: 'rail-series',
+      kind: 'media' as const,
+      render: () => (
+        <MediaRail expansionContext="home"
+          id="rail-series"
+          title="Séries em Destaque"
+          items={featuredSeries}
+          preserveOrder
+          onItemClick={onSelectItem}
+          startupArtworkCount={preparingArtwork ? 8 : 0}
+        />
+      ),
+    }] : []),
+    {
+      id: 'rail-favorite-titles',
+      kind: 'compact',
+      render: () => <FavoriteTitles readModel={readModel} onSelectItem={onSelectItem} />,
+    },
+    ...movieCategories
+      .map((cat, index) => (!isReleaseCategory(cat.name) ? {
+        id: `rail-cat-${cat.id}-movie`,
+        kind: 'media' as const,
+        render: () => renderMovieCategory(cat, index),
+      } : null))
+      .filter((s): s is NonNullable<typeof s> => s !== null),
+    ...seriesCategories.map((cat, index) => ({
+      id: `rail-cat-${cat.id}-series`,
+      kind: 'media' as const,
+      render: () => {
+        const initial = readModel.seriesByCategoryId
+          .get(cat.id)
+          ?.slice(0, 20)
+          .map((s) => seriesToViewModel(readModel, s));
+        return (
+          <AsyncCategoryRail
+            key={`${readModel.catalog.metadata.snapshotId}-cat-series-${cat.id}`}
+            id={`rail-cat-${cat.id}-series`}
+            title={cat.name}
+            expansionContext="home"
+            kind="series"
+            categoryId={cat.id}
+            initialItems={initial}
+            readModel={readModel}
+            browseService={browseService}
+            queue={queue}
+            loadWhenVisible
+            progressive
+            previewIndex={previewIndex}
             onItemClick={onSelectItem}
-            startupArtworkCount={preparingArtwork ? 8 : 0}
+            startupArtworkCount={preparingArtwork && index === 0 ? 8 : 0}
           />
-        )}
+        );
+      },
+    })),
+  ];
 
-        <FavoriteTitles readModel={readModel} onSelectItem={onSelectItem}/>
+  return (
+    <main ref={root} className="page-container home-page" data-card-expansion-page="home">
+      <CardExpansionHost view="home"/>
+      <StartupArtworkPreparation root={root} snapshot={readModel.catalog.metadata.snapshotId} posters={startupPosters} onPreparing={setPreparingArtwork}/>
+      <HomeHero {...hero} {...heroPlayback} options={hero.candidates} onSelect={onSelectItem} />
 
-        {/* Demais categorias de filmes na ordem relativa existente. */}
-        {movieCategories.map((cat, index) =>
-          !isReleaseCategory(cat.name) ? renderMovieCategory(cat, index) : null
-        )}
-
-        {/* Categorias de séries na ordem relativa existente. */}
-        {seriesCategories.map((cat, index) => {
-          const initial = readModel.seriesByCategoryId
-            .get(cat.id)
-            ?.slice(0, 20)
-            .map((s) => seriesToViewModel(readModel, s));
-          return (
-            <AsyncCategoryRail
-              key={`${readModel.catalog.metadata.snapshotId}-cat-series-${cat.id}`}
-              id={`rail-cat-${cat.id}-series`}
-              title={cat.name}
-              expansionContext="home"
-              kind="series"
-              categoryId={cat.id}
-              initialItems={initial}
-              readModel={readModel}
-              browseService={browseService}
-              queue={queue}
-              loadWhenVisible
-              progressive
-              previewIndex={previewIndex}
-              onItemClick={onSelectItem}
-              startupArtworkCount={preparingArtwork && index === 0 ? 8 : 0}
-            />
-          );
-        })}
-      </div>
+      <VirtualizedHomeRails
+        enabled={fireTvVirtualized}
+        snapshotId={readModel.catalog.metadata.snapshotId}
+        rails={homeRailSlots}
+      />
     </main>
   );
 };

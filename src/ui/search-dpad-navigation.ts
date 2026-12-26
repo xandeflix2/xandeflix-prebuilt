@@ -10,7 +10,9 @@ export function rememberSearchResult(current:HTMLElement):void {
 function sideMenuTarget(current:HTMLElement):HTMLElement|null {
   const sideShell=current.closest('.app-shell--side-nav');
   if(!sideShell)return null;
-  return sideShell.querySelector<HTMLElement>('.header-nav .nav-link.active')
+  return sideShell.querySelector<HTMLElement>('.tv-side-rail .tv-side-menu-btn')
+    || sideShell.querySelector<HTMLElement>('.tv-side-rail .tv-side-home-btn')
+    || sideShell.querySelector<HTMLElement>('.header-nav .nav-link.active')
     || sideShell.querySelector<HTMLElement>('.header-nav .focusable-item');
 }
 function topNavTarget():HTMLElement|null {

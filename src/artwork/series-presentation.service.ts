@@ -9,6 +9,7 @@ export interface MoviePresentation {
   ageRating?: string;
   trailer?: { key: string; name: string };
   previewTrailer?: { key: string; name: string };
+  trailers?: Array<{ key: string; name: string }>;
 }
 export interface SeriesPresentation extends MoviePresentation {
   episodeCount?: number;
@@ -21,13 +22,24 @@ export function selectPreviewTrailer(presentation:MoviePresentation|null|undefin
 const object = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const array = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const integer = (v: unknown, max: number): number | undefined => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= max ? v : undefined;
-export function selectSeriesTrailer(value: unknown): SeriesPresentation['trailer'] {
+export function selectSeriesTrailers(value: unknown): Array<{ key: string; name: string }> {
   const videos = array(value).slice(0, 200).map(object).filter(v => v.site === 'YouTube' && v.type === 'Trailer'
     && typeof v.key === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v.key));
   const score = (v: Record<string, unknown>) => (v.iso_639_1 === 'pt' ? 100 : v.iso_639_1 === 'en' ? 50 : 0) + (v.official === true ? 10 : 0);
   videos.sort((a,b) => score(b)-score(a));
-  const video = videos[0];
-  return video ? { key: video.key as string, name: typeof video.name === 'string' ? video.name.trim().slice(0,160) : 'Trailer' } : undefined;
+  const seen = new Set<string>();
+  const list: Array<{ key: string; name: string }> = [];
+  for (const video of videos) {
+    const key = video.key as string;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({ key, name: typeof video.name === 'string' ? video.name.trim().slice(0, 160) : 'Trailer' });
+    if (list.length >= 4) break;
+  }
+  return list;
+}
+export function selectSeriesTrailer(value: unknown): SeriesPresentation['trailer'] {
+  return selectSeriesTrailers(value)[0];
 }
 /** Public credits only; validate and deduplicate the title response without truncating its cast. */
 export function parseTitleCast(value:unknown):CastMember[] {
@@ -51,9 +63,10 @@ export function parseSeriesPresentation(raw: unknown, tmdbId: number): SeriesPre
   const rating=ratings.map(r=>r.rating).find(r=>typeof r==='string' && /^(?:L|Livre|AL|10|12|14|16|18)$/.test(r));
   const runtimes=array(v.episode_run_time).map(n=>integer(n,600)).filter((n):n is number=>!!n);
   const runtime=runtimes[0] || integer(object(v.last_episode_to_air).runtime,600);
+  const trailers = selectSeriesTrailers(object(v.videos).results);
   return { ...credits(v.aggregate_credits), tmdbId, episodeCount:integer(v.number_of_episodes,100000), runtimeMinutes:runtime,
     ageRating: typeof rating==='string' ? /^(?:L|Livre|AL)$/.test(rating)?'L':rating : undefined,
-    trailer:selectSeriesTrailer(object(v.videos).results), ...officialPreview(object(v.videos).results) };
+    trailer:trailers[0], ...(trailers.length ? { trailers } : {}), ...officialPreview(object(v.videos).results) };
 }
 
 function officialPreview(videos:unknown):Pick<MoviePresentation,'previewTrailer'> {
@@ -69,12 +82,14 @@ export function parseMoviePresentation(raw: unknown, tmdbId: number): MoviePrese
     .flatMap(row => array(row.release_dates).map(object));
   const rating = ratings.map(row => row.certification)
     .find(value => typeof value === 'string' && /^(?:L|Livre|AL|10|12|14|16|18)$/.test(value));
+  const trailers = selectSeriesTrailers(object(v.videos).results);
   return {
     ...credits(v.credits),
     tmdbId,
     runtimeMinutes: integer(v.runtime, 1440),
     ageRating: typeof rating === 'string' ? /^(?:L|Livre|AL)$/.test(rating) ? 'L' : rating : undefined,
-    trailer: selectSeriesTrailer(object(v.videos).results),
+    trailer: trailers[0],
+    ...(trailers.length ? { trailers } : {}),
     ...officialPreview(object(v.videos).results),
   };
 }

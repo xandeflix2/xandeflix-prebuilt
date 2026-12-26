@@ -3443,13 +3443,13 @@ html, body {
   object-fit: contain;
   object-position: center;
 }
-/* Fire Stick: a slightly shorter full artwork frame, preserving all controls. */
+/* Fire Stick: a slightly shorter full artwork frame (-10% height), preserving all controls. */
 #root .app-shell--fire-stick :is(.home-page, .movies-page, .series-page) .hero-banner:not(.hero-banner--vertical) {
   width: 100%;
-  aspect-ratio: 16 / 8.46;
+  aspect-ratio: 16 / 7.614;
   height: auto !important;
-  min-height: min(329px, calc((100vh - 2 * var(--fire-hero-frame-gap)) * 0.94)) !important;
-  max-height: calc((100vh - 2 * var(--fire-hero-frame-gap)) * 0.94) !important;
+  min-height: min(296px, calc((100vh - 2 * var(--fire-hero-frame-gap)) * 0.846)) !important;
+  max-height: calc((100vh - 2 * var(--fire-hero-frame-gap)) * 0.846) !important;
 }
 #root .app-shell--fire-stick .hero-banner .hero-backdrop-img,
 #root .app-shell--fire-stick .hero-banner .hero-backdrop-img img {
@@ -3886,7 +3886,7 @@ html, body {
 #root .actor-detail-page .media-card-poster {position:absolute!important;inset:0;display:block;width:100%!important;height:100%!important;object-fit:cover;}
 
 /* CANON-01-IDENTITY-HERO-RECOVERY: actions belong to the hero, never a row above it. */
-#root .app-shell--hero-top > .app-content > .page-container {padding-top:12px!important;}
+#root .app-shell--hero-top > .app-content > .page-container {padding-top:0!important;}
 #root .app-shell--hero-top .detail-content {padding-top:0!important;}
 #root .app-shell--hero-top :is(.home-page,.movies-page,.series-page) > .page-header {display:none!important;}
 #root .app-shell--hero-top :is(.hero-banner,.home-hero-carousel,.detail-hero-wide,.series-phone-hero) {margin-top:0!important;}
@@ -4172,17 +4172,29 @@ html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .her
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) > .media-rail {
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) > .media-rail,
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .home-rails-container .virtual-rail-slot > .media-rail {
   content-visibility: auto;
   contain: layout style;
   contain-intrinsic-size: auto 320px;
+}
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) > .media-rail.category-carousel-rail,
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .home-rails-container .virtual-rail-slot > .media-rail.category-carousel-rail {
+  content-visibility: visible;
+  contain-intrinsic-size: auto 92px;
+}
+.media-rail--virtual-placeholder {
+  contain: strict;
+  pointer-events: none;
+  box-sizing: border-box;
 }
 html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) .media-rail[data-card-has-expanded],
 html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) .media-rail-track[data-card-has-expanded] {
   content-visibility: visible !important;
   contain: none !important;
 }
-html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) > .media-rail:has(.media-card[data-card-expanded]) {
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root :is(.home-rails-container, .category-rails-container) > .media-rail:has(.media-card[data-card-expanded]),
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .home-rails-container .virtual-rail-slot > .media-rail:has(.media-card[data-card-expanded]) {
   content-visibility: visible !important;
   contain: none !important;
 }
@@ -4421,9 +4433,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   --tv-top-nav-height: 36px;
   padding-left: calc(var(--side-nav-width) + env(safe-area-inset-left, 0px));
   background-color: var(--bg-dark) !important;
-  background-image: linear-gradient(var(--navigation-ambient, var(--bg-dark)), var(--navigation-ambient, var(--bg-dark))) !important;
-  background-size: 100% calc(var(--tv-top-nav-height) + env(safe-area-inset-top, 0px)) !important;
-  background-repeat: no-repeat !important;
+  background-image: none !important;
 }
 #root .app-shell--prime-tv .tv-top-nav {
   position: fixed;
@@ -4436,16 +4446,73 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   justify-content: center;
   gap: 8px;
   padding: 0 20px;
-  background-color: var(--navigation-ambient, var(--bg-dark)) !important;
-  background-image: linear-gradient(
-    rgba(8, 12, 20, var(--tv-top-nav-darken, 0)),
-    rgba(8, 12, 20, var(--tv-top-nav-darken, 0))
-  ) !important;
-  transition: background-color 700ms ease;
+  background-color: transparent !important;
+  background-image: none !important;
+  transition: none;
   z-index: 900;
   pointer-events: auto;
-  transform: translateZ(0);
+  transform: translate3d(0, var(--tv-top-nav-offset, 0px), 0);
   contain: layout style;
+}
+#root .app-shell--prime-tv .tv-top-nav[data-top-nav-scrolled="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+#root .app-shell--prime-tv .tv-top-nav[data-top-nav-internal-hidden="true"]:not([data-top-nav-overlay="true"]) {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+#root .app-shell--prime-tv .tv-top-nav[data-top-nav-internal-hidden="true"]:not([data-top-nav-overlay="true"]) > * {
+  transform: translate3d(0, -100%, 0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#root .app-shell--prime-tv .tv-top-nav[data-top-nav-overlay="true"] {
+  transform: translate3d(0, 0, 0) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(8, 12, 20, 0.96) 0%,
+    rgba(8, 12, 20, 0.78) 60%,
+    rgba(8, 12, 20, 0) 100%
+  ) !important;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease !important;
+}
+#root .app-shell--prime-tv .tv-top-nav[data-top-nav-overlay="true"] > * {
+  transform: translate3d(0, 0, 0) !important;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#root .app-shell--tablet.app-shell--prime-tv {
+  --tv-top-nav-height: 56px;
+}
+#root .app-shell--tablet.app-shell--prime-tv .tv-top-nav {
+  padding: 10px 20px;
+}
+#root .app-shell--fire-stick.app-shell--prime-tv {
+  --tv-top-nav-height: 41px;
+}
+#root .app-shell--fire-stick.app-shell--prime-tv .tv-top-nav {
+  padding: 2.5px 20px;
+}
+/* Flush Hero alignment with left side rail and top nav on Tablet & Fire TV */
+#root .app-shell--prime-tv > .app-content > .page-container.immersive-background {
+  margin-top: calc(-1 * var(--tv-top-nav-height)) !important;
+  padding-top: var(--tv-top-nav-height) !important;
+}
+#root .app-shell--prime-tv > .app-content > :is(.home-page, .movies-page, .series-page) {
+  padding-left: 0 !important;
+  padding-right: max(12px, env(safe-area-inset-right, 0px)) !important;
+}
+#root .app-shell--tablet.app-shell--prime-tv :is(.home-rails-container, .category-rails-container) {
+  padding-left: max(8px, env(safe-area-inset-left, 0px));
+  padding-right: 0;
+}
+#root .app-shell--fire-stick.app-shell--prime-tv :is(.home-rails-container, .category-rails-container) {
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: 0;
 }
 #root .app-shell--prime-tv .tv-top-link {
   display: inline-flex;
@@ -4472,13 +4539,14 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   font-weight: 700;
   box-shadow: none !important;
 }
-#root .app-shell--prime-tv .tv-top-link:is(:focus, :focus-visible) {
+#root .app-shell--prime-tv .tv-top-link:is(:hover, :focus, :focus-visible) {
   outline: none !important;
-  color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.16) !important;
+  color: #0b0f17 !important;
+  background: #f8fafc !important;
+  text-shadow: none !important;
   font-weight: 700 !important;
   border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48) !important;
+  box-shadow: none !important;
 }
 #root .app-shell--prime-tv .tv-top-sync {
   margin-left: auto;
@@ -4498,7 +4566,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   display: grid !important;
   grid-template-rows: auto 1fr auto;
   align-items: center;
-  padding: 12px 6px !important;
+  padding: 12px 8px 12px calc(8px + env(safe-area-inset-left, 0px)) !important;
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -4506,23 +4574,46 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   box-shadow: none !important;
   z-index: 910;
   transform: translateZ(0);
+  overflow: visible;
+  transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#root .app-shell--prime-tv .tv-side-rail:focus-within {
+  width: calc(300px + env(safe-area-inset-left, 0px)) !important;
+  padding-right: 28px !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(
+    to right,
+    rgba(8, 12, 20, 0.98) 0%,
+    rgba(8, 12, 20, 0.92) 52%,
+    rgba(8, 12, 20, 0.6) 76%,
+    rgba(8, 12, 20, 0) 100%
+  ) !important;
 }
 #root .app-shell--prime-tv .tv-side-brand {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-self: start;
 }
-#root .app-shell--prime-tv .tv-side-actions {
+#root .app-shell--prime-tv .tv-side-brand .brand-container {
+  width: 42px;
+  display: flex;
+  justify-content: center;
+}
+#root .app-shell.app-shell--prime-tv.app-shell--side-nav .tv-side-rail .header-nav.tv-side-actions {
   display: flex !important;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  gap: 10px !important;
+  gap: 6px !important;
   align-self: center;
+  transition: gap 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#root .app-shell.app-shell--prime-tv.app-shell--side-nav .tv-side-rail:focus-within .header-nav.tv-side-actions {
+  gap: 22px !important;
 }
 #root .app-shell--prime-tv .tv-side-footer {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-self: end;
   margin-top: 0;
 }
@@ -4535,25 +4626,81 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   border-radius: 10px;
   background: transparent !important;
   box-shadow: none !important;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  cursor: pointer;
+}
+#root .app-shell--prime-tv .tv-side-rail:focus-within .tv-side-btn {
+  width: auto;
+  max-width: 232px;
+  gap: 14px;
+}
+#root .app-shell--prime-tv .tv-side-icon-box {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: inherit;
+  background: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
 }
-#root .app-shell--prime-tv .tv-side-btn.active {
+#root .app-shell--prime-tv .tv-side-label {
+  display: inline-block;
+  opacity: 0;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
+  transition: opacity 160ms ease, max-width 200ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+}
+#root .app-shell--prime-tv .tv-side-rail:focus-within .tv-side-label {
+  opacity: 1;
+  max-width: 176px;
+}
+#root .app-shell--prime-tv .tv-side-btn.active .tv-side-icon-box {
   color: #ffffff;
-  background: rgba(229, 9, 20, 0.22) !important;
-  box-shadow: inset 3px 0 0 var(--accent-primary) !important;
+  background: rgba(229, 9, 20, 0.22);
+  box-shadow: inset 3px 0 0 var(--accent-primary);
+}
+#root .app-shell--prime-tv .tv-side-btn.active .tv-side-label {
+  color: #ffffff;
 }
 #root .app-shell--prime-tv .tv-side-btn:is(:focus, :focus-visible) {
   outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+#root .app-shell--prime-tv .tv-side-btn:is(:focus, :focus-visible) .tv-side-icon-box {
   color: #0b0f17 !important;
   background: #f8fafc !important;
   box-shadow: none !important;
 }
+#root .app-shell--prime-tv .tv-side-btn:is(:focus, :focus-visible) .tv-side-label {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
 #root .app-shell--prime-tv .app-content {
   padding-top: var(--tv-top-nav-height) !important;
   margin-top: 0;
+}
+#root .app-shell--prime-tv.app-shell--live-page {
+  --tv-top-nav-height: 0px;
+}
+#root .app-shell--prime-tv.app-shell--live-page > .app-content {
+  padding-top: 0 !important;
 }
 
 /* Tablet Prime Video-style Search page body (menus untouched) */
@@ -5168,6 +5315,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   gap: 8px;
   padding: 4px 4px 8px;
   overflow-x: auto;
+  scroll-behavior: auto !important;
   scrollbar-width: none;
 }
 
@@ -5183,7 +5331,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   width: 126px;
   min-height: 44px;
   padding: 7px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: linear-gradient(135deg, rgba(28, 34, 48, 0.92), rgba(16, 20, 30, 0.94));
   color: #f4f7fb;
@@ -5278,7 +5426,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   width: 196px;
   min-height: 98px;
   padding: 12px 16px;
-  border-radius: 14px;
+  border-radius: 8px;
 }
 
 #root .app-shell--tablet .category-carousel-card__bg {
@@ -5293,6 +5441,12 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   font-size: 1rem;
   line-height: 1.24;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+
+/* Fire TV Stick: proportional category carousel card height matching Tablet */
+#root .app-shell--fire-stick .category-carousel-card {
+  min-height: 66px;
+  padding: 9px 10px;
 }
 
 /* === Hero Rounded Corners & Tight Top Spacing (Fire TV / Prime TV / Tablet) === */
@@ -5322,7 +5476,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
 #root .app-shell--fire-stick :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .home-hero-carousel {
   margin-top: 0 !important;
   margin-bottom: 10px !important;
-  border-radius: 18px !important;
+  border-radius: 8px !important;
   overflow: hidden !important;
 }
 
@@ -5330,9 +5484,15 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
 #root .app-shell--fire-stick :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .hero-banner:not(.hero-banner--vertical) {
   margin-top: 0 !important;
   margin-bottom: 10px !important;
-  border-radius: 18px !important;
+  border-radius: 8px !important;
   overflow: hidden !important;
-  clip-path: inset(0 round 18px);
+  clip-path: inset(0 round 8px);
+}
+
+#root .app-shell--prime-tv :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .hero-banner:not(.hero-banner--vertical)::after,
+#root .app-shell--fire-stick :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .hero-banner:not(.hero-banner--vertical)::after {
+  border: 1px solid rgba(255, 255, 255, 0.38) !important;
+  border-radius: 8px !important;
 }
 
 #root .app-shell--prime-tv :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .home-hero-carousel .hero-banner:not(.hero-banner--vertical),
@@ -5342,7 +5502,7 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
 
 #root .app-shell--prime-tv :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .hero-banner:not(.hero-banner--vertical) .hero-backdrop-img,
 #root .app-shell--fire-stick :is(.home-page, .movies-page, .series-page, .home-collection-page, .category-collection-page) .hero-banner:not(.hero-banner--vertical) .hero-backdrop-img {
-  border-radius: 18px !important;
+  border-radius: 8px !important;
   overflow: hidden !important;
 }
 
@@ -5358,7 +5518,11 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
   gap: 14px;
   padding: 6px 8px 14px;
   overflow-x: auto;
+  scroll-behavior: auto !important;
   scrollbar-width: none;
+}
+#root :is(.app-shell--prime-tv, .app-shell--fire-stick, .app-shell--tablet) .top10-brazil-track {
+  padding-right: 72% !important;
 }
 
 .top10-brazil-track::-webkit-scrollbar {
@@ -5768,4 +5932,28 @@ html:is([data-device-model="fire_tv"], [data-device-model="android_box"]) #root 
 #root .app-shell--prime-tv :is(.home-rails-container, .category-rails-container),
 #root .app-shell--fire-stick :is(.home-rails-container, .category-rails-container) {
   padding-bottom: 45vh;
+}
+
+/* === GATE XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01: Fire TV-only GPU/Compositor Budget === */
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick .category-carousel-card-bg,
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick .category-carousel-card:focus .category-carousel-card-bg {
+  animation: none !important;
+  will-change: auto !important;
+}
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick :is(.media-rail-track, .category-carousel-track) {
+  will-change: auto !important;
+}
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick :is(.modal-backdrop, .exit-confirm-modal, .profile-modal, .search-bar, .detail-action-btn, .hero-btn-primary, .hero-btn-play) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick .media-card:not(:focus):not([data-card-expanded]) {
+  box-shadow: none !important;
+  will-change: auto !important;
+}
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick .media-card[data-card-expanded] ~ .media-card {
+  animation: none !important;
+}
+html:is([data-device-model="fire_tv"], [data-firetv-hardware="true"]) #root .app-shell--fire-stick .home-rails-container--virtualized {
+  overflow-anchor: none !important;
 }

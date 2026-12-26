@@ -40,7 +40,7 @@ public final class CardTrailerFramePolicy {
             + "<style>html,body,#player{margin:0;width:100%;height:100%;overflow:hidden;background:#000}iframe{display:block;border:0;width:100%;height:100%}</style>"
             + "</head><body><div id='player'></div><script>var player;function tell(state){parent.postMessage({type:'xandeflix-card-trailer',sessionId:'"+s.id+"',state:state},'"+s.parentOrigin+"')}"
             + "function onYouTubeIframeAPIReady(){try{player=new YT.Player('player',{width:'100%',height:'100%',videoId:'"+s.videoId+"',"
-            + "playerVars:{autoplay:1,playsinline:1,controls:0,disablekb:1,fs:0,rel:0,origin:'"+ORIGIN+"'},"
+            + "playerVars:{autoplay:1,playsinline:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,cc_load_policy:0,modestbranding:1,origin:'"+ORIGIN+"'},"
             + "events:{onReady:function(e){tell('ready');e.target.unMute();e.target.setVolume(100);e.target.playVideo()},"
             + "onStateChange:function(e){if(e.data===1)tell('playing');else if(e.data===0)tell('ended');else if(e.data===2)tell('player-paused')},"
             + "onError:function(){tell('error')},onAutoplayBlocked:function(){tell('error')}}})}catch(e){tell('error')}}"

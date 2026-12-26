@@ -52,7 +52,7 @@ const SUCCESS_TTL = 30 * 24 * 60 * 60 * 1000;
 const MISS_TTL = 24 * 60 * 60 * 1000;
 const object = (value: unknown): JsonObject => value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {};
 const text = (value: unknown, max = 1200): string | undefined => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined;
-const titleKey = (value: string): string => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const titleKey = (value: string): string => value.normalize('NFKC').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** Narrow public metadata hints, never a change to catalog type or access. */
 export function artworkCategoryContext(labels: readonly string[] = [], hasEpisodes = false): Pick<ArtworkIdentity, 'originCountry' | 'network' | 'hasEpisodes'> {
@@ -81,7 +81,7 @@ export function tmdbPosterPath(uri?: string): string | undefined {
 }
 
 const RELEASE_TOKEN = String.raw`(?:4k|8k|uhd|fhd|hd|sd|2160p|1080[pi]|720p|576p|480p|dv|dolby[ ._-]*vision|hdr10\+?|hdr|hlg|h[.]?26[45]|x26[45]|hevc|avc|av1|(?:8|10|12)[ ._-]*bit|blu[ ._-]*ray|b[dr]rip|remux|web[ ._-]*dl|webrip|hdtv|dvd(?:rip)?|dublado|legendado|dual[ ._-]*audio|dolby[ ._-]*atmos|atmos|dts(?:[ ._-]*hd)?|eac3|ac3|aac|[257][.]1)`;
-const BRACKET_RELEASE_TOKEN = String.raw`(?:${RELEASE_TOKEN}|lan[cç]amentos?(?:\s+(?:19|20)\d{2})?|estreias?(?:\s+(?:19|20)\d{2})?|novidades?|hdcam|cam|ts|telesync|telecine|nacional|nac|dub|leg)`;
+const BRACKET_RELEASE_TOKEN = String.raw`(?:${RELEASE_TOKEN}|lan[cç]amentos?(?:\s+(?:19|20)\d{2})?|estreias?(?:\s+(?:19|20)\d{2})?|novidades?|cinema|camrip|hdcam|cam|ts|telesync|telecine|nacional|nac|dub|leg)`;
 const RELEASE_GROUP = new RegExp(`^(?:${BRACKET_RELEASE_TOKEN})(?:[\\s,|/+_.-]+(?:${BRACKET_RELEASE_TOKEN}))*$`, 'i');
 const RELEASE_SUFFIX = new RegExp(`^(.*\\S)[\\s|,;:_.-]+${RELEASE_TOKEN}\\s*$`, 'i');
 const RELEASE_PREFIX = new RegExp(`^${RELEASE_TOKEN}\\s*[|:–—-]\\s*(.+)$`, 'i');
@@ -140,7 +140,7 @@ export function artworkIdentityKey(identity: ArtworkIdentity): string {
   const context = (normalized.originCountry ? ':country=' + normalized.originCountry : '')
     + (normalized.network ? ':network=netflix' : '') + (normalized.hasEpisodes ? ':episodic=1' : '');
   const posterRecovery=normalized.kind==='series'&&normalized.hasEpisodes&&normalized.year&&normalized.posterPath&&!normalized.tmdbId&&!normalized.originCountry&&!normalized.network?':posterYear1':'';
-  return `${normalized.kind}:${normalized.tmdbId || titleKey(normalized.title)}:${normalized.year || ''}${!normalized.tmdbId ? ':match7' + context
+  return `${normalized.kind}:${normalized.tmdbId || titleKey(normalized.title)}:${normalized.year || ''}${!normalized.tmdbId ? ':match8' + context
     + (!normalized.originCountry && !normalized.network ? normalized.posterPath ? ':poster=' + normalized.posterPath : normalized.sourcePosterUri ? ':source=' + opaqueImageKey(normalized.sourcePosterUri) : '' : '') : ''}${localized}${posterRecovery}`;
 }
 
@@ -331,8 +331,8 @@ export class TmdbMetadataService {
     const normalized = normalizeArtworkIdentity(identity);
     if (!normalized.tmdbId && (normalized.originCountry || normalized.network || normalized.hasEpisodes)) return null;
     if (normalized.sourcePosterUri && !normalized.posterPath && !normalized.tmdbId) return null;
-    const keys = [6, 5, 4, 3].map(version => key.replace(':match7', ':match' + version));
-    if (!normalized.posterPath) keys.push(key.replace(':match7', ''));
+    const keys = [7, 6, 5, 4, 3].map(version => key.replace(':match8', ':match' + version));
+    if (!normalized.posterPath) keys.push(key.replace(':match8', ''));
     for (const previous of keys) {
       const entry = this.cache.get(previous);
       if (entry?.value?.kind === identity.kind && entry.expires > this.now()) return entry.value;
@@ -451,6 +451,7 @@ export class TmdbMetadataService {
       const params: Record<string, string> = { query: identity.title, include_adult: 'false' };
       if (identity.year) params[type === 'movie' ? 'primary_release_year' : 'first_air_date_year'] = String(identity.year);
       const results = await this.request(`search/${type}`, params);
+      const totalPages = Math.min(5, Math.max(1, Number(results.total_pages) || 1));
       let candidates = Array.isArray(results.results) ? results.results : [];
       const verified = new Map<number, JsonObject>();
       let networkRequired = false;
@@ -485,9 +486,11 @@ export class TmdbMetadataService {
         if (ranked.length > 6) return null;
         let confirmed: JsonObject | undefined;
         let exactFallback: JsonObject | undefined;
+        const verifiedDetails: JsonObject[] = [];
         for (const { candidate: possible } of ranked) {
           const details = await this.request(`${type}/${possible.id}`, imageParams);
           if (details.id !== possible.id || !this.matchesContext(identity, details, networkRequired)) continue;
+          verifiedDetails.push(details);
           const posters = object(details.images).posters;
           if (details.poster_path === identity.posterPath || (Array.isArray(posters) && posters.some(p => object(p).file_path === identity.posterPath))) {
             if (confirmed) return null;
@@ -503,6 +506,16 @@ export class TmdbMetadataService {
               && Number(candidateDate.slice(0, 4)) === Number(identity.year)
               && rankTmdbCandidates(identity, [details])[0]?.titleScore === 1) exactFallback = details;
           }
+        }
+        if (!confirmed && !exactFallback && verifiedDetails.length > 0 && identity.sourcePosterUri
+          && identity.sourcePosterUri.startsWith('https://image.tmdb.org/t/p/')
+          && tmdbPosterPath(identity.sourcePosterUri) === identity.posterPath) {
+          const matcher = this.options.matchPoster ?? (await import('./poster-identity.ts')).matchSourcePoster;
+          const visual = await matcher(`https://image.tmdb.org/t/p/w92${identity.posterPath}`, verifiedDetails);
+          if (visual && verifiedDetails.includes(visual)) confirmed = visual;
+        }
+        if (!confirmed && !exactFallback) {
+          confirmed = await this.posterAliasMatch(identity, type, params, candidates, totalPages, imageParams, networkRequired) ?? undefined;
         }
         if(!confirmed&&identity.kind==='series'&&identity.hasEpisodes&&identity.year&&!identity.originCountry&&!identity.network){const recovered=await this.posterYearMatch(identity,imageParams);if(recovered)return recovered;}
         return confirmed || exactFallback ? toMetadata(identity, (confirmed || exactFallback)!) : null;
@@ -570,6 +583,47 @@ export class TmdbMetadataService {
     }
     if (identity.hasEpisodes && details.status === 'Planned' && !text(details.first_air_date) && details.last_episode_to_air === null) return false;
     return true;
+  }
+
+  /** Bounded exact-poster + official-alias confirmation across up to 5 search pages. */
+  private async posterAliasMatch(
+    identity: ArtworkIdentity,
+    type: 'movie' | 'tv',
+    params: Record<string, string>,
+    firstPageCandidates: unknown[],
+    totalPages: number,
+    imageParams: Record<string, string>,
+    networkRequired: boolean,
+  ): Promise<JsonObject | null> {
+    if (!identity.posterPath) return null;
+    const findExactPoster = (rows: unknown[]) => rows.map(object).filter(c =>
+      Number.isSafeInteger(c.id) && Number(c.id) > 0 && c.poster_path === identity.posterPath
+      && (!identity.originCountry || (Array.isArray(c.origin_country) && c.origin_country.includes(identity.originCountry))));
+    let hits = findExactPoster(firstPageCandidates);
+    for (let page = 2; !hits.length && page <= totalPages; page++) {
+      const next = await this.request(`search/${type}`, { ...params, page: String(page) });
+      hits = findExactPoster(Array.isArray(next.results) ? next.results : []);
+    }
+    const unique = [...new Map(hits.map(c => [Number(c.id), c])).values()];
+    if (unique.length !== 1) return null;
+    const target = unique[0];
+    const details = await this.request(`${type}/${target.id}`, { ...imageParams, append_to_response: 'images,alternative_titles' });
+    if (details.id !== target.id || !this.matchesContext(identity, details, networkRequired)) return null;
+    const posters = object(details.images).posters;
+    if (details.poster_path !== identity.posterPath && !(Array.isArray(posters) && posters.some(p => object(p).file_path === identity.posterPath))) return null;
+    const date = type === 'movie' ? details.release_date : details.first_air_date;
+    const year = typeof date === 'string' ? Number(date.slice(0, 4)) : 0;
+    if (identity.year && (!year || Math.abs(Number(identity.year) - year) > 1)) return null;
+    if (rankTmdbCandidates(identity, [details]).length > 0) return details;
+    const alt = object(details.alternative_titles);
+    const aliases = type === 'movie' ? alt.titles : alt.results;
+    const wanted = titleKey(identity.title);
+    if (!Array.isArray(aliases) || aliases.length > 128) return null;
+    const hasExactAlias = aliases.some(alias => {
+      const title = object(alias).title;
+      return typeof title === 'string' && title.length <= 200 && titleKey(title) === wanted;
+    });
+    return hasExactAlias ? details : null;
   }
 
   private async aliasMatch(identity: ArtworkIdentity, type: 'movie' | 'tv', candidates: unknown[]): Promise<JsonObject | null> {

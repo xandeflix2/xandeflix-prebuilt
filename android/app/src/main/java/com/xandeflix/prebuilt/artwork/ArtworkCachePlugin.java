@@ -22,7 +22,7 @@ public class ArtworkCachePlugin extends Plugin {
                 && (getContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION;
     }
     private static void downsampleForFireTv(File image, int width, int height) {
-        int maxDim = height >= width ? 360 : 780;
+        int maxDim = height >= width ? 360 : 1280;
         if (width <= maxDim && height <= maxDim) return;
         int sample = 1;
         while ((width / (sample * 2)) >= maxDim || (height / (sample * 2)) >= maxDim) sample *= 2;
@@ -75,7 +75,18 @@ public class ArtworkCachePlugin extends Plugin {
         final boolean fireTvLowRam = isFireTvLowRamDevice();
         synchronized(this) { if(cache==null)cache=new ArtworkDiskCache(new File(getContext().getCacheDir(),"artwork-v1"),
                 150L*1024*1024,1000,30L*24*60*60*1000,8L*1024*1024); }
-        try {File hit=cache.getCached(uri,scope,System.currentTimeMillis());if(hit!=null){resolve(call,hit);return;}}
+        try {
+            File hit=cache.getCached(uri,scope,System.currentTimeMillis());
+            if(hit!=null){
+                boolean staleHero=false;
+                if(fireTvLowRam && uri.contains("/w1280/")){
+                    BitmapFactory.Options b=new BitmapFactory.Options(); b.inJustDecodeBounds=true;
+                    BitmapFactory.decodeFile(hit.getAbsolutePath(),b);
+                    if(b.outWidth>0 && b.outWidth<1000){ staleHero=true; hit.delete(); }
+                }
+                if(!staleHero){ resolve(call,hit); return; }
+            }
+        }
         catch(IOException ignored){call.reject("CACHE_UNAVAILABLE");return;}
         try { executor.execute(() -> {
             try {

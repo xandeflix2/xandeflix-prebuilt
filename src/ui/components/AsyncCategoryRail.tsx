@@ -105,14 +105,21 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
   const pendingRoot = useRef<HTMLElement | null>(null);
   const [nearViewport, setNearViewport] = useState(() => !loadWhenVisible || Boolean(initialItems?.length));
   const [onscreen, setOnscreen] = useState(false);
+  const snapshotId = readModel.catalog.metadata.snapshotId;
+  const cachedCurated = !latestSourceFirst && typeof getCachedCuratedCategory === 'function'
+    ? getCachedCuratedCategory(snapshotId, kind, categoryId)
+    : null;
   const hasSufficientInitial = Boolean(
-    !latestSourceFirst && initialItems &&
+    cachedCurated?.length ||
+    (!latestSourceFirst && initialItems &&
     initialItems.length >= 10 &&
-    initialItems.some((item) => Boolean(item.posterUri))
+    initialItems.some((item) => Boolean(item.posterUri)))
   );
-  const [items, setItems] = useState<CatalogItemViewModel[]>(() => latestSourceFirst ? [] : initialItems || []);
+  const [items, setItems] = useState<CatalogItemViewModel[]>(() =>
+    cachedCurated?.length ? cachedCurated.slice(0, maxItems) : (latestSourceFirst ? [] : initialItems || [])
+  );
   const [loaded, setLoaded] = useState<boolean>(hasSufficientInitial);
-  const [curatedReady, setCuratedReady] = useState<boolean>(false);
+  const [curatedReady, setCuratedReady] = useState<boolean>(Boolean(cachedCurated?.length));
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -130,11 +137,12 @@ export const AsyncCategoryRail = React.memo<AsyncCategoryRailProps>(function Asy
   }, []);
 
   useEffect(() => {
+    if (curatedReady) return;
     if (!latestSourceFirst && initialItems && initialItems.length > 0 && initialItems.some((item) => Boolean(item.posterUri))) {
       setItems(initialItems);
       setLoaded(true);
     }
-  }, [initialItems, latestSourceFirst]);
+  }, [initialItems, latestSourceFirst, curatedReady]);
 
   useEffect(() => {
     if (

@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FIRETV-MEDIA-GPU-OPTIMIZATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_FIRETV_MEDIA_GPU_OPTIMIZATION_01",
+  "reason": "Otimizacao estrutural de segunda fase exclusiva para Fire TV Stick (AFTSSS): gerenciador centralizado de orcamento de midia (sessao unica de preview, suspensao DPAD rapida, limpeza por owner), resolucao adaptativa TMDB, limite de cache decodificado e reducao de efeitos GPU pesados.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Reduz picos de memoria grafica (+58.18 MB) e PSS (+96.11 MB) identificados causalmente no Fire TV Stick AFTSSS; validacao fisica C x D sera executada apos autorizacao do proprietario para instalacao do APK D.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-firetv-media-gpu-budget.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_FIRETV_MEDIA_GPU_OPTIMIZATION_01.md",
+  "compatibilityRisk": "LOW_SCOPED_STRICTLY_TO_FIRE_TV_PROFILE",
+  "testChangesReviewed": true,
+  "changes": [
+    {
+      "path": "src/ui/firetv-media-budget.ts",
+      "before": null,
+      "after": "e2585c30c0170994b2f24fc93b00c8400481e63b"
+    },
+    {
+      "path": "src/ui/firetv-image-resolution.ts",
+      "before": null,
+      "after": "85f56a3e3233752ddf3d0d2bf1d718ff7b8120c6"
+    },
+    {
+      "path": "src/artwork/artwork-uri.ts",
+      "before": "1d8ee8967987a9669c2e358aed0cfd45a3f16fe6",
+      "after": "29ea38b8024383cd0fc78753210ab09b8339f689"
+    },
+    {
+      "path": "src/artwork/image-load-queue.ts",
+      "before": "154987fb05f48b117a0fef97fff00071168cc2b5",
+      "after": "4723a7cbd086f37bbc927c510253d3473a701212"
+    },
+    {
+      "path": "src/ui/card-preview-session.ts",
+      "before": "290e53050394143fc7b1f696d648ba1ccf330bfa",
+      "after": "57b95d259ab3d368c4bb971b07d86f0466a4939b"
+    },
+    {
+      "path": "src/ui/components/CardExpansion.tsx",
+      "before": "1896b115ad25dc6f32e19f33b466ee4a8766928b",
+      "after": "2072aea585ea2ba25d108a7ab1bf0e182a638004"
+    },
+    {
+      "path": "src/ui/expanded-card-controller.ts",
+      "before": "ad015b82b15c3f6de4bfca44d6cf495eaab9c1af",
+      "after": "92248fcf947d56b5091450893a2d638416943e99"
+    },
+    {
+      "path": "src/index.css",
+      "before": "25a6f0a8b0f2d40c721eaf8ecc1b87d8b8cf24ea",
+      "after": "06ac52081d13e8f00014d41a511f23749af1952c"
+    },
+    {
+      "path": "scripts/test-firetv-media-gpu-budget.mjs",
+      "before": null,
+      "after": "acb972dc9cfd7cc7039b7733ff58163620889018"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "d5eb4fea2d1abe32615b6274d7d7acbbf33a372c",
+      "after": "d61f29149e065a869afd9389c7daa84af8a7876d"
+    }
+  ],
+  "supersedes": {
+    "src/artwork/artwork-uri.ts": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
+    "src/ui/card-preview-session.ts": "CANON-01-XANDEFLIX-UI-PERFORMANCE-RECOVERY-03",
+    "src/ui/components/CardExpansion.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/expanded-card-controller.ts": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/index.css": "XANDEFLIX-FIRETV-RAIL-VIRTUALIZATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-FIRETV-RAIL-VIRTUALIZATION-01"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

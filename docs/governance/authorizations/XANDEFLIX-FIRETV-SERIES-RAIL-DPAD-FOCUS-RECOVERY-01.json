@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-FIRETV-SERIES-RAIL-DPAD-FOCUS-RECOVERY-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "ANALISTA_MESTRE_GATE_XANDEFLIX_FIRETV_SERIES_RAIL_DPAD_FOCUS_RECOVERY_01",
+  "reason": "Correcao cirurgica de perda visual de foco nos carrosseis abaixo de Categorias de Series: persistencia do seed de apresentacao por rail no mesmo snapshot, identidade independente para CategoryCarouselRail, exclusao explicita de placeholders e garantia de visibilidade horizontal em scheduleScroll.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Corrige perda de cursor fisicamente reproduzida em PHYSICAL_REPRO_TRACE_HOME.json (#44/#49/#50) e screenshots/10_after_rapid_up.png; homologacao fisica do APK F sera executada apos autorizacao expressa.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "node scripts/test-firetv-series-rail-dpad-focus-recovery.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_FIRETV_SERIES_RAIL_DPAD_FOCUS_RECOVERY_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_RAIL_FOCUS_VISIBILITY_AND_FIRE_TV_SEED_STABILITY",
+  "testChangesReviewed": true,
+  "changes": [
+    {
+      "path": "src/ui/firetv-rail-window.ts",
+      "before": "68c4a223f54516b52457eb4fac424602bfb7500a",
+      "after": "7ba296d9c0767056bdea65cf6e27cdac00059cc4"
+    },
+    {
+      "path": "src/ui/components/CategoryCarouselRail.tsx",
+      "before": "b736381b2842dd6ea78b7af7bdc7df383149ecef",
+      "after": "5a53de1744d43e2a4677d9f4fe8f4875bf2c1792"
+    },
+    {
+      "path": "src/ui/components/VirtualizedHomeRails.tsx",
+      "before": "6e4d8707242b1533b2d8920f7f9aad2b6111e0d6",
+      "after": "99d3668325c43a977bdd84001ee2a834496ef9aa"
+    },
+    {
+      "path": "src/ui/components/MediaRail.tsx",
+      "before": "e5f965d4cddf6abfe7575c50919ad697708b3576",
+      "after": "021773ed0bec8a0b0868f8ffb8b3e2fadcf63995"
+    },
+    {
+      "path": "src/ui/hooks/useDpadNavigation.ts",
+      "before": "3c3fc73cf97adb344e7d3e31f895506548a2a28e",
+      "after": "a964595ee88020c258bdc8b5771986742f2c0003"
+    },
+    {
+      "path": "scripts/test-firetv-series-rail-dpad-focus-recovery.mjs",
+      "before": null,
+      "after": "083beb0ba601d891a0fc9010cda98f0e92f02158"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "5af247470591f7fcf062410179ca8b6d322a84ec",
+      "after": "42fb9730f8ff220d7f75188475c712c0825df663"
+    }
+  ],
+  "supersedes": {
+    "src/ui/firetv-rail-window.ts": "XANDEFLIX-FIRETV-VIRTUALIZED-RAIL-FOCUS-RESTORATION-01",
+    "src/ui/components/CategoryCarouselRail.tsx": "XANDEFLIX-UI-BASELINE-HOMOLOGATION-01",
+    "src/ui/components/VirtualizedHomeRails.tsx": "XANDEFLIX-FIRETV-VIRTUALIZED-RAIL-FOCUS-RESTORATION-01",
+    "src/ui/components/MediaRail.tsx": "XANDEFLIX-FIRETV-VIRTUALIZED-RAIL-FOCUS-RESTORATION-01",
+    "src/ui/hooks/useDpadNavigation.ts": "XANDEFLIX-FIRETV-VIRTUALIZED-RAIL-FOCUS-RESTORATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-FIRETV-VIRTUALIZED-RAIL-FOCUS-RESTORATION-01"
+  },
+  "gitCommitAuthorized": false,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false
+}

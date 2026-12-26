@@ -1,3 +1,5 @@
+import { resolveAdaptiveArtworkUri } from '../ui/firetv-image-resolution.ts';
+
 /** Preserve provider paths/query strings; never expose inline credentials. */
 export function normalizeArtworkUri(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
@@ -34,15 +36,12 @@ export function displayArtworkUri(
 ): string | undefined {
   const normalized = normalizeArtworkUri(value);
   if (!normalized) return;
-  const url = new URL(normalized);
-  const path = url.pathname.match(/^\/t\/p\/[^/]+(\/[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp))$/i);
-  if (url.hostname === 'image.tmdb.org' && path) {
-    const size = lowRamProfile
-      ? (kind === 'backdrop' ? (preview ? 'w300' : 'w780') : high && kind === 'poster' ? 'w342' : 'w185')
-      : (kind === 'backdrop' ? (preview ? 'w780' : 'w1280') : high && kind === 'poster' ? 'w780' : 'w342');
-    url.pathname = `/t/p/${size}${path[1]}`;
-  }
-  return url.href;
+  return resolveAdaptiveArtworkUri(normalized, {
+    role: kind === 'backdrop' && preview ? 'expanded-card' : kind,
+    lowRamProfile,
+    high,
+    preview,
+  });
 }
 
 /** Backdrops use a real horizontal image before falling back to a poster. */
