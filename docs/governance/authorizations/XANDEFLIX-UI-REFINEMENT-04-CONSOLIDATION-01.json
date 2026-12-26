@@ -41,7 +41,7 @@
     "src/ui/components/RecentTitles.tsx": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01",
     "src/ui/components/SearchResults.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
     "src/ui/pages/SearchPage.tsx": "FIRETV-GPU-MEMORY-AND-HOME-STABILITY-01",
-    "scripts/test-canonical-regression.mjs": "XANDEFLIX-NEXT-EPISODE-WEBVIEW-WAKE-01"
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-PLAYBACK-SESSION-RECONCILIATION-HARDENING-01"
   },
   "changes": [
     {
@@ -121,8 +121,8 @@
     },
     {
       "path": "scripts/test-canonical-regression.mjs",
-      "before": "4e9579a4a3a91f95f12a1822acc0c1e8291586a5",
-      "after": "a24fc5513327b9372e2952ffd87d3ff17f5a27ff"
+      "before": "7d587cf96c7ba799097f6ac6dc4124799d79c0b2",
+      "after": "4dc2066c86ba5b07bf2c5dd4bf2c0803d9d23628"
     }
   ]
 }
