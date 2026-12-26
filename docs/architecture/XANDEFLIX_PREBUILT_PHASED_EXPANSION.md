@@ -1513,3 +1513,17 @@ Consolidacao das cinco frentes de UI da branch feat/ui-refinement-04 (Continuar 
   "hash": "7fce3c4eb8a90d3f86fa351e84a771a1b2a12ca7"
 }
 ```
+
+## Emenda aprovada XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01 - 2026-12-26
+
+Unificacao da resolucao de metadados de episodios no cabecalho do player nativo (T<temporada>:E<episodio> · <Nome do Episodio>) em todas as origens de reproducao (Continuar Assistindo, Pesquisa, Lista de Episodios, Proximo Episodio, Selecao no Player, Avanco Automatico e Transicao entre Temporadas), reutilizando caches TMDB existentes sem bloquear a abertura, atualizacao in-place sem reiniciar ExoPlayer com guarda contra respostas tardias e suite dedicada de regressao (testChangesReviewed=true).
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-PLAYER-EPISODE-METADATA-UNIFICATION-01.json",
+  "hash": "320f08fb63770c0c029d850c03b49094ad0691e9"
+}
+```

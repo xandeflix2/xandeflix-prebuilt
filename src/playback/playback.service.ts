@@ -41,7 +41,13 @@ import { getAuthorizedPlaybackSessionGuard } from '../control-plane/client/playb
 import { bootTelemetry } from '../diagnostics/boot-telemetry.ts';
 import { armCastAuthorization,stopGoogleCast } from './google-cast.ts';
 import { getEnrichedEpisodeTitle } from '../ui/episode-display-title.ts';
-import { NativeAndroidPlayer } from './native-android-player.bridge.ts';
+import {
+  formatEpisodePlaybackTitle,
+  peekUnifiedEpisodeTitle,
+  resolveUnifiedEpisodeTitleAsync,
+  type EpisodeMetadataResolverDeps,
+} from './episode-metadata-resolver.ts';
+import { NativeAndroidPlayer, updateNativePlaybackMetadata, type NativePlaybackMetadataUpdate } from './native-android-player.bridge.ts';
 import {watchHistory,WatchHistory,watchFingerprint} from './watch-history.ts';
 import { isAdultCatalogItem } from './content-adult-policy.ts';
 import { authorizeParentalItem, parentalErrorMessage } from '../parental/parental-access.ts';
@@ -70,6 +76,8 @@ export class PlaybackService {
   private navigatingEpisode = false;
   private currentSession: PlaybackSessionInfo;
   private listeners = new Set<PlaybackStateListener>();
+  private episodeMetadataDeps?: EpisodeMetadataResolverDeps;
+  private metadataUpdater: (update: NativePlaybackMetadataUpdate) => Promise<boolean>;
 
   constructor(options?: {
     runtimeContext?: RuntimeSourceContext;
@@ -79,6 +87,8 @@ export class PlaybackService {
     playerClient?: NativePlayerClient;
     sessionGuard?: PlaybackSessionGuard;
     history?:WatchHistory;
+    episodeMetadataDeps?: EpisodeMetadataResolverDeps;
+    metadataUpdater?: (update: NativePlaybackMetadataUpdate) => Promise<boolean>;
   }) {
     // Caminho canônico real não cria contexto sintético arbitrário
     this.runtimeContext = options?.runtimeContext;
@@ -88,6 +98,8 @@ export class PlaybackService {
     this.playerClient = options?.playerClient;
     this.sessionGuard = options?.sessionGuard;
     this.history=options?.history ?? watchHistory;
+    this.episodeMetadataDeps = options?.episodeMetadataDeps;
+    this.metadataUpdater = options?.metadataUpdater ?? updateNativePlaybackMetadata;
     if (this.sessionGuard?.onTermination) {
       this.sessionGuard.onTermination((reason, code) => {
         this.invalidateEpisodePlayback();
@@ -260,8 +272,14 @@ export class PlaybackService {
     if (!current || current.playbackId !== event.playbackId || current.run !== this.episodeRun
       || this.navigatingEpisode || !/^[A-Za-z0-9_-]{1,64}$/.test(event.requestId)
       || !['ended', 'next', 'select'].includes(event.reason)) return false;
-    const sequence = orderedSeriesEpisodes(current.model, current.seriesId);
-    const index = sequence.findIndex(ep => ep.id === current.episodeId);
+    let sequence = orderedSeriesEpisodes(current.model, current.seriesId);
+    let index = sequence.findIndex(ep => ep.id === current.episodeId);
+    if ((sequence.length === 0 || index < 0) && typeof current.model.loadEpisodesForSeries === 'function') {
+      await current.model.loadEpisodesForSeries(current.seriesId).catch(() => {});
+      if (current.run !== this.episodeRun) return false;
+      sequence = orderedSeriesEpisodes(current.model, current.seriesId);
+      index = sequence.findIndex(ep => ep.id === current.episodeId);
+    }
     const next = event.reason === 'select'
       ? sequence.find(ep => ep.id === event.episodeId && ep.id !== current.episodeId)
       : index >= 0 ? sequence[index + 1] : undefined;
@@ -369,11 +387,12 @@ export class PlaybackService {
 
       this.updateSession({ streamRefId: streamRef.id });
 
-      // 4. Resolver requisição direta
-      const displayEpisodeTitle = getEnrichedEpisodeTitle(episode.id) || episode.title;
-      const title = series
-        ? `${series.title} — EP ${episode.episodeNumber}: ${displayEpisodeTitle}`
-        : displayEpisodeTitle;
+      // 4. Resolver requisição direta (lookup síncrono em cache; nunca bloqueia abertura)
+      const cachedEnrichedTitle = this.episodeMetadataDeps
+        ? peekUnifiedEpisodeTitle(readModel, seriesId, episode.id, this.episodeMetadataDeps)
+        : (getEnrichedEpisodeTitle(episode.id) || peekUnifiedEpisodeTitle(readModel, seriesId, episode.id));
+      const displayEpisodeTitle = cachedEnrichedTitle || episode.title;
+      const title = formatEpisodePlaybackTitle(series?.title, episode.episodeNumber, displayEpisodeTitle);
 
       await this.history.syncNativeProgress();
       assertActive();
@@ -388,8 +407,22 @@ export class PlaybackService {
       this.watchPlaybackId=this.history.begin('series',seriesId,episodeId,fingerprint,!isAdultCatalogItem(series,readModel));
       await this.history.ready();
       assertActive();
-      this.episodePlayback = { seriesId, episodeId, model: readModel, playbackId: this.watchPlaybackId, run };
-      return await this.launchPlayer(resolvedRequest, replacement, () => run === this.episodeRun);
+      const activePlaybackId = this.watchPlaybackId;
+      this.episodePlayback = { seriesId, episodeId, model: readModel, playbackId: activePlaybackId, run };
+      const launchResult = await this.launchPlayer(resolvedRequest, replacement, () => run === this.episodeRun);
+      if (launchResult.success && run === this.episodeRun && !cachedEnrichedTitle) {
+        void this.refreshActiveEpisodeMetadata(
+          readModel,
+          seriesId,
+          episode.id,
+          episode.episodeNumber,
+          series.title,
+          activePlaybackId,
+          run,
+          displayEpisodeTitle,
+        );
+      }
+      return launchResult;
     } catch (err: unknown) {
       if (run !== this.episodeRun) {
         if (this.sessionAcquired && !this.episodePlayback) await this.releaseSession('USER_EXIT');
@@ -397,6 +430,45 @@ export class PlaybackService {
       }
       this.episodePlayback = undefined;
       return await this.handlePlaybackFailure(err);
+    }
+  }
+
+  private async refreshActiveEpisodeMetadata(
+    readModel: CatalogReadModel,
+    seriesId: string,
+    episodeId: string,
+    episodeNumber: number,
+    seriesTitle: string,
+    expectedPlaybackId: string,
+    expectedRun: number,
+    initialDisplayTitle: string,
+  ): Promise<void> {
+    try {
+      const resolvedTitle = await resolveUnifiedEpisodeTitleAsync(
+        readModel,
+        seriesId,
+        episodeId,
+        this.episodeMetadataDeps,
+      );
+      if (
+        expectedRun !== this.episodeRun ||
+        !this.episodePlayback ||
+        this.episodePlayback.playbackId !== expectedPlaybackId ||
+        this.episodePlayback.episodeId !== episodeId
+      ) {
+        return;
+      }
+      if (!resolvedTitle || resolvedTitle === initialDisplayTitle) return;
+      const updatedTitle = formatEpisodePlaybackTitle(seriesTitle, episodeNumber, resolvedTitle);
+      const updatedContext = episodeContext(readModel, seriesId, episodeId);
+      await this.metadataUpdater({
+        playbackId: expectedPlaybackId,
+        title: updatedTitle,
+        kind: 'series',
+        episodeContext: updatedContext,
+      });
+    } catch {
+      // Enriquecimento assíncrono nunca pode interromper a reprodução ativa.
     }
   }
 

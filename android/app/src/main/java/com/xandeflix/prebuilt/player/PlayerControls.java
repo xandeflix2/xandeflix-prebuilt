@@ -87,6 +87,19 @@ final class PlayerControls {
     }
 
     void bind(String title, String kind, JSONObject context) {
+        applyHeader(title, kind, context);
+        view.findViewById(R.id.player_episodes).setVisibility(episodes!=null?View.VISIBLE:View.GONE);
+        view.findViewById(R.id.player_next).setVisibility(hasNext()?View.VISIBLE:View.GONE);
+        updateTracks();
+        setTransitioning(false);
+    }
+
+    /** Updates only header texts and episode labels in place without restarting or resetting playback controls. */
+    void updateHeader(String title, String kind, JSONObject context) {
+        applyHeader(title, kind, context != null ? context : episodes);
+    }
+
+    private void applyHeader(String title, String kind, JSONObject context) {
         episodes="series".equals(kind)?context:null;
         String safeTitle = title != null ? title.trim() : "";
         String line1 = safeTitle;
@@ -131,10 +144,6 @@ final class PlayerControls {
             sub.setText(line2);
             sub.setVisibility(line2.isEmpty() ? View.GONE : View.VISIBLE);
         }
-        view.findViewById(R.id.player_episodes).setVisibility(episodes!=null?View.VISIBLE:View.GONE);
-        view.findViewById(R.id.player_next).setVisibility(hasNext()?View.VISIBLE:View.GONE);
-        updateTracks();
-        setTransitioning(false);
     }
     boolean hasNext(){return episodes!=null&&episodes.optBoolean("hasNext",false);}
     org.json.JSONObject getNextEpisode() {
