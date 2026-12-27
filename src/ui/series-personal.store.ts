@@ -12,7 +12,7 @@ function favoriteTarget(value:unknown):FavoriteTarget|undefined{
     ? {kind:v.kind,itemId:v.itemId}:undefined;
 }
 export class SeriesPersonalStore {
-  private readonly storageKey = sourceScopedStorageKey(KEY);
+  private storageKey = sourceScopedStorageKey(KEY);
   private rows=new Map<string,Entry>(); private loaded=false;
   private listeners=new Set<()=>void>();
   private port?:Pick<Storage,'getItem'|'setItem'>;
@@ -32,6 +32,12 @@ export class SeriesPersonalStore {
       .map(([fingerprint,value])=>({fingerprint,updatedAt:value.updatedAt,...(value.target?{target:{...value.target}}:{})}));
   }
   subscribe(listener:()=>void):()=>void{this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
+  reload():void{
+    this.storageKey = sourceScopedStorageKey(KEY);
+    this.rows.clear(); this.loaded = false;
+    this.load();
+    for(const notify of this.listeners)notify();
+  }
   set(key:string,value:SeriesPersonal,target?:FavoriteTarget):SeriesPersonal{
     this.load();if(!/^[0-9a-f]{16}$/.test(key))return {favorite:false};
     const reference=favoriteTarget(target)||this.rows.get(key)?.target;

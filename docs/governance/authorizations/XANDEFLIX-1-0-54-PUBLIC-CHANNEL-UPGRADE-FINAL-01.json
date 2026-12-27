@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-1-0-54-PUBLIC-CHANNEL-UPGRADE-FINAL-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Close crash window between sourceReplacement.prepare() and legacy migration capture using two-phase armBeforePrepare()/bindPreparedEpoch() (ARMED_PRE_PREPARE), add deterministic crash-recovery and source-switch tests (19 scenarios), preserving 276 canonical controls and 63 regression suites.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Fecha janela de interrupcao entre prepare() e captura de migracao legada sem enfraquecer isolamento ou titularidade; gera APK 1.0.54 atualizado para futura homologacao em ambiente isolado.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build",
+    "node scripts/test-legacy-data-migration.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_1_0_54_PUBLIC_CHANNEL_UPGRADE_FINAL_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_PRE_PREPARE_MIGRATION_CRASH_RECOVERY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/bootstrap/legacy-personal-migration.ts": "XANDEFLIX-LEGACY-DATA-MIGRATION-AND-SIGNATURE-CONTINUITY-01",
+    "src/bootstrap/boot-sync-coordinator.ts": "XANDEFLIX-LEGACY-DATA-MIGRATION-AND-SIGNATURE-CONTINUITY-01",
+    "scripts/test-legacy-data-migration.mjs": "XANDEFLIX-LEGACY-DATA-MIGRATION-AND-SIGNATURE-CONTINUITY-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-RELEASE-1-0-54-SIDELOAD-CONTINUITY-01"
+  },
+  "changes": [
+    {
+      "path": "src/bootstrap/legacy-personal-migration.ts",
+      "before": "e32c5a3e3909136aa3942978f65a0e24d2d62acb",
+      "after": "8a2b41064c6353e69b841df2dd6975370a4715b3"
+    },
+    {
+      "path": "src/bootstrap/boot-sync-coordinator.ts",
+      "before": "cae68f561b3c0245a3099901a5c711db104ce736",
+      "after": "541de42011f9ec149bffc06530f0324757a89fe9"
+    },
+    {
+      "path": "scripts/test-legacy-data-migration.mjs",
+      "before": "0485f69cb697de1e86ef89995940aa53d417a90f",
+      "after": "579ecabacbcab441c28142cbdc417a3995a441df"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "96aab7a5c1b9f81fe48a56065d53c2d5e9680817",
+      "after": "d323e7ca5ec2653195223e9f764888e936c6640e"
+    }
+  ]
+}

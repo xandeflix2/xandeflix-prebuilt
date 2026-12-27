@@ -22,9 +22,9 @@ function record(value:unknown):RecentWatch|undefined{
   return {kind:r.kind,itemId:r.itemId,...(r.kind==='series'?{episodeId:r.episodeId}:{}),...(typeof r.fingerprint==='string' && /^[0-9a-f]{16}$/.test(r.fingerprint)?{fingerprint:r.fingerprint}:{}),positionMs:Math.min(r.positionMs,604800000),durationMs:Math.min(r.durationMs,604800000),updatedAt:r.updatedAt,completed:r.completed===true};
 }
 export class WatchHistory {
-  private readonly historyKey = sourceScopedStorageKey(KEY);
-  private readonly positionsKey = sourceScopedStorageKey(POSITIONS_KEY);
-  private readonly sessionsKey = sourceScopedStorageKey(SESSIONS_KEY);
+  private historyKey = sourceScopedStorageKey(KEY);
+  private positionsKey = sourceScopedStorageKey(POSITIONS_KEY);
+  private sessionsKey = sourceScopedStorageKey(SESSIONS_KEY);
   private records:RecentWatch[]=[];private loaded=false;
   private positions:RecentWatch[]=[];private positionsLoaded=false;
   private listeners=new Set<()=>void>();
@@ -42,6 +42,16 @@ export class WatchHistory {
     return this.records.map(row=>({...row}));
   }
   subscribe(listener:()=>void):()=>void{this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
+  /** Reloads scoped keys from storage after a verified legacy migration or epoch transition. */
+  reload():void{
+    this.historyKey = sourceScopedStorageKey(KEY);
+    this.positionsKey = sourceScopedStorageKey(POSITIONS_KEY);
+    this.sessionsKey = sourceScopedStorageKey(SESSIONS_KEY);
+    this.records = []; this.loaded = false;
+    this.positions = []; this.positionsLoaded = false;
+    this.list();
+    for(const notify of this.listeners)notify();
+  }
   private loadPositions():void{
     if(this.positionsLoaded)return;this.positionsLoaded=true;
     try{

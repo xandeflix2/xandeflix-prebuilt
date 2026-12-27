@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-RELEASE-1-0-54-SIDELOAD-CONTINUITY-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Advance Android candidate version to versionName 1.0.54 and versionCode 54 preserving applicationId com.xandeflix.prebuilt and historical sideload signing continuity, with 273 canonical controls and 63 regression suites.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Evolucao nominal de versionName 1.0.54 / versionCode 54 com build release nao-depuravel e assinatura historica para homologacao de upgrade direto 1.0.37 -> 1.0.54.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_RELEASE_1_0_54_SIDELOAD_CONTINUITY_01.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_ANDROID_VERSION_1_0_54_CANDIDATE",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "android/app/build.gradle": "CANON-01-SOURCE-SWITCH-ISOLATION",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-LEGACY-DATA-MIGRATION-AND-SIGNATURE-CONTINUITY-01"
+  },
+  "changes": [
+    {
+      "path": "android/app/build.gradle",
+      "before": "0781b74d8da7d0bd4b1d0a51fcc443234ab850b2",
+      "after": "065b4ccf3f7b0d02273d5c34dc41e00867d3d8ed"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "c187931c1c6703f3c978687e8329722ee30e43f8",
+      "after": "96aab7a5c1b9f81fe48a56065d53c2d5e9680817"
+    }
+  ]
+}
