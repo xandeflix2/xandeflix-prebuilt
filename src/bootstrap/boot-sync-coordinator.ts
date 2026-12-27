@@ -589,8 +589,9 @@ export class BootSyncCoordinator {
       binding = { sourceId: expectedSourceId, sourceVersion: expectedSourceVersion, protocol: authority.protocol };
       try {
         const hadPriorEpoch = this.legacyMigration.hasExistingSourceEpoch();
+        this.legacyMigration.armBeforePrepare(hadPriorEpoch, existingRealPointer, binding);
         const plan = this.sourceReplacement.prepare(binding, existingRealPointer);
-        this.legacyMigration.captureIfEligibleUpgrade(hadPriorEpoch, existingRealPointer, binding, plan.epoch);
+        this.legacyMigration.bindPreparedEpoch(plan.epoch, binding);
         activationEpoch = plan.epoch;
         forceFresh = plan.kind !== 'UNCHANGED';
         if (forceFresh) this.sourceReadiness = { state: 'REPLACING' };

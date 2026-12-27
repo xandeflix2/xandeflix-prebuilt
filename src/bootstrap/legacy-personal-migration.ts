@@ -33,6 +33,7 @@ export const LEGACY_LIVE_FAVORITES_KEY = 'xandeflix.live-favorites.v1';
 export const LEGACY_LAST_LIVE_KEY = 'xandeflix:last-safe-live:v1';
 
 export type LegacyMigrationPhase =
+  | 'ARMED_PRE_PREPARE'
   | 'PREPARED'
   | 'WRITTEN'
   | 'VERIFIED'
@@ -45,7 +46,7 @@ export interface LegacyMigrationClaim {
   legacySourceId: string;
   legacySourceVersion: number;
   legacySnapshotId: string;
-  targetEpoch: string;
+  targetEpoch?: string;
   targetSourceId: string;
   targetSourceVersion: number;
   targetProtocol: 'M3U' | 'XTREAM';
@@ -86,15 +87,19 @@ function parseClaim(raw: string | null): LegacyMigrationClaim | null {
   if (!raw || raw.length > 4096) return null;
   try {
     const c = JSON.parse(raw) as Partial<LegacyMigrationClaim>;
+    const validPhase = ['ARMED_PRE_PREPARE', 'PREPARED', 'WRITTEN', 'VERIFIED', 'COMPLETED', 'ABORTED_SOURCE_MISMATCH'].includes(String(c?.phase));
+    const epochOk = (c?.phase === 'ARMED_PRE_PREPARE' || c?.phase === 'ABORTED_SOURCE_MISMATCH')
+      ? (c.targetEpoch === undefined || epochValid(c.targetEpoch))
+      : epochValid(c?.targetEpoch);
     if (
       !c ||
       c.schema !== 1 ||
-      !['PREPARED', 'WRITTEN', 'VERIFIED', 'COMPLETED', 'ABORTED_SOURCE_MISMATCH'].includes(String(c.phase)) ||
+      !validPhase ||
       !opaque(c.legacySourceId) ||
       !Number.isSafeInteger(c.legacySourceVersion) ||
       (c.legacySourceVersion as number) <= 0 ||
       !opaque(c.legacySnapshotId) ||
-      !epochValid(c.targetEpoch) ||
+      !epochOk ||
       !opaque(c.targetSourceId) ||
       !Number.isSafeInteger(c.targetSourceVersion) ||
       (c.targetSourceVersion as number) <= 0 ||
@@ -109,7 +114,7 @@ function parseClaim(raw: string | null): LegacyMigrationClaim | null {
       legacySourceId: c.legacySourceId,
       legacySourceVersion: c.legacySourceVersion as number,
       legacySnapshotId: c.legacySnapshotId,
-      targetEpoch: c.targetEpoch,
+      ...(c.targetEpoch ? { targetEpoch: c.targetEpoch } : {}),
       targetSourceId: c.targetSourceId,
       targetSourceVersion: c.targetSourceVersion as number,
       targetProtocol: c.targetProtocol,
@@ -248,32 +253,28 @@ export class LegacyPersonalMigrationService {
   }
 
   /**
-   * Captures legacy source proof BEFORE SourceReplacementLifecycle creates the very first epoch.
-   * Only runs if NO prior epoch existed (`__xandeflix_source_replacement_v1__` absent),
-   * a valid REAL legacy pointer exists, and its `sourceId` strictly equals `binding.sourceId`.
+   * Phase 1 (crash-safe): Persists legacy migration eligibility BEFORE `sourceReplacement.prepare()`
+   * creates `__xandeflix_source_replacement_v1__`. If the app crashes between `prepare()` and
+   * `bindPreparedEpoch()`, the `ARMED_PRE_PREPARE` claim survives restart and resumes safely.
    */
-  captureIfEligibleUpgrade(
+  armBeforePrepare(
     hadPriorEpoch: boolean,
     existingRealPointer: SourcePointer | null | undefined,
     binding: SourceBinding,
-    targetEpoch: string,
   ): boolean {
     const storage = this.getStorage();
     if (!storage) return false;
-    // Never capture on subsequent source switches (A -> B or A -> B -> A)
+    // Never arm on subsequent source switches (A -> B or A -> B -> A)
     if (hadPriorEpoch) return false;
-    // If a migration claim already exists and is completed, never re-arm
     const existingClaim = this.readClaim(storage);
-    if (existingClaim?.phase === 'COMPLETED') return false;
-    // Require explicit REAL legacy pointer proving same sourceId
+    if (existingClaim?.phase === 'COMPLETED' || existingClaim?.phase === 'ABORTED_SOURCE_MISMATCH') return false;
     if (
       !existingRealPointer ||
       existingRealPointer.kind !== 'REAL' ||
       !opaque(existingRealPointer.sourceId) ||
       !Number.isSafeInteger(existingRealPointer.sourceVersion) ||
       (existingRealPointer.sourceVersion as number) <= 0 ||
-      !opaque(existingRealPointer.snapshotId) ||
-      !epochValid(targetEpoch)
+      !opaque(existingRealPointer.snapshotId)
     ) {
       return false;
     }
@@ -290,11 +291,10 @@ export class LegacyPersonalMigrationService {
     }
     const claim: LegacyMigrationClaim = {
       schema: 1,
-      phase: 'PREPARED',
+      phase: 'ARMED_PRE_PREPARE',
       legacySourceId: existingRealPointer.sourceId,
       legacySourceVersion: existingRealPointer.sourceVersion as number,
       legacySnapshotId: existingRealPointer.snapshotId,
-      targetEpoch,
       targetSourceId: binding.sourceId,
       targetSourceVersion: binding.sourceVersion,
       targetProtocol: binding.protocol,
@@ -302,6 +302,53 @@ export class LegacyPersonalMigrationService {
     };
     this.writeClaim(storage, claim);
     return true;
+  }
+
+  /**
+   * Phase 2 (crash-safe): Binds the `plan.epoch` returned by `sourceReplacement.prepare()` to an
+   * `ARMED_PRE_PREPARE` claim. Safe to resume after a crash between `prepare()` and this call.
+   * Aborts fail-closed if the binding changed before epoch binding.
+   */
+  bindPreparedEpoch(targetEpoch: string, binding: SourceBinding): boolean {
+    const storage = this.getStorage();
+    if (!storage || !epochValid(targetEpoch)) return false;
+    const claim = this.readClaim(storage);
+    if (!claim || claim.phase !== 'ARMED_PRE_PREPARE') return false;
+    if (
+      claim.targetSourceId !== binding.sourceId ||
+      claim.legacySourceId !== binding.sourceId ||
+      claim.targetSourceVersion !== binding.sourceVersion ||
+      claim.legacySourceVersion !== binding.sourceVersion ||
+      claim.targetProtocol !== binding.protocol
+    ) {
+      this.writeClaim(storage, {
+        ...claim,
+        phase: 'ABORTED_SOURCE_MISMATCH',
+        updatedAt: Date.now(),
+      });
+      return false;
+    }
+    this.writeClaim(storage, {
+      ...claim,
+      phase: 'PREPARED',
+      targetEpoch,
+      updatedAt: Date.now(),
+    });
+    return true;
+  }
+
+  /**
+   * Convenience helper combining `armBeforePrepare` + `bindPreparedEpoch`.
+   */
+  captureIfEligibleUpgrade(
+    hadPriorEpoch: boolean,
+    existingRealPointer: SourcePointer | null | undefined,
+    binding: SourceBinding,
+    targetEpoch: string,
+  ): boolean {
+    if (!epochValid(targetEpoch)) return false;
+    if (!this.armBeforePrepare(hadPriorEpoch, existingRealPointer, binding)) return false;
+    return this.bindPreparedEpoch(targetEpoch, binding);
   }
 
   /** Helper used before `sourceReplacement.prepare()` to inspect whether an epoch already exists. */

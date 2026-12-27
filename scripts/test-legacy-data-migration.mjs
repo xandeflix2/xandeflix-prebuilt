@@ -782,5 +782,78 @@ test('17. pre-initialized singletons switch to new epoch keys on reload with zer
   });
 });
 
-assert.equal(passed, 17);
+// 18. Interrupcao entre sourceReplacement.prepare() e bindPreparedEpoch() recupera na reinicializacao
+test('18. crash between sourceReplacement.prepare() and bindPreparedEpoch() recovers cleanly on restart', () => {
+  const storage = new MemoryStorage();
+  const readModel = new CatalogReadModel(makeCatalog('alpha', 'snap-1054'));
+  const liveCatalog = makeLiveCatalog('alpha');
+  seedLegacy1037Storage(storage, 'src-alpha', readModel, liveCatalog);
+
+  const binding = makeBinding('src-alpha', 1, 'XTREAM');
+  const legacyPointer = makePointer('src-alpha', 1, 'snap-1037');
+  const lifecycle1 = new SourceReplacementLifecycle(storage, () => 's_epoch_crash_01');
+  const migration1 = new LegacyPersonalMigrationService({ storage });
+
+  // Boot 1: arm BEFORE prepare(), then prepare() persists __xandeflix_source_replacement_v1__, then CRASH before bindPreparedEpoch()!
+  const hadPrior1 = migration1.hasExistingSourceEpoch();
+  assert.equal(hadPrior1, false);
+  assert.equal(migration1.armBeforePrepare(hadPrior1, legacyPointer, binding), true);
+  const plan1 = lifecycle1.prepare(binding, legacyPointer);
+  assert.match(plan1.epoch, /^s_[A-Za-z0-9_-]{8,80}$/);
+  assert.equal(JSON.parse(storage.getItem(LEGACY_MIGRATION_STATE_KEY)).phase, 'ARMED_PRE_PREPARE');
+  assert.ok(storage.getItem(SOURCE_REPLACEMENT_KEY)); // epoch persisted before crash!
+
+  // Boot 2 (restart after crash): hadPriorEpoch is now TRUE, but ARMED_PRE_PREPARE claim survived!
+  const lifecycle2 = new SourceReplacementLifecycle(storage);
+  const migration2 = new LegacyPersonalMigrationService({ storage });
+  const hadPrior2 = migration2.hasExistingSourceEpoch();
+  assert.equal(hadPrior2, true);
+  assert.equal(migration2.armBeforePrepare(hadPrior2, legacyPointer, binding), false); // never re-arms
+  const plan2 = lifecycle2.prepare(binding, legacyPointer);
+  assert.equal(plan2.epoch, plan1.epoch); // resumed same PREPARED epoch
+  assert.equal(migration2.bindPreparedEpoch(plan2.epoch, binding), true);
+  assert.equal(JSON.parse(storage.getItem(LEGACY_MIGRATION_STATE_KEY)).phase, 'PREPARED');
+
+  const promotedPointer = makePointer('src-alpha', 1, 'snap-1054');
+  lifecycle2.complete(binding, promotedPointer, plan2.epoch);
+  const res = migration2.executeIfPending({
+    binding,
+    promotedPointer,
+    activeEpoch: plan2.epoch,
+    readModel,
+    liveCatalog,
+  });
+  assert.equal(res.status, 'COMPLETED');
+  assert.equal(res.migratedWatchHistory, 2);
+  assert.equal(res.migratedWatchPositions, 3);
+  assert.equal(res.migratedFavorites, 2);
+});
+
+// 19. Interrupcao entre armBeforePrepare() e bindPreparedEpoch() seguida de troca de fonte aborta fail-closed
+test('19. crash after armBeforePrepare() followed by source change aborts fail-closed with zero writes', () => {
+  const storage = new MemoryStorage();
+  const readModel = new CatalogReadModel(makeCatalog('alpha', 'snap-beta'));
+  const liveCatalog = makeLiveCatalog('alpha');
+  seedLegacy1037Storage(storage, 'src-alpha', readModel, liveCatalog);
+
+  const migration = new LegacyPersonalMigrationService({ storage });
+  assert.equal(
+    migration.armBeforePrepare(false, makePointer('src-alpha', 1, 'snap-1037'), makeBinding('src-alpha', 1, 'XTREAM')),
+    true,
+  );
+  // Source changes to src-beta before bindPreparedEpoch()
+  assert.equal(migration.bindPreparedEpoch('s_epoch_beta_002', makeBinding('src-beta', 1, 'XTREAM')), false);
+  assert.equal(JSON.parse(storage.getItem(LEGACY_MIGRATION_STATE_KEY)).phase, 'ABORTED_SOURCE_MISMATCH');
+  const res = migration.executeIfPending({
+    binding: makeBinding('src-beta', 1, 'XTREAM'),
+    promotedPointer: makePointer('src-beta', 1, 'snap-beta'),
+    activeEpoch: 's_epoch_beta_002',
+    readModel,
+    liveCatalog,
+  });
+  assert.equal(res.status, 'SKIPPED_AMBIGUOUS_OR_MISMATCH');
+  assert.equal(storage.getItem(`${LEGACY_WATCH_HISTORY_KEY}:scope:s_epoch_beta_002`), null);
+});
+
+assert.equal(passed, 19);
 console.log(`LEGACY_DATA_MIGRATION_01=PASS ${passed}`);
