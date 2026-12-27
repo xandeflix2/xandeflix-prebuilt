@@ -49,6 +49,11 @@ import { isContentDigest, localSourceContentRepository, type SourceContentReposi
 import { DIRECTORY_ROOTS_MODE } from '../source/source-directory-api.ts';
 import { createBrowserSourceReplacement, clearSourcePresentationDatabases, type SourceReplacementLifecycle, type SourceBinding,
   type SourceCatalogReadiness, type SourcePointer } from './source-replacement.ts';
+import { LegacyPersonalMigrationService } from './legacy-personal-migration.ts';
+import { CatalogReadModel } from '../catalog/catalog-read-model.ts';
+import { watchHistory } from '../playback/watch-history.ts';
+import { seriesPersonalStore } from '../ui/series-personal.store.ts';
+import { lastLiveChannel } from '../playback/last-live-channel.ts';
 
 installWebViewBufferCompatibility();
 
@@ -121,6 +126,7 @@ export interface BootSyncResult {
 
 export interface BootSyncCoordinatorDependencies {
   sourceReplacement?: SourceReplacementLifecycle;
+  legacyMigration?: LegacyPersonalMigrationService;
   clearSourcePresentation?: () => Promise<void>;
   contentRepository?: SourceContentRepository;
   deviceContext?: typeof DeviceIdentityService;
@@ -138,6 +144,7 @@ export interface BootSyncCoordinatorDependencies {
 
 export class BootSyncCoordinator {
   private readonly sourceReplacement?: SourceReplacementLifecycle;
+  private readonly legacyMigration: LegacyPersonalMigrationService;
   private readonly clearSourcePresentation: () => Promise<void>;
   private sourceReadiness: SourceCatalogReadiness = { state: 'CHECKING' };
   private readonly contentRepository: SourceContentRepository;
@@ -166,6 +173,13 @@ export class BootSyncCoordinator {
 
   constructor(deps?: BootSyncCoordinatorDependencies) {
     this.sourceReplacement = deps?.sourceReplacement || createBrowserSourceReplacement();
+    this.legacyMigration = deps?.legacyMigration || new LegacyPersonalMigrationService({
+      onMigrated: () => {
+        watchHistory.reload();
+        seriesPersonalStore.reload();
+        lastLiveChannel.reload();
+      },
+    });
     this.clearSourcePresentation = deps?.clearSourcePresentation || clearSourcePresentationDatabases;
     this.contentRepository = deps?.contentRepository || localSourceContentRepository;
     this.deviceContext = deps?.deviceContext || DeviceIdentityService;
@@ -574,7 +588,9 @@ export class BootSyncCoordinator {
           !['ACTIVE', 'TRIAL'].includes(authority.licenseStatus || '') || !authority.protocol || !authority.sourceVersion) return this.sourceFailure();
       binding = { sourceId: expectedSourceId, sourceVersion: expectedSourceVersion, protocol: authority.protocol };
       try {
+        const hadPriorEpoch = this.legacyMigration.hasExistingSourceEpoch();
         const plan = this.sourceReplacement.prepare(binding, existingRealPointer);
+        this.legacyMigration.captureIfEligibleUpgrade(hadPriorEpoch, existingRealPointer, binding, plan.epoch);
         activationEpoch = plan.epoch;
         forceFresh = plan.kind !== 'UNCHANGED';
         if (forceFresh) this.sourceReadiness = { state: 'REPLACING' };
@@ -607,6 +623,7 @@ export class BootSyncCoordinator {
         sourceVersion: expectedSourceVersion,
       };
       this.sourceReady(existingRealPointer!);
+      await this.tryRunPendingLegacyMigration(binding, existingRealPointer, activationEpoch);
       this.setState('READY', res, 'Catálogo sincronizado');
       return res;
     }
@@ -876,6 +893,7 @@ export class BootSyncCoordinator {
         if (!promotedPointer || promotedPointer.snapshotId !== stagedSnapshotId) return this.sourceFailure();
         this.sourceReplacement.complete(binding, promotedPointer, activationEpoch!);
       } catch { return this.sourceFailure(); }
+      await this.tryRunPendingLegacyMigration(binding, promotedPointer, activationEpoch);
     }
     if (promotedPointer) this.sourceReady(promotedPointer);
     if (promotedPointer?.snapshotId === stagedSnapshotId && promotedPointer.sourceId === expectedSourceId &&
@@ -902,6 +920,34 @@ export class BootSyncCoordinator {
 
     this.setState('READY', successResult, 'Catálogo comercial pronto');
     return successResult;
+  }
+
+  private async tryRunPendingLegacyMigration(
+    binding: SourceBinding | undefined,
+    promotedPointer: SourcePointer | null | undefined,
+    activeEpoch: string | undefined,
+  ): Promise<void> {
+    if (!binding || !promotedPointer?.snapshotId || !activeEpoch) return;
+    const pending = this.legacyMigration.getPendingClaim();
+    if (!pending) return;
+    try {
+      const storage = this.bootstrapService.getStorage();
+      const snapshot = storage.readSnapshot
+        ? await storage.readSnapshot(promotedPointer.snapshotId).catch(() => null)
+        : null;
+      const catalog = snapshot?.catalog ?? (await this.bootstrapService.getActiveCatalog().catch(() => null));
+      if (!catalog) return;
+      const readModel = new CatalogReadModel(catalog);
+      this.legacyMigration.executeIfPending({
+        binding,
+        promotedPointer,
+        activeEpoch,
+        readModel,
+        liveCatalog: snapshot?.liveCatalog ?? null,
+      });
+    } catch {
+      // Selective legacy migration is best-effort and must never compromise catalog readiness or isolation.
+    }
   }
 }
 

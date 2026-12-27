@@ -12,11 +12,11 @@ export function liveFavoriteScope(sourceId: string): string {
 }
 /** Presentation preference only: no catalog, source credentials or URLs. */
 export class LiveFavorites {
-  private readonly storageKey = sourceScopedStorageKey(KEY);
   private readonly port: () => Port | undefined;
   constructor(port: () => Port | undefined = () => typeof window === 'undefined' ? undefined : window.localStorage) { this.port = port; }
+  private storageKey(): string { return sourceScopedStorageKey(KEY); }
   private read(): Rows {
-    const raw = this.port()?.getItem(this.storageKey);
+    const raw = this.port()?.getItem(this.storageKey());
     if (!raw) return {};
     if (raw.length > 40000) throw Error('LIVE_FAVORITES_INVALID');
     const data = JSON.parse(raw);
@@ -33,10 +33,10 @@ export class LiveFavorites {
     if (values.has(key)) values.delete(key); else values.add(key);
     if (values.size > 200 || (!(scope in rows) && Object.keys(rows).length >= 10)) throw Error('LIVE_FAVORITES_LIMIT');
     rows[scope] = [...values];
-    const raw = JSON.stringify({ version: 1, sources: rows }), port = this.port();
+    const raw = JSON.stringify({ version: 1, sources: rows }), port = this.port(), keyName = this.storageKey();
     if (!port) throw Error('LIVE_FAVORITES_UNAVAILABLE');
-    port.setItem(this.storageKey, raw);
-    if (port.getItem(this.storageKey) !== raw) throw Error('LIVE_FAVORITES_UNAVAILABLE');
+    port.setItem(keyName, raw);
+    if (port.getItem(keyName) !== raw) throw Error('LIVE_FAVORITES_UNAVAILABLE');
     return values;
   }
 }

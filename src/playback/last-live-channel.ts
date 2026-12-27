@@ -13,12 +13,13 @@ export function liveChannelFingerprint(channel:LiveChannel,catalog:LiveCatalog):
 }
 
 export class LastLiveChannel {
-  private readonly storageKey = sourceScopedStorageKey(KEY);
+  private storageKey = sourceScopedStorageKey(KEY);
   private value?:Preference;
   private loaded=false;
   private readonly port?:StoragePort;
   constructor(port?:StoragePort){this.port=port;}
   private storage(){try{return this.port||(typeof window!=='undefined'?window.localStorage:undefined);}catch{return undefined;}}
+  reload():void{this.storageKey = sourceScopedStorageKey(KEY);this.value=undefined;this.loaded=false;}
   read():Preference|undefined {
     if(!this.loaded){this.loaded=true;try{
       const raw=this.storage()?.getItem(this.storageKey);if(raw && new TextEncoder().encode(raw).byteLength<=2048){const data=JSON.parse(raw),p=data.value;
