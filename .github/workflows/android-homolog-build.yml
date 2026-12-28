@@ -29,6 +29,7 @@ jobs:
       - run: cd android && ./gradlew assembleDebug
       - name: Verify APK identity and historical certificate
         run: |
+          set -euo pipefail
           APK=$(find android/app/build/outputs/apk/debug -name '*.apk' | head -1)
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $BT/apksigner verify --print-certs "$APK" | tee /tmp/certs.txt

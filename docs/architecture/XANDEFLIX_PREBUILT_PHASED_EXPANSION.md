@@ -1585,3 +1585,13 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "b6aa57c81fd7398b1301b880b03dbf175313b22b"
 }
 ```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ANDROID-CLOUD-BUILD-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ANDROID-CLOUD-BUILD-01.json",
+  "hash": "d1ab3d1c7980fd6696c2ce6c0abfcc1d2623d3b2"
+}
+```
