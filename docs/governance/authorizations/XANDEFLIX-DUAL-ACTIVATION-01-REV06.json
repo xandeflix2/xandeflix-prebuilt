@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01-REV06",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_REV06_OPTION_A",
+  "reason": "Corrigir contrato real do validador em TEST_SOURCE, separar display_name de nickname unico em rpc_public_complete_single_device via migration versionada, corrigir tratamento de SQLSTATE 23505 com correlationId/stage e adicionar guarda fail-closed de homologacao em ensureSignalIndex.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Correcao exclusivamente de RPC de banco e Edge Function de ativacao, 100% retrocompativel com o APK 1.0.55 TMDB REV01 ja instalado no Tablet XF-3PNU-8AAS e no Fire TV Stick.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_DUAL_ACTIVATION_01_REV06.md",
+  "compatibilityRisk": "LOW_BACKWARD_COMPATIBLE_RPC_AND_EDGE_FIX",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "supabase/functions/device-public-activation/index.ts": "XANDEFLIX-DUAL-ACTIVATION-01",
+    "src/control-plane/client/public-device-activation.service.ts": "XANDEFLIX-DUAL-ACTIVATION-01",
+    "src/control-plane/client/manager-remote-control-plane-authority.ts": "XANDEFLIX-ADM-M3U-02-REV01",
+    "vite.manager.config.ts": "XANDEFLIX-DUAL-ACTIVATION-01",
+    "scripts/test-dual-activation-01.mjs": "XANDEFLIX-DUAL-ACTIVATION-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-DUAL-ACTIVATION-01"
+  },
+  "changes": [
+    {
+      "path": "supabase/functions/device-public-activation/index.ts",
+      "before": "e82ed3653f9a04380f3048edaa0e33a2bb413ecd",
+      "after": "121b65a2e11d47adc6558ec2734b9952a847b9f6"
+    },
+    {
+      "path": "supabase/functions/_shared/signal-policy.ts",
+      "before": "bca1c34650209a7ac5c525fbe4255d57888b16c2",
+      "after": "93c8b78784cef2a177963f751c0deea3c7053316"
+    },
+    {
+      "path": "supabase/functions/_shared/deno-pinned-transport.ts",
+      "before": null,
+      "after": "468b4f737316e23e1c120d1703a2956ed9e9c51b"
+    },
+    {
+      "path": "supabase/functions/device-public-activation-homolog/index.ts",
+      "before": null,
+      "after": "7289b954cc53763917e17155babbce97128f9ee6"
+    },
+    {
+      "path": "supabase/migrations/20261228234000_c164_single_device_nickname_uniqueness.sql",
+      "before": null,
+      "after": "5366fe8cf5f7e874eb19ae71cf5197ac4efa0835"
+    },
+    {
+      "path": "src/control-plane/client/public-device-activation.service.ts",
+      "before": "337f819fddcf9804de2f27d5e8bb3eca16f4bdd0",
+      "after": "84f13a3d220038c258bc9766264a3785a9f7579b"
+    },
+    {
+      "path": "src/control-plane/client/manager-remote-control-plane-authority.ts",
+      "before": "ee32c557fb842048668ffbfe07a228d4dff048da",
+      "after": "affb05befdb4cd214ad2d4da0822257735cbc226"
+    },
+    {
+      "path": "vite.manager.config.ts",
+      "before": "9db7a0631c0c86a51f98a56b57bd5f4d50e4dc79",
+      "after": "2bcdc26e0e7666cf84453abbab5299818fa44b38"
+    },
+    {
+      "path": "scripts/test-dual-activation-01.mjs",
+      "before": "efda400e5d02676629b0077e4a504280f381c71a",
+      "after": "8c217d0858e429aa94fe11d579fd90d6878eef28"
+    },
+    {
+      "path": "scripts/test-dual-activation-homolog-guard.mjs",
+      "before": null,
+      "after": "162787b325c30d1681bf7e90f79f352ba2ee2da9"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "ced2d4f74313ae9985be153d99826c60a66e779e",
+      "after": "4fd0176956d760744823b3afc96f8887db4fd5d0"
+    }
+  ]
+}

@@ -1215,10 +1215,37 @@ export function isLocalHomologationWriteLockActive(): boolean {
   return (globalThis as { __XANDEFLIX_LOCAL_MOCK_ALLOW_WRITE__?: boolean }).__XANDEFLIX_LOCAL_MOCK_ALLOW_WRITE__ !== true;
 }
 
-function assertRemoteWriteAllowed(operationName?: string): void {
+declare const __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__: string | undefined;
+
+export function getHomologPreviewAllowlist(): Set<string> {
+  const raw = typeof __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__ === 'string'
+    ? __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__
+    : (globalThis as { __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__?: string }).__XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__;
+  const out = new Set<string>();
+  if (!raw) return out;
+  for (const part of raw.split(/[\s,;]+/)) {
+    const code = part.trim().toUpperCase();
+    if (/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(code)) out.add(code);
+  }
+  return out;
+}
+
+export function assertRemoteWriteAllowed(operationName?: string, params?: Record<string, unknown>): void {
+  if (operationName && READ_ONLY_MANAGER_RPCS.has(operationName)) return;
   if (isLocalHomologationWriteLockActive()) {
-    if (operationName && READ_ONLY_MANAGER_RPCS.has(operationName)) return;
     throw new SanitizedManagerRemoteError('LOCAL_HOMOLOGATION_WRITE_LOCK', 'PREFLIGHT');
+  }
+  const homologAllowlist = getHomologPreviewAllowlist();
+  if (homologAllowlist.size > 0) {
+    const rawCode = typeof params?.p_display_code === 'string'
+      ? params.p_display_code
+      : typeof params?.displayCode === 'string'
+        ? params.displayCode
+        : '';
+    const code = rawCode.trim().toUpperCase();
+    if (!code || !homologAllowlist.has(code)) {
+      throw new SanitizedManagerRemoteError('LOCAL_HOMOLOGATION_WRITE_LOCK', 'PREFLIGHT');
+    }
   }
 }
 
@@ -1316,7 +1343,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
     functionName: string,
     params: Record<string, unknown>
   ): Promise<unknown> {
-    assertRemoteWriteAllowed(functionName);
+    assertRemoteWriteAllowed(functionName, params);
     await this.requireAuthenticatedSession();
     try {
       const { data, error } = await this.client.rpc(functionName, params);

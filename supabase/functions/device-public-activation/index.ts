@@ -50,6 +50,9 @@ const SAFE_ERROR_CODES = new Set([
   "ACTIVATION_KEY_REGISTRATION_INVALID",
   "PERMANENT_KEY_REVOKED",
   "SERVICE_ROLE_REQUIRED",
+  "CUSTOMER_NICKNAME_ALLOCATION_FAILED",
+  "ACTIVATION_CONFLICT_RETRY",
+  "HOMOLOG_GLOBAL_INDEX_MUTATION_BLOCKED",
   "INTERNAL_SANITIZED_ERROR",
 ]);
 
@@ -94,16 +97,25 @@ const ERROR_MESSAGES: Record<string, string> = {
   SOURCE_ID_INVALID: "Identificador da fonte inválido.",
   SOURCE_TYPE_NOT_ALLOWED: "Somente fontes M3U, M3U8 ou XTREAM são aceitas nesta ativação.",
   SOURCE_ENVELOPE_INVALID: "Envelope seguro da fonte inválido.",
+  PERMANENT_KEY_ENVELOPE_INVALID: "Envelope da chave permanente inválido.",
+  ACTIVATION_KEY_REGISTRATION_INVALID: "Registro da chave de ativação inválido.",
+  PERMANENT_KEY_REVOKED: "A chave permanente deste dispositivo foi revogada.",
+  SERVICE_ROLE_REQUIRED: "Permissão administrativa interna obrigatória.",
+  CUSTOMER_NICKNAME_ALLOCATION_FAILED: "Não foi possível reservar identificador interno exclusivo. Tente novamente.",
+  ACTIVATION_CONFLICT_RETRY: "Conflito temporário ao concluir a ativação. Tente novamente.",
+  HOMOLOG_GLOBAL_INDEX_MUTATION_BLOCKED: "Homologação interrompida para evitar mutação em índices globais pendentes.",
   INTERNAL_SANITIZED_ERROR: "Falha interna sanitizada na ativação.",
 };
 
 class ActivationError extends Error {
   readonly code: string;
+  readonly stage?: string;
 
-  constructor(code: string) {
+  constructor(code: string, stage?: string) {
     super(code);
     this.name = "ActivationError";
     this.code = code;
+    this.stage = stage;
   }
 }
 
@@ -344,17 +356,19 @@ function safeErrorCode(error: unknown): string {
   if (isRecord(error) && typeof error.code === "string") {
     if (error.code === "42501") return "SERVICE_ROLE_REQUIRED";
     if (error.code === "22P02") return "ACTIVATION_KEY_REGISTRATION_INVALID";
-    if (error.code.startsWith("23")) return "PERMANENT_KEY_ENVELOPE_INVALID";
+    if (error.code === "23505") return "ACTIVATION_CONFLICT_RETRY";
+    if (error.code.startsWith("23")) return "SOURCE_ENVELOPE_INVALID";
   }
   if (/permission denied|service_role_required/i.test(message)) return "SERVICE_ROLE_REQUIRED";
   if (/invalid input syntax for type uuid/i.test(message)) return "ACTIVATION_KEY_REGISTRATION_INVALID";
-  if (/violates .*constraint|check constraint|unique constraint/i.test(message)) return "PERMANENT_KEY_ENVELOPE_INVALID";
-  for (const code of SAFE_ERROR_CODES) if (message.includes(code)) return code;
+  if (/duplicate key value violates unique constraint/i.test(message)) return "ACTIVATION_CONFLICT_RETRY";
+  if (/violates .*constraint|check constraint/i.test(message)) return "SOURCE_ENVELOPE_INVALID";
   return "INTERNAL_SANITIZED_ERROR";
 }
 
 function statusFor(code: string): number {
   if (code === "METHOD_NOT_ALLOWED") return 405;
+  if (code === "ACTIVATION_CONFLICT_RETRY" || code === "CUSTOMER_NICKNAME_ALLOCATION_FAILED" || code === "HOMOLOG_GLOBAL_INDEX_MUTATION_BLOCKED") return 409;
   if (code === "ACTIVATION_NOT_FOUND" || code === "ACTIVATION_NOT_PENDING" || code === "ACTIVATION_ALREADY_CONSUMED" || code === "ACTIVATION_SESSION_NOT_FOUND" || code === "ACTIVATION_SESSION_NOT_OPEN" || code === "ACTIVATION_SESSION_EXPIRED" || code === "DEVICE_NOT_ACTIVATED_FOR_REPLACE") return 403;
   if (code === "INTERNAL_SANITIZED_ERROR" || code === "CUSTOMER_BOOTSTRAP_FAILED") return 500;
   return 400;
@@ -421,18 +435,25 @@ async function registerPermanentKey(supabase: Awaited<ReturnType<typeof createSu
   return response({ success: true, status: "ACTIVE" });
 }
 
-async function completeActivation(supabase: Awaited<ReturnType<typeof createSupabase>>, body: RecordValue): Promise<Response> {
+async function completeActivation(
+  supabase: Awaited<ReturnType<typeof createSupabase>>,
+  body: RecordValue,
+  options?: DevicePublicActivationOptions,
+  ctx?: { stage: string },
+): Promise<Response> {
+  if (ctx) ctx.stage = "VALIDATE_INPUT";
   const displayCode = validateDisplayCode(body.displayCode);
   const sessionToken = validateSessionToken(body.sessionToken);
   const initialScreens = body.initialScreens ?? 1;
-  if (initialScreens !== 1) throw new ActivationError('INITIAL_SCREEN_LIMIT');
+  if (initialScreens !== 1) throw new ActivationError('INITIAL_SCREEN_LIMIT', 'VALIDATE_INPUT');
   const registration = validatePublicDeviceRegistration(body);
-  if (!registration.success) throw new ActivationError(registration.code);
+  if (!registration.success) throw new ActivationError(registration.code, 'VALIDATE_INPUT');
   const displayName = validateDisplayName(body.sourceName);
   const sourceType = validatePublicSourceType(body.sourceType);
   const sourceConfig = validatePublicSourceConfig(body, sourceType);
   const sessionTokenHash = await sha256Hex(sessionToken);
 
+  if (ctx) ctx.stage = "PREFLIGHT_SESSION";
   // Do not create an internal customer identity, encrypt a source, or accept
   // source setup unless the capability is still scoped to this device/code.
   const { data: preflight, error: preflightError } = await supabase.rpc(
@@ -442,29 +463,36 @@ async function completeActivation(supabase: Awaited<ReturnType<typeof createSupa
   if (preflightError || !isRecord(preflight) || preflight.success !== true) {
     throw new ActivationError(
       isRecord(preflight) && typeof preflight.code === "string" ? preflight.code : "ACTIVATION_SESSION_NOT_FOUND",
+      "PREFLIGHT_SESSION",
     );
   }
 
+  if (ctx) ctx.stage = "SIGNAL_INDEX";
   const vaultKey = signalVaultKey();
   let replacing: { kind: string; sourceId: string; version: number } | undefined;
   if (typeof preflight.customerId === 'string') {
     const { data: target, error: targetError } = await supabase.rpc('rpc_signal_public_owned_target', {
       p_session_hash: sessionTokenHash, p_display_code: displayCode,
     });
-    if (targetError) throw new ActivationError(safeErrorCode(targetError));
+    if (targetError) throw new ActivationError(safeErrorCode(targetError), "SIGNAL_INDEX");
     if (isRecord(target) && target.kind === 'CUSTOMER' && typeof target.sourceId === 'string' && typeof target.version === 'number')
       replacing = { kind: target.kind, sourceId: target.sourceId, version: target.version };
   }
-  await ensureSignalIndex(supabase, vaultKey, replacing);
+  await ensureSignalIndex(supabase, vaultKey, replacing, { failClosedOnPending: options?.homologNoGlobalIndexMutation === true });
+
+  if (ctx) ctx.stage = "SIGNAL_POLICY";
   const fingerprint = await signalFingerprint(sourceConfig, sourceType, vaultKey);
   const { data: policy, error: policyError } = await supabase.rpc('rpc_signal_public_check', {
     p_session_hash: sessionTokenHash, p_display_code: displayCode, p_fingerprint: fingerprint,
   });
-  if (policyError) throw new ActivationError(safeErrorCode(policyError));
-  if (!isRecord(policy) || policy.success !== true) throw new ActivationError('SOURCE_POLICY_UNAVAILABLE');
+  if (policyError) throw new ActivationError(safeErrorCode(policyError), "SIGNAL_POLICY");
+  if (!isRecord(policy) || policy.success !== true) throw new ActivationError('SOURCE_POLICY_UNAVAILABLE', "SIGNAL_POLICY");
+
+  if (ctx) ctx.stage = "VAULT_ENCRYPT";
   const sourceId = `csrc_${randomHex(8)}`;
   const envelope = await encryptSourceConfig(sourceId, sourceType, sourceConfig);
 
+  if (ctx) ctx.stage = "AUTH_BOOTSTRAP";
   const existingCustomerId = typeof policy.customerId === "string" ? policy.customerId : typeof preflight.customerId === "string" ? preflight.customerId : null;
   let createdCustomerId: string | null = null;
   let customerId = existingCustomerId;
@@ -476,13 +504,14 @@ async function completeActivation(supabase: Awaited<ReturnType<typeof createSupa
       password: customerPassword,
       email_confirm: true,
     });
-    if (userError || !userData.user?.id) throw new ActivationError("CUSTOMER_BOOTSTRAP_FAILED");
+    if (userError || !userData.user?.id) throw new ActivationError("CUSTOMER_BOOTSTRAP_FAILED", "AUTH_BOOTSTRAP");
     customerId = userData.user.id;
     createdCustomerId = customerId;
   }
-  if (!customerId) throw new ActivationError("CUSTOMER_BOOTSTRAP_FAILED");
+  if (!customerId) throw new ActivationError("CUSTOMER_BOOTSTRAP_FAILED", "AUTH_BOOTSTRAP");
   const nickname = `trial-${displayCode.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${randomHex(4)}`.slice(0, 32);
 
+  if (ctx) ctx.stage = "COMPLETE_RPC";
   try {
     const { data, error } = await supabase.rpc("rpc_public_complete_single_device", {
       p_initial_screens: initialScreens,
@@ -502,9 +531,9 @@ async function completeActivation(supabase: Awaited<ReturnType<typeof createSupa
       p_auth_tag: envelope.authTag,
       p_key_version: envelope.keyVersion,
     });
-    if (error) throw new ActivationError(safeErrorCode(error));
+    if (error) throw new ActivationError(safeErrorCode(error), "COMPLETE_RPC");
     if (!isRecord(data) || data.success !== true) {
-      throw new ActivationError(typeof data?.code === "string" ? data.code : "INTERNAL_SANITIZED_ERROR");
+      throw new ActivationError(typeof data?.code === "string" ? data.code : "INTERNAL_SANITIZED_ERROR", "COMPLETE_RPC");
     }
     return response({
       success: true,
@@ -522,7 +551,17 @@ async function completeActivation(supabase: Awaited<ReturnType<typeof createSupa
   }
 }
 
-async function testSourceConnectionOp(supabase: Awaited<ReturnType<typeof createSupabase>>, body: RecordValue): Promise<Response> {
+export interface DevicePublicActivationOptions {
+  transport?: import("../_shared/source-connection-validator.ts").PinnedHttpTransport;
+  validatorOptions?: import("../_shared/source-connection-validator.ts").ValidatorOptions;
+  homologNoGlobalIndexMutation?: boolean;
+}
+
+async function testSourceConnectionOp(
+  supabase: Awaited<ReturnType<typeof createSupabase>>,
+  body: RecordValue,
+  options?: DevicePublicActivationOptions,
+): Promise<Response> {
   const displayCode = validateDisplayCode(body.displayCode);
   const sessionToken = validateSessionToken(body.sessionToken);
   const sessionTokenHash = await sha256Hex(sessionToken);
@@ -537,29 +576,48 @@ async function testSourceConnectionOp(supabase: Awaited<ReturnType<typeof create
   }
   const sourceType = validatePublicSourceType(body.sourceType ?? body.mode);
   const sourceConfig = validatePublicSourceConfig(body, sourceType);
-  const validationInput = sourceType === "XTREAM"
-    ? {
-        mode: "XTREAM" as const,
-        serverUrl: String(sourceConfig.endpoint),
-        username: String(sourceConfig.username),
-        password: String(sourceConfig.password),
-      }
-    : {
-        mode: "M3U_URL" as const,
-        url: String(sourceConfig.playlistUrl),
-      };
-  const { validateSourceConnection } = await import("../_shared/source-connection-validator.ts");
-  const report = await validateSourceConnection(validationInput);
+
+  let validationInput: import("../_shared/source-connection-validator.ts").SourceValidationRequest;
+  if (sourceType === "XTREAM") {
+    const parsedEndpoint = new URL(String(sourceConfig.endpoint));
+    const parsedScheme = parsedEndpoint.protocol === "https:" ? "https" : "http";
+    const parsedPort = parsedEndpoint.port ? Number(parsedEndpoint.port) : undefined;
+    validationInput = {
+      mode: "XTREAM",
+      scheme: parsedScheme,
+      endpoint: `${parsedEndpoint.origin}${parsedEndpoint.pathname.replace(/\/+$/, "")}`,
+      ...(parsedPort ? { port: parsedPort } : {}),
+      username: String(sourceConfig.username),
+      password: String(sourceConfig.password),
+    };
+  } else {
+    validationInput = {
+      mode: "M3U",
+      url: String(sourceConfig.playlistUrl),
+    };
+  }
+
+  const { validateSourceConnectionCore } = await import("../_shared/source-connection-validator.ts");
+  const transport = options?.transport ?? (await import("../_shared/deno-pinned-transport.ts")).createDenoPinnedTransport("XandeflixPublicActivationValidator/1.0");
+  const report = await validateSourceConnectionCore(validationInput, transport, options?.validatorOptions ?? {});
   return response({
-    success: report.ok === true,
-    status: report.status,
+    success: report.success === true,
+    status: report.classification,
+    classification: report.classification,
     httpStatus: report.httpStatus,
-    latencyMs: report.latencyMs,
-    message: report.userMessage || (report.ok ? "Conexão validada com sucesso." : ERROR_MESSAGES.SOURCE_TEST_FAILED),
+    latencyMs: report.elapsedMs,
+    elapsedMs: report.elapsedMs,
+    title: report.title,
+    sanitizedTarget: report.sanitizedTarget,
+    message: report.message || (report.success ? "Conexão validada com sucesso." : ERROR_MESSAGES.SOURCE_TEST_FAILED),
   }, 200);
 }
 
-async function replaceSource(supabase: Awaited<ReturnType<typeof createSupabase>>, body: RecordValue): Promise<Response> {
+async function replaceSource(
+  supabase: Awaited<ReturnType<typeof createSupabase>>,
+  body: RecordValue,
+  options?: DevicePublicActivationOptions,
+): Promise<Response> {
   const displayCode = validateDisplayCode(body.displayCode);
   const sessionToken = validateSessionToken(body.sessionToken);
   const sourceType = validatePublicSourceType(body.sourceType ?? body.mode);
@@ -593,7 +651,7 @@ async function replaceSource(supabase: Awaited<ReturnType<typeof createSupabase>
     throw new ActivationError("DEVICE_NOT_ACTIVATED_FOR_REPLACE");
   }
   const replacing = { kind: target.kind, sourceId: target.sourceId, version: target.version };
-  await ensureSignalIndex(supabase, vaultKey, replacing);
+  await ensureSignalIndex(supabase, vaultKey, replacing, { failClosedOnPending: options?.homologNoGlobalIndexMutation === true });
   const fingerprint = await signalFingerprint(sourceConfig, sourceType, vaultKey);
   const { data: policy, error: policyError } = await supabase.rpc('rpc_signal_public_check', {
     p_session_hash: sessionTokenHash, p_display_code: displayCode, p_fingerprint: fingerprint,
@@ -638,21 +696,27 @@ async function replaceSource(supabase: Awaited<ReturnType<typeof createSupabase>
   });
 }
 
-export async function handleDevicePublicActivation(request: Request): Promise<Response> {
-  if (request.method !== "POST") throw new ActivationError("METHOD_NOT_ALLOWED");
+export async function handleDevicePublicActivation(
+  request: Request,
+  options?: DevicePublicActivationOptions,
+  ctx?: { stage: string; operation?: string },
+): Promise<Response> {
+  if (ctx) ctx.stage = "PARSE_REQUEST";
+  if (request.method !== "POST") throw new ActivationError("METHOD_NOT_ALLOWED", "PARSE_REQUEST");
   const body: unknown = await request.json();
-  if (!isRecord(body)) throw new ActivationError("INVALID_REQUEST");
+  if (!isRecord(body)) throw new ActivationError("INVALID_REQUEST", "PARSE_REQUEST");
   const operation = body.operation;
   if (
     operation !== "START" && operation !== "COMPLETE" && operation !== "REGISTER_KEY" &&
     operation !== "CHECK_POLICY" && operation !== "RESUME" &&
     operation !== "TEST_SOURCE" && operation !== "REPLACE_SOURCE"
-  ) throw new ActivationError("INVALID_REQUEST");
+  ) throw new ActivationError("INVALID_REQUEST", "PARSE_REQUEST");
+  if (ctx) { ctx.operation = operation; ctx.stage = operation; }
   const supabase = await createSupabase();
   if (operation === "START") return startActivation(supabase, body);
   if (operation === "REGISTER_KEY") return registerPermanentKey(supabase, body);
-  if (operation === "TEST_SOURCE") return testSourceConnectionOp(supabase, body);
-  if (operation === "REPLACE_SOURCE") return replaceSource(supabase, body);
+  if (operation === "TEST_SOURCE") return testSourceConnectionOp(supabase, body, options);
+  if (operation === "REPLACE_SOURCE") return replaceSource(supabase, body, options);
   if (operation === 'RESUME') {
     const displayCode = validateDisplayCode(body.displayCode);
     const sessionToken = validateSessionToken(body.sessionToken);
@@ -660,7 +724,7 @@ export async function handleDevicePublicActivation(request: Request): Promise<Re
       p_session_token_hash: await sha256Hex(sessionToken), p_display_code: displayCode,
     });
     if (error || !isRecord(data) || data.success !== true || typeof data.sessionId !== 'string' || typeof data.expiresAt !== 'string') {
-      throw new ActivationError('ACTIVATION_SESSION_NOT_OPEN');
+      throw new ActivationError('ACTIVATION_SESSION_NOT_OPEN', 'RESUME');
     }
     return response({ success: true, displayCode, sessionId: data.sessionId, expiresAt: data.expiresAt });
   }
@@ -670,21 +734,36 @@ export async function handleDevicePublicActivation(request: Request): Promise<Re
     const { data, error } = await supabase.rpc('rpc_public_check_device_activation_session', {
       p_session_token_hash: await sha256Hex(sessionToken), p_display_code: displayCode,
     });
-    if (error || !isRecord(data) || data.success !== true) throw new ActivationError('ACTIVATION_SESSION_NOT_OPEN');
-    await ensureSignalIndex(supabase, signalVaultKey());
+    if (error || !isRecord(data) || data.success !== true) throw new ActivationError('ACTIVATION_SESSION_NOT_OPEN', 'CHECK_POLICY');
+    await ensureSignalIndex(supabase, signalVaultKey(), undefined, { failClosedOnPending: options?.homologNoGlobalIndexMutation === true });
     return response({ success: true, policyReady: true });
   }
-  return completeActivation(supabase, body);
+  return completeActivation(supabase, body, options, ctx);
+}
+
+export async function handleDevicePublicActivationHttp(
+  request: Request,
+  options?: DevicePublicActivationOptions,
+): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
+  const correlationId = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : randomHex(16);
+  const ctx: { stage: string; operation?: string } = { stage: "INIT" };
+  try {
+    return await handleDevicePublicActivation(request, options, ctx);
+  } catch (error) {
+    const code = safeErrorCode(error);
+    const stage = error instanceof ActivationError && error.stage ? error.stage : ctx.stage;
+    console.error("PUBLIC_ACTIVATION_ERROR", { correlationId, operation: ctx.operation ?? "UNKNOWN", stage, code });
+    return response({
+      success: false,
+      code,
+      stage,
+      correlationId,
+      message: ERROR_MESSAGES[code] ?? ERROR_MESSAGES.INTERNAL_SANITIZED_ERROR,
+    }, statusFor(code));
+  }
 }
 
 if (typeof Deno !== "undefined" && typeof Deno.serve === "function") {
-  Deno.serve(async (request: Request) => {
-    if (request.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
-    try {
-      return await handleDevicePublicActivation(request);
-    } catch (error) {
-      const code = safeErrorCode(error);
-      return response({ success: false, code, message: ERROR_MESSAGES[code] ?? ERROR_MESSAGES.INTERNAL_SANITIZED_ERROR }, statusFor(code));
-    }
-  });
+  Deno.serve(async (request: Request) => handleDevicePublicActivationHttp(request));
 }

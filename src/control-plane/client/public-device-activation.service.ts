@@ -22,6 +22,15 @@ export interface PublicDeviceActivationResult {
   message?: string;
 }
 
+declare const __XANDEFLIX_PUBLIC_ACTIVATION_FN__: string | undefined;
+
+function publicActivationFunctionName(): 'device-public-activation' | 'device-public-activation-homolog' {
+  return typeof __XANDEFLIX_PUBLIC_ACTIVATION_FN__ === 'string' &&
+    __XANDEFLIX_PUBLIC_ACTIVATION_FN__ === 'device-public-activation-homolog'
+    ? 'device-public-activation-homolog'
+    : 'device-public-activation';
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -41,7 +50,7 @@ export class PublicDeviceActivationService {
     if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de ativação indisponível.' };
 
     try {
-      const { data, error } = await activationDeadline((signal) => client.functions.invoke('device-public-activation', {
+      const { data, error } = await activationDeadline((signal) => client.functions.invoke(publicActivationFunctionName(), {
         body: { operation: 'REGISTER_KEY', ...params },
         signal,
       }));
@@ -66,7 +75,7 @@ export class PublicDeviceActivationService {
     if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de ativação indisponível.' };
 
     try {
-      const { data, error } = await activationDeadline(signal => client.functions.invoke('device-public-activation', {
+      const { data, error } = await activationDeadline(signal => client.functions.invoke(publicActivationFunctionName(), {
         body: { operation: 'START', displayCode, activationKey }, signal,
       }));
       if (error) {
@@ -91,7 +100,7 @@ export class PublicDeviceActivationService {
     const client = getSupabaseBrowserClient();
     if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de ativação indisponível.' };
     try {
-      const { data, error } = await activationDeadline(signal => client.functions.invoke('device-public-activation', {
+      const { data, error } = await activationDeadline(signal => client.functions.invoke(publicActivationFunctionName(), {
         body: { operation: 'RESUME', displayCode, sessionToken }, signal,
       }));
       if (error) {
@@ -122,7 +131,7 @@ export class PublicDeviceActivationService {
     const client = getSupabaseBrowserClient();
     if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de validação indisponível.' };
     try {
-      const { data, error } = await activationDeadline((signal) => client.functions.invoke('device-public-activation', {
+      const { data, error } = await activationDeadline((signal) => client.functions.invoke(publicActivationFunctionName(), {
         body: { operation: 'TEST_SOURCE', ...params },
         signal,
       }));
@@ -160,7 +169,7 @@ export class PublicDeviceActivationService {
     const client = getSupabaseBrowserClient();
     if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de gerenciamento indisponível.' };
     try {
-      const { data, error } = await client.functions.invoke('device-public-activation', {
+      const { data, error } = await client.functions.invoke(publicActivationFunctionName(), {
         body: { operation: 'REPLACE_SOURCE', ...params },
       });
       if (error) {
@@ -203,7 +212,7 @@ export class PublicDeviceActivationService {
     if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de ativação indisponível.' };
 
     try {
-      const { data, error } = await client.functions.invoke('device-public-activation', {
+      const { data, error } = await client.functions.invoke(publicActivationFunctionName(), {
         body: { operation: 'COMPLETE', displayCode: params.displayCode, sessionToken: params.sessionToken,
           sourceName: params.sourceName, sourceType: params.sourceType ?? 'M3U', initialScreens: 1,
           sourceUrl: params.sourceUrl, endpoint: params.endpoint, scheme: params.scheme, port: params.port,

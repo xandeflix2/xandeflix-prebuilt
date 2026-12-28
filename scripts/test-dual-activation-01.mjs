@@ -35,6 +35,27 @@ function compileModule(filePath, mocks = {}) {
 
 const signalPolicy = compileModule('supabase/functions/_shared/signal-policy.ts');
 const publicReg = compileModule('supabase/functions/_shared/public-device-registration.ts');
+const realValidator = compileModule('supabase/functions/_shared/source-connection-validator.ts');
+const realDenoTransport = compileModule('supabase/functions/_shared/deno-pinned-transport.ts', {
+  './source-connection-validator.ts': realValidator,
+});
+assert.equal(typeof realValidator.validateSourceConnectionCore, 'function');
+assert.equal(typeof realDenoTransport.createDenoPinnedTransport, 'function');
+
+function createControlledTransport(handler, resolvedIps = ['93.184.216.34']) {
+  const calls = [];
+  const transport = {
+    async resolveDns(hostname) {
+      calls.push({ kind: 'dns', hostname });
+      return { ips: typeof resolvedIps === 'function' ? resolvedIps(hostname) : resolvedIps };
+    },
+    async requestPinned(params) {
+      calls.push({ kind: 'http', ...params });
+      return handler(params);
+    },
+  };
+  return { transport, calls };
+}
 
 function createHarness(options = {}) {
   const rpcCalls = [];
@@ -45,7 +66,39 @@ function createHarness(options = {}) {
   let policyResult = options.policyResult ?? { success: true, customerId: options.customerId ?? null };
   let completeResult = options.completeResult ?? { success: true, status: 'CONSUMED', deviceAuthorizationState: 'AUTHORIZED', licenseId: 'lic-1', sourceId: null, trial: { trialStarted: true } };
   let replaceRpcError = options.replaceRpcError ?? null;
-  let validatorResult = options.validatorResult ?? { ok: true, status: 'CONNECTED', httpStatus: 200, latencyMs: 42, userMessage: 'Conexão validada com sucesso.' };
+  let completeRpcError = options.completeRpcError ?? null;
+  let pendingSignalRows = options.pendingSignalRows ?? [];
+  const deletedUsers = [];
+  const signalIndexWrites = [];
+  const defaultControlled = createControlledTransport(
+    options.httpHandler ??
+      ((params) => {
+        if (params.pathWithQuery.includes('/player_api.php')) {
+          const payload = JSON.stringify({
+            user_info: { auth: 1, status: 'Active', max_connections: '1', allowed_output_formats: ['m3u8', 'ts'] },
+            server_info: { url: params.hostname, port: String(params.port) },
+          });
+          return {
+            connectedIp: params.pinnedIp,
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            bodyBytes: new TextEncoder().encode(payload),
+            totalBytesObserved: payload.length,
+            exceededMaxBytes: false,
+          };
+        }
+        const m3u = '#EXTM3U\n#EXTINF:-1 tvg-name="Canal 1" group-title="Abertos",Canal 1\nhttp://stream.example.com/live/1.ts\n';
+        return {
+          connectedIp: params.pinnedIp,
+          status: 200,
+          headers: { 'content-type': 'audio/x-mpegurl' },
+          bodyBytes: new TextEncoder().encode(m3u),
+          totalBytesObserved: m3u.length,
+          exceededMaxBytes: false,
+        };
+      }),
+    options.resolvedIps ?? ['93.184.216.34'],
+  );
 
   const supabase = {
     rpc: async (name, params) => {
@@ -57,7 +110,11 @@ function createHarness(options = {}) {
         return { data: preflightResult, error: null };
       }
       if (name === 'rpc_signal_index_pending') {
-        return { data: [], error: null };
+        return { data: pendingSignalRows, error: null };
+      }
+      if (name === 'rpc_signal_index_record') {
+        signalIndexWrites.push(params);
+        return { data: { success: true }, error: null };
       }
       if (name === 'rpc_signal_public_owned_target') {
         return { data: { kind: 'CUSTOMER', sourceId: activeSourceId, version: 1 }, error: null };
@@ -66,6 +123,7 @@ function createHarness(options = {}) {
         return { data: policyResult, error: null };
       }
       if (name === 'rpc_public_complete_single_device') {
+        if (completeRpcError) return { data: null, error: completeRpcError };
         if (completeResult.success) {
           activeSourceId = params.p_source_id;
           activeSourceType = params.p_source_type;
@@ -92,7 +150,7 @@ function createHarness(options = {}) {
     auth: {
       admin: {
         createUser: async () => ({ data: { user: { id: 'cust-new-1' } }, error: null }),
-        deleteUser: async () => ({ data: {}, error: null }),
+        deleteUser: async (uid) => { deletedUsers.push(uid); return { data: {}, error: null }; },
       },
     },
   };
@@ -102,32 +160,26 @@ function createHarness(options = {}) {
     'npm:@supabase/supabase-js@2.116.0': { createClient: () => supabase },
     '../_shared/signal-policy.ts': signalPolicy,
     '../_shared/public-device-registration.ts': publicReg,
-    '../_shared/source-connection-validator.ts': {
-      validateSourceConnection: async (input) => {
-        validatorCalls.push(input);
-        return validatorResult;
-      },
-    },
+    '../_shared/source-connection-validator.ts': realValidator,
+    '../_shared/deno-pinned-transport.ts': realDenoTransport,
   });
 
-  const post = async (body) => {
+  const post = async (body, edgeOptions = {}) => {
     const req = new Request('https://cujbmyhitgomlgwfkaat.supabase.co/functions/v1/device-public-activation', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    try {
-      const res = await edge.handleDevicePublicActivation(req);
-      return { status: res.status, body: await res.json() };
-    } catch (err) {
-      return { status: 400, body: { success: false, code: err.code || err.message, message: err.message } };
-    }
+    const res = await edge.handleDevicePublicActivationHttp(req, { transport: defaultControlled.transport, ...edgeOptions });
+    return { status: res.status, body: await res.json() };
   };
 
   return {
     post,
     rpcCalls,
-    validatorCalls,
+    validatorCalls: defaultControlled.calls,
+    deletedUsers,
+    signalIndexWrites,
     getActiveSource: () => ({ activeSourceId, activeSourceType }),
   };
 }
@@ -293,16 +345,101 @@ await test('FLOW4_TEST_SOURCE_REQUIRES_SESSION_AND_NEVER_MUTATES_STATE', async (
     sourceType: 'XTREAM',
     scheme: 'http',
     endpoint: 'cdn2.provider.example',
-    port: 80,
+    port: 8080,
     username: 'u',
     password: 'secret-value-never-leak',
   });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.success, true);
-  assert.equal(hOk.validatorCalls.length, 1);
-  assert.equal(hOk.validatorCalls[0].mode, 'XTREAM');
+  assert.equal(ok.body.classification, 'XTREAM_AUTH_CONFIRMED');
+  assert.equal(ok.body.httpStatus, 200);
+  assert.equal(typeof ok.body.elapsedMs, 'number');
+  assert.ok(hOk.validatorCalls.some((c) => c.kind === 'http' && c.port === 8080 && c.pathWithQuery.startsWith('/player_api.php?')));
   assert.equal(hOk.getActiveSource().activeSourceId, 'csrc_previous_001');
   assert.ok(!JSON.stringify(ok.body).includes('secret-value-never-leak'));
+
+  // Real validator: M3U positive
+  const okM3u = await hOk.post({
+    operation: 'TEST_SOURCE',
+    displayCode: 'XF-ABCD-1234',
+    sessionToken: VALID_TOKEN,
+    sourceType: 'M3U',
+    sourceUrl: 'https://provider.example.com/get.php?username=u&password=secret-m3u-never-leak&type=m3u_plus',
+  });
+  assert.equal(okM3u.status, 200);
+  assert.equal(okM3u.body.success, true);
+  assert.equal(okM3u.body.classification, 'M3U_PLAYLIST_VALID');
+  assert.ok(!JSON.stringify(okM3u.body).includes('secret-m3u-never-leak'));
+
+  // Real validator: Xtream credentials rejected (negative)
+  const hBadXtream = createHarness({
+    customerId: 'cust-1',
+    httpHandler: (params) => {
+      const payload = JSON.stringify({ user_info: { auth: 0, status: 'Expired' } });
+      return {
+        connectedIp: params.pinnedIp,
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        bodyBytes: new TextEncoder().encode(payload),
+        totalBytesObserved: payload.length,
+        exceededMaxBytes: false,
+      };
+    },
+  });
+  const badXtream = await hBadXtream.post({
+    operation: 'TEST_SOURCE',
+    displayCode: 'XF-ABCD-1234',
+    sessionToken: VALID_TOKEN,
+    sourceType: 'XTREAM',
+    scheme: 'https',
+    endpoint: 'cdn2.provider.example',
+    username: 'u',
+    password: 'wrong-password-never-leak',
+  });
+  assert.equal(badXtream.status, 200);
+  assert.equal(badXtream.body.success, false);
+  assert.equal(badXtream.body.classification, 'CREDENTIALS_REJECTED');
+  assert.ok(!JSON.stringify(badXtream.body).includes('wrong-password-never-leak'));
+
+  // Real validator: M3U HLS manifest rejected (negative)
+  const hHls = createHarness({
+    customerId: 'cust-1',
+    httpHandler: (params) => {
+      const hls = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg0.ts\n';
+      return {
+        connectedIp: params.pinnedIp,
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+        bodyBytes: new TextEncoder().encode(hls),
+        totalBytesObserved: hls.length,
+        exceededMaxBytes: false,
+      };
+    },
+  });
+  const badHls = await hHls.post({
+    operation: 'TEST_SOURCE',
+    displayCode: 'XF-ABCD-1234',
+    sessionToken: VALID_TOKEN,
+    sourceType: 'M3U8',
+    sourceUrl: 'https://provider.example.com/live/stream.m3u8',
+  });
+  assert.equal(badHls.status, 200);
+  assert.equal(badHls.body.success, false);
+  assert.equal(badHls.body.classification, 'HLS_MANIFEST_DETECTED');
+
+  // Real validator: DNS rebinding / SSRF blocked without dialing socket
+  const hSsrf = createHarness({ customerId: 'cust-1', resolvedIps: ['169.254.169.254'] });
+  const ssrfTest = await hSsrf.post({
+    operation: 'TEST_SOURCE',
+    displayCode: 'XF-ABCD-1234',
+    sessionToken: VALID_TOKEN,
+    sourceType: 'M3U',
+    sourceUrl: 'http://rebind.provider.example/list.m3u',
+  });
+  assert.equal(ssrfTest.status, 200);
+  assert.equal(ssrfTest.body.success, false);
+  assert.equal(ssrfTest.body.classification, 'SSRF_BLOCKED');
+  assert.equal(hSsrf.validatorCalls.filter((c) => c.kind === 'http').length, 0);
 });
 
 await test('FLOW4_REPLACE_SOURCE_ATOMIC_AND_PRESERVES_PREVIOUS_ON_FAILURE', async () => {
@@ -385,6 +522,104 @@ await test('PORTALS_AND_ROUTING_CONSOLIDATED_WITHOUT_AI', async () => {
   const pubPage = fs.readFileSync('src/ui/pages/PublicDeviceActivationPage.tsx', 'utf8');
   assert.ok(pubPage.includes('Testar conexão') && pubPage.includes('XTREAM') && pubPage.includes('handoff'));
   assert.ok(!/SmartPlayback|smart-playback/i.test(pubPage));
+});
+
+// 6. REV06: 23505 mapping, Auth compensation, correlationId/stage, concurrent duplicate first names, and homolog signal index fail-closed guard
+await test('REV06_SQLSTATE_23505_AUTH_COMPENSATION_CORRELATION_AND_HOMOLOG_INDEX_GUARD', async () => {
+  // 23505 maps to 409 ACTIVATION_CONFLICT_RETRY (never PERMANENT_KEY_ENVELOPE_INVALID / 500) + triggers Auth deleteUser compensation
+  const hConflict = createHarness({
+    completeRpcError: { code: '23505', message: 'duplicate key value violates unique constraint "idx_customer_profiles_nickname_lower"' },
+  });
+  const conflictRes = await hConflict.post({
+    operation: 'COMPLETE',
+    displayCode: 'XF-ABCD-1234',
+    sessionToken: VALID_TOKEN,
+    customerFirstName: 'Alexandre',
+    deviceLabel: 'Tablet S9',
+    platform: 'ANDROID',
+    sourceName: 'Fonte Xtream',
+    initialScreens: 1,
+    sourceType: 'XTREAM',
+    endpoint: 'http://cdn2.provider.example',
+    username: 'u',
+    password: 'p',
+  });
+  assert.equal(conflictRes.status, 409);
+  assert.equal(conflictRes.body.success, false);
+  assert.equal(conflictRes.body.code, 'ACTIVATION_CONFLICT_RETRY');
+  assert.equal(conflictRes.body.stage, 'COMPLETE_RPC');
+  assert.ok(typeof conflictRes.body.correlationId === 'string' && conflictRes.body.correlationId.length >= 16);
+  assert.equal(hConflict.deletedUsers.length, 1);
+
+  // Concurrent distinct customers with same first name ('Alexandre' & 'alexandre') produce distinct internal nicknames
+  const h1 = createHarness();
+  const h2 = createHarness();
+  const [r1, r2] = await Promise.all([
+    h1.post({
+      operation: 'COMPLETE',
+      displayCode: 'XF-AAAA-1111',
+      sessionToken: VALID_TOKEN,
+      customerFirstName: 'Alexandre',
+      deviceLabel: 'Tablet 1',
+      platform: 'ANDROID',
+      sourceName: 'Fonte 1',
+      initialScreens: 1,
+      sourceType: 'XTREAM',
+      endpoint: 'http://cdn2.provider.example',
+      username: 'u1',
+      password: 'p1',
+    }),
+    h2.post({
+      operation: 'COMPLETE',
+      displayCode: 'XF-BBBB-2222',
+      sessionToken: VALID_TOKEN,
+      customerFirstName: 'alexandre',
+      deviceLabel: 'Tablet 2',
+      platform: 'ANDROID',
+      sourceName: 'Fonte 2',
+      initialScreens: 1,
+      sourceType: 'M3U',
+      sourceUrl: 'https://provider.example.com/list2.m3u',
+    }),
+  ]);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  const rpc1 = h1.rpcCalls.find((c) => c.name === 'rpc_public_complete_single_device');
+  const rpc2 = h2.rpcCalls.find((c) => c.name === 'rpc_public_complete_single_device');
+  assert.notEqual(rpc1.params.p_customer_nickname.toLowerCase(), rpc2.params.p_customer_nickname.toLowerCase());
+
+  // Homolog fail-closed guard on ensureSignalIndex: blocks global index mutation before any write
+  const hGlobalPending = createHarness({
+    pendingSignalRows: [{ kind: 'CUSTOMER', sourceId: 'csrc_other_prod_99', version: 1, protocol: 'M3U', ciphertext: 'aa', nonce: 'bb', authTag: 'cc' }],
+  });
+  const blockedRes = await hGlobalPending.post(
+    {
+      operation: 'COMPLETE',
+      displayCode: 'XF-3PNU-8AAS',
+      sessionToken: VALID_TOKEN,
+      customerFirstName: 'Alexandre',
+      deviceLabel: 'Tablet S9',
+      platform: 'ANDROID',
+      sourceName: 'Fonte Homolog',
+      initialScreens: 1,
+      sourceType: 'XTREAM',
+      endpoint: 'http://cdn2.provider.example',
+      username: 'u',
+      password: 'p',
+    },
+    { homologNoGlobalIndexMutation: true },
+  );
+  assert.equal(blockedRes.status, 409);
+  assert.equal(blockedRes.body.code, 'HOMOLOG_GLOBAL_INDEX_MUTATION_BLOCKED');
+  assert.equal(blockedRes.body.stage, 'SIGNAL_INDEX');
+  assert.equal(hGlobalPending.signalIndexWrites.length, 0);
+
+  // Confirm migration file separates display_name from nickname and preserves idx_customer_profiles_nickname_lower
+  const mig = fs.readFileSync('supabase/migrations/20261228234000_c164_single_device_nickname_uniqueness.sql', 'utf8');
+  assert.ok(mig.includes('UPDATE public.customer_accounts SET display_name=first_name'));
+  assert.ok(!mig.includes('UPDATE public.customer_profiles SET nickname=first_name'));
+  assert.ok(mig.includes("pg_advisory_xact_lock(hashtextextended('customer-profile-nickname-alloc',0))"));
+  assert.ok(mig.includes('GRANT EXECUTE ON FUNCTION public.rpc_public_complete_single_device'));
 });
 
 console.log(`DUAL_ACTIVATION_01_TESTS=${passed}/${passed}_PASS`);

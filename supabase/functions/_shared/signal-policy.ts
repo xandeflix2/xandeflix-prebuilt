@@ -30,7 +30,12 @@ export function signalVaultKey(): Uint8Array {
   if (key.length !== 32) { console.error('SIGNAL_POLICY_BACKFILL_FAILURE', { stage: 'KEY_INVALID' }); throw Error('SOURCE_POLICY_UNAVAILABLE'); }
   return key;
 }
-export async function ensureSignalIndex(client: RpcClient, keyBytes: Uint8Array, replacing?: { kind: string; sourceId: string; version: number }): Promise<void> {
+export async function ensureSignalIndex(
+  client: RpcClient,
+  keyBytes: Uint8Array,
+  replacing?: { kind: string; sourceId: string; version: number },
+  options?: { failClosedOnPending?: boolean },
+): Promise<void> {
   const key = await crypto.subtle.importKey('raw', new Uint8Array(keyBytes).buffer, { name: 'AES-GCM' }, false, ['decrypt']);
   for (let batch = 0; batch < 20; batch++) {
     const { data, error } = await client.rpc('rpc_signal_index_pending');
@@ -38,6 +43,10 @@ export async function ensureSignalIndex(client: RpcClient, keyBytes: Uint8Array,
     if (!data.length) return;
     const pending = data.filter(row => !replacing || row.kind !== replacing.kind || row.sourceId !== replacing.sourceId || row.version !== replacing.version);
     if (!pending.length) return;
+    if (options?.failClosedOnPending) {
+      console.error('SIGNAL_POLICY_BACKFILL_BLOCKED_HOMOLOG', { pendingCount: pending.length });
+      throw Error('HOMOLOG_GLOBAL_INDEX_MUTATION_BLOCKED');
+    }
     let failed = false;
     for (const row of pending) {
       // Service role receives only existing encrypted envelopes. Plaintext stays in this scope.
