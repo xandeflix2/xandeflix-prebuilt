@@ -7,6 +7,10 @@
  */
 
 import type {
+  SourceConnectionValidationInput,
+  SourceConnectionValidationResult,
+} from '../../debug/manager/source-validation.types.ts';
+import type {
   CustomerStatus,
   DeviceEntity,
   DeviceSourceBindingEntity,
@@ -303,6 +307,10 @@ export interface RemoteManagerControlPlaneAuthority {
   listAuditLogs?(limit?: number): Promise<ManagerAuditLogItem[]>;
   listDeviceActivationEvents?(limit?: number): Promise<ManagerDeviceActivationEvent[]>;
   revealDeviceSensitiveData(deviceId: string): Promise<ManagerDeviceSensitiveReveal>;
+  validateSourceConnection?(
+    input: SourceConnectionValidationInput,
+    signal?: AbortSignal,
+  ): Promise<SourceConnectionValidationResult>;
 }
 
 const SAFE_REMOTE_ERRORS = new Set([
@@ -1178,6 +1186,42 @@ function requireCanonicalSourceId(sourceId: string): void {
   }
 }
 
+const READ_ONLY_MANAGER_RPCS = new Set([
+  'rpc_manager_access_profile',
+  'rpc_manager_read_control_plane_metadata',
+  'rpc_manager_list_device_reactivation_requests',
+  'rpc_manager_list_installations',
+  'rpc_manager_list_customers',
+  'rpc_manager_list_licenses',
+  'rpc_manager_customer_delete_preview',
+  'rpc_manager_get_license_detail',
+  'rpc_manager_get_customer_detail',
+  'rpc_manager_list_customer_sources',
+  'rpc_manager_list_audit_logs',
+  'rpc_manager_list_device_activation_events',
+  'rpc_manager_list_users',
+  'rpc_manager_list_staff',
+]);
+
+/**
+ * Local DEV write-lock: when running the Admin Panel on localhost/127.0.0.1,
+ * blocks all remote mutations to production Supabase while preserving login,
+ * read queries, and real read-only source connection testing.
+ */
+export function isLocalHomologationWriteLockActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location?.hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') return false;
+  return (globalThis as { __XANDEFLIX_LOCAL_MOCK_ALLOW_WRITE__?: boolean }).__XANDEFLIX_LOCAL_MOCK_ALLOW_WRITE__ !== true;
+}
+
+function assertRemoteWriteAllowed(operationName?: string): void {
+  if (isLocalHomologationWriteLockActive()) {
+    if (operationName && READ_ONLY_MANAGER_RPCS.has(operationName)) return;
+    throw new SanitizedManagerRemoteError('LOCAL_HOMOLOGATION_WRITE_LOCK', 'PREFLIGHT');
+  }
+}
+
 /**
  * Adaptador do cliente autenticado. O user_id local e usado apenas para
  * confirmar a existencia de sessao; ele nunca e enviado para uma RPC.
@@ -1272,6 +1316,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
     functionName: string,
     params: Record<string, unknown>
   ): Promise<unknown> {
+    assertRemoteWriteAllowed(functionName);
     await this.requireAuthenticatedSession();
     try {
       const { data, error } = await this.client.rpc(functionName, params);
@@ -1311,6 +1356,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   private async callVaultBoundary(body: Record<string, unknown>): Promise<RemoteSourceMutationConfirmation> {
+    assertRemoteWriteAllowed();
     await this.requireAuthenticatedSession();
     if (!this.client.functions) {
       throw new Error('REMOTE_VAULT_BOUNDARY_UNAVAILABLE');
@@ -1338,6 +1384,168 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
       protocol: input.protocol,
       sourceConfig: input.sourceConfig,
     });
+  }
+
+  async validateSourceConnection(
+    input: SourceConnectionValidationInput,
+    signal?: AbortSignal,
+  ): Promise<SourceConnectionValidationResult> {
+    await this.requireAuthenticatedSession();
+    if (!this.client.functions) {
+      return {
+        success: false,
+        classification: 'VALIDATOR_UNAVAILABLE',
+        title: 'Validador server-side indisponível',
+        message: 'A função remota de teste de conexão não está configurada neste ambiente.',
+        elapsedMs: 0,
+        httpStatus: null,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [
+          {
+            step: 'BACKEND',
+            label: 'Conexão com o validador',
+            status: 'FAIL',
+            code: 'VALIDATOR_UNAVAILABLE',
+            message: 'Boundary manager-source-validate não disponível.',
+          },
+        ],
+        detectedCapabilities: {},
+        sanitizedTarget: '<INDISPONIVEL>',
+      };
+    }
+
+    if (signal?.aborted) {
+      return {
+        success: false,
+        classification: 'TIMEOUT',
+        title: 'Teste cancelado',
+        message: 'A validação foi cancelada pelo operador.',
+        elapsedMs: 0,
+        httpStatus: null,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [],
+        detectedCapabilities: {},
+        sanitizedTarget: '<CANCELADO>',
+      };
+    }
+
+    const requestPayload = {
+      mode: input.mode,
+      ...(input.url !== undefined ? { url: input.url } : {}),
+      ...(input.endpoint !== undefined ? { endpoint: input.endpoint } : {}),
+      ...(input.username !== undefined ? { username: input.username } : {}),
+      ...(input.password !== undefined ? { password: input.password } : {}),
+      ...(input.scheme !== undefined ? { scheme: input.scheme } : {}),
+      ...(input.port !== undefined ? { port: input.port } : {}),
+    };
+
+    const invokePromise = this.client.functions.invoke('manager-source-validate', {
+      body: requestPayload,
+    });
+
+    const raceResult = signal
+      ? await Promise.race([
+          invokePromise,
+          new Promise<{ data: null; error: { message: string; status: number } }>((resolve) => {
+            signal.addEventListener(
+              'abort',
+              () => resolve({ data: null, error: { message: 'ABORTED', status: 499 } }),
+              { once: true },
+            );
+          }),
+        ])
+      : await invokePromise;
+
+    const { data, error } = raceResult;
+    if (error) {
+      const status = typeof (error as { status?: unknown }).status === 'number'
+        ? (error as { status: number }).status
+        : null;
+      if (status === 499 || String((error as { message?: unknown }).message || '').includes('ABORT')) {
+        return {
+          success: false,
+          classification: 'TIMEOUT',
+          title: 'Teste cancelado',
+          message: 'O teste de conexão foi cancelado antes da resposta.',
+          elapsedMs: 0,
+          httpStatus: null,
+          contentType: null,
+          redirectCount: 0,
+          bytesRead: 0,
+          steps: [],
+          detectedCapabilities: {},
+          sanitizedTarget: '<CANCELADO>',
+        };
+      }
+      if (status === 429) {
+        return {
+          success: false,
+          classification: 'RATE_LIMITED',
+          title: 'Limite de testes atingido',
+          message: 'Muitos testes consecutivos. Aguarde 1 minuto e tente novamente.',
+          elapsedMs: 0,
+          httpStatus: 429,
+          contentType: null,
+          redirectCount: 0,
+          bytesRead: 0,
+          steps: [
+            {
+              step: 'RATE_LIMIT',
+              label: 'Controle de taxa',
+              status: 'FAIL',
+              code: 'RATE_LIMITED',
+              message: 'Limite de requisições por minuto atingido.',
+            },
+          ],
+          detectedCapabilities: {},
+          sanitizedTarget: '<LIMITADO>',
+        };
+      }
+      return {
+        success: false,
+        classification: 'VALIDATOR_UNAVAILABLE',
+        title: 'Validador indisponível',
+        message: 'Não foi possível consultar a função de validação server-side (verifique se manager-source-validate está publicada e ativa).',
+        elapsedMs: 0,
+        httpStatus: status,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [
+          {
+            step: 'BACKEND',
+            label: 'Validador server-side',
+            status: 'FAIL',
+            code: 'VALIDATOR_UNAVAILABLE',
+            message: 'Falha sanitizada ao invocar manager-source-validate.',
+          },
+        ],
+        detectedCapabilities: {},
+        sanitizedTarget: '<INDISPONIVEL>',
+      };
+    }
+
+    if (!isRecord(data) || typeof data.classification !== 'string') {
+      return {
+        success: false,
+        classification: 'VALIDATOR_UNAVAILABLE',
+        title: 'Resposta inválida do validador',
+        message: 'O serviço de diagnóstico retornou uma estrutura inesperada.',
+        elapsedMs: 0,
+        httpStatus: null,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [],
+        detectedCapabilities: {},
+        sanitizedTarget: '<INVALIDO>',
+      };
+    }
+    return data as unknown as SourceConnectionValidationResult;
   }
 
   async editLicenseCustomer(licenseId: string, customerId: string, name: string, expectedName: string): Promise<void> {
@@ -1369,6 +1577,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   async editLicenseScreens(input: { licenseId: string; principalCode: string; maxDevices: number; maxSessions: number; reason: string; paidExtraScreens?: number; paymentReference?: string; paymentConfirmed?: boolean }): Promise<void> {
+    assertRemoteWriteAllowed();
     if (!Number.isInteger(input.maxDevices) || input.maxDevices < 1 || input.maxDevices > 100) throw new Error('INVALID_MAX_DEVICES');
     if (!Number.isInteger(input.maxSessions) || input.maxSessions < 1 || input.maxSessions > 50) throw new Error('INVALID_MAX_CONCURRENT_SESSIONS');
     if (input.maxSessions > input.maxDevices) throw new Error('CONCURRENT_LIMIT_EXCEEDS_DEVICES');
@@ -1385,12 +1594,14 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   async promoteLicenseDevice(licenseId: string, displayCode: string): Promise<void> {
+    assertRemoteWriteAllowed();
     await this.requireAuthenticatedSession();
     const { data, error } = await this.client.rpc('rpc_manager_promote_license_device', { p_license_id: licenseId, p_display_code: displayCode });
     if (error || !isRecord(data) || data.success !== true) throw new SanitizedManagerRemoteError(safeErrorCode(error || data), 'RPC');
   }
 
   async linkLicenseDevice(input: ManagerLicenseDeviceLinkInput): Promise<void> {
+    assertRemoteWriteAllowed();
     if (!/^[0-9a-f-]{36}$/i.test(input.licenseId)) throw new Error('LICENSE_ID_INVALID');
     if (!/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(input.displayCode.trim().toUpperCase())) throw new Error('DISPLAY_CODE_INVALID');
     if (input.deviceRole !== 'PRIMARY' && input.deviceRole !== 'SECONDARY') throw new Error('INVALID_DEVICE_ROLE');
@@ -1418,6 +1629,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   async activateSourceForDevice(
     input: ManagerDeviceActivationInput,
   ): Promise<ManagerDeviceActivationResult> {
+    assertRemoteWriteAllowed();
     const flowMode = input.flowMode === 'EXISTING_CUSTOMER' ? 'EXISTING_CUSTOMER' : 'NEW_CUSTOMER';
     if (!/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(input.displayCode.trim().toUpperCase())) {
       throw new Error('DISPLAY_CODE_INVALID');
@@ -1708,6 +1920,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   async saveLicenseEdits(input: ManagerLicenseSaveInput): Promise<void> {
+    assertRemoteWriteAllowed();
     if (!/^[0-9a-f-]{36}$/i.test(input.licenseId) || !/^[a-f0-9]{64}$/.test(input.expectedSnapshot)) throw new Error('LICENSE_EDITOR_CONFLICT');
     if (!Array.isArray(input.devices) || input.devices.length > 100 || input.devices.some(d => d.licenseId !== input.licenseId)) throw new Error('INVALID_REQUEST');
     await this.requireAuthenticatedSession();
@@ -1929,6 +2142,8 @@ export function sanitizeManagerErrorMessage(error: unknown): string {
   const code = safeErrorCode(error);
   const stage = safeErrorStage(error);
   switch (code) {
+    case 'LOCAL_HOMOLOGATION_WRITE_LOCK':
+      return 'Modo de homologação local somente leitura ativo: gravações remotas no Supabase de produção estão bloqueadas para proteger os dispositivos ativos. Login, consultas e "Testar conexão" permanecem liberados.';
     case 'MANAGER_AUTH_REQUIRED':
       return 'Sessao Supabase autenticada obrigatoria para mutacoes do Manager.';
     case 'MANAGER_NOT_AUTHORIZED':

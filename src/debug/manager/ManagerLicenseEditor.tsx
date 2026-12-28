@@ -3,6 +3,7 @@ import type { ManagerCustomerDeletePreview, ManagerLicenseDetail, ManagerLicense
 import type { RemoteManagerControlPlaneAuthority, ManagerSourceType, ManagerLicenseDeviceEditInput, ManagerLicenseSaveInput } from '../../control-plane/client/manager-remote-control-plane-authority.ts';
 import { ManagerDeviceRegistrationFields } from './ManagerDeviceRegistrationFields.tsx';
 import { managerActivationFailure } from './manager-activation-feedback.ts';
+import { UnifiedSourceForm, type UnifiedSourceDraftSnapshot } from './UnifiedSourceForm.tsx';
 import './ManagerLicenseEditor.css';
 
 interface Props {
@@ -100,6 +101,9 @@ export function ManagerLicenseEditor({ license, availableLicenses = [], authorit
   const [sourceName, setSourceName] = useState(''), [protocol, setProtocol] = useState<ManagerSourceType>('M3U');
   const [url, setUrl] = useState(''), [username, setUsername] = useState(''), [password, setPassword] = useState('');
   const [sourceConfirmed, setSourceConfirmed] = useState(false);
+  const [sourceResetSignal, setSourceResetSignal] = useState(0);
+  const [unifiedSourceHasInput, setUnifiedSourceHasInput] = useState(false);
+  const [unifiedSourceBlocker, setUnifiedSourceBlocker] = useState('');
   const [code, setCode] = useState(''), [label, setLabel] = useState('');
   const [deviceConfirmed, setDeviceConfirmed] = useState(false), [confirmation, setConfirmation] = useState('');
   const [labels, setLabels] = useState<Record<string, string>>({});
@@ -216,7 +220,7 @@ export function ManagerLicenseEditor({ license, availableLicenses = [], authorit
   const editorBlockers: EditorBlocker[] = [];
   const customerChanged = !!detail?.customer && customerName.trim() !== detail.customer.nickname;
   const screensChanged = !!detail && !transferWithoutLocalPrincipal && (maxDevices !== String(detail.license.maxDevices) || maxSessions !== String(detail.license.maxConcurrentSessions) || reviewPayment);
-  const sourceChanged = !!(sourceName || url || username || password || sourceConfirmed);
+  const sourceChanged = !!(sourceName || url || username || password || sourceConfirmed || unifiedSourceHasInput);
   if (customerChanged && (!customerName.trim() || customerName.trim().length > 100 || /[\x00-\x1f\x7f]/.test(customerName))) editorBlockers.push({ message: 'Informe um nome válido para o cliente, com até 100 caracteres.', fields: ['customerName'] });
   if (screensChanged) editorBlockers.push(...screenBlockers);
   for (const d of detail?.devices || []) {
@@ -237,9 +241,13 @@ export function ManagerLicenseEditor({ license, availableLicenses = [], authorit
       ...(draft.role === 'SECONDARY' ? { primaryLicenseId, primaryCode, slotNumber: Number(draft.slot), treePlan: draft.treePlan } : {}), roleConfirmed: draft.confirmed });
   }
   if (sourceChanged) {
-    if (!sourceName.trim() || sourceName.trim().length > 100) editorBlockers.push({ message: 'Informe o nome da nova fonte, com até 100 caracteres.', fields: ['sourceName'] });
-    try { if (!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error(); } catch { editorBlockers.push({ message: 'Informe uma URL válida da nova fonte, iniciando com http:// ou https://.', fields: ['url'] }); }
-    if (protocol === 'XTREAM' && (!username.trim() || !password)) editorBlockers.push({ message: 'Informe o usuário e a senha da nova fonte Xtream.', fields: [...(!username.trim() ? ['username'] : []), ...(!password ? ['password'] : [])] });
+    if (unifiedSourceBlocker) {
+      editorBlockers.push({ message: unifiedSourceBlocker, fields: [] });
+    } else {
+      if (!sourceName.trim() || sourceName.trim().length > 100) editorBlockers.push({ message: 'Informe o nome da nova fonte, com até 100 caracteres.', fields: ['sourceName'] });
+      try { if (!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error(); } catch { editorBlockers.push({ message: 'Informe uma URL válida da nova fonte, iniciando com http:// ou https://.', fields: ['url'] }); }
+      if (protocol === 'XTREAM' && (!username.trim() || !password)) editorBlockers.push({ message: 'Informe o usuário e a senha da nova fonte Xtream.', fields: [...(!username.trim() ? ['username'] : []), ...(!password ? ['password'] : [])] });
+    }
     if (!sourceConfirmed) editorBlockers.push({ message: 'Confirme a substituição da fonte nos aparelhos desta licença.', fields: ['sourceConfirmed'] });
   }
   const hasEdits = customerChanged || screensChanged || deviceEdits.length > 0 || sourceChanged;
@@ -271,7 +279,7 @@ export function ManagerLicenseEditor({ license, availableLicenses = [], authorit
     await action(async () => {
       if (!authority.saveLicenseEdits) throw new Error('Esta operação está indisponível. Atualize o painel.');
       await authority.saveLicenseEdits(input);
-      setSourceName(''); setUrl(''); setPassword(''); setUsername(''); setSourceConfirmed(false); setPaymentConfirmed(false); setPaymentReference(''); setReason(''); setReviewPayment(false);
+      setSourceName(''); setUrl(''); setPassword(''); setUsername(''); setSourceConfirmed(false); setUnifiedSourceHasInput(false); setUnifiedSourceBlocker(''); setSourceResetSignal(n => n + 1); setPaymentConfirmed(false); setPaymentReference(''); setReason(''); setReviewPayment(false);
     }, 'Todas as alterações foram salvas. Novos slots ficam disponíveis no submenu Vincular dispositivo.');
   }
   return <dialog ref={dialog} className="license-editor" aria-labelledby="license-editor-title" onCancel={event => {
@@ -398,10 +406,54 @@ export function ManagerLicenseEditor({ license, availableLicenses = [], authorit
         {!isMaster && <p>A configuração atual é protegida. Você pode informar uma nova fonte para esta licença.</p>}
         <div>
           <h4>Substituir fonte</h4>
-          <label>Nome da fonte<input {...pendingField('sourceName')} className="focusable-item" required maxLength={100} value={sourceName} disabled={busy} onChange={event => setSourceName(event.target.value)} /></label>
-          <label>Protocolo<select className="focusable-item" value={protocol} disabled={busy} onChange={event => { setProtocol(event.target.value as ManagerSourceType); setUrl(''); setPassword(''); setUsername(''); }}><option value="M3U">M3U / M3U8</option><option value="XTREAM">Xtream</option></select></label>
-          <label>{protocol === 'M3U' ? 'URL da fonte M3U/M3U8' : 'Endereço do servidor Xtream'}<input {...pendingField('url')} className="focusable-item" type="url" required value={url} disabled={busy} autoComplete="off" spellCheck={false} onChange={event => setUrl(event.target.value)} /></label>
-          {protocol === 'XTREAM' && <><label>Usuário<input {...pendingField('username')} className="focusable-item" required value={username} disabled={busy} autoComplete="off" onChange={event => setUsername(event.target.value)} /></label><label>Senha da fonte<input {...pendingField('password')} className="focusable-item" type="password" required value={password} disabled={busy} autoComplete="new-password" onChange={event => setPassword(event.target.value)} /></label></>}
+          <UnifiedSourceForm
+            areaLabel="Licenças — Substituir fonte"
+            initialMode="XTREAM"
+            showNameField={true}
+            showTokenField={false}
+            disabled={busy}
+            resetSignal={sourceResetSignal}
+            onValidateConnection={
+              authority.validateSourceConnection
+                ? (probeInput, signal) => authority.validateSourceConnection!(probeInput, signal)
+                : undefined
+            }
+            onDraftChange={(draft: UnifiedSourceDraftSnapshot) => {
+              setUnifiedSourceHasInput(draft.hasAnyInput);
+              setSourceName(draft.name);
+              if (draft.payload) {
+                setProtocol(draft.payload.protocol);
+                if (draft.payload.protocol === 'M3U' && 'playlistUrl' in draft.payload.sourceConfig) {
+                  setUrl(draft.payload.sourceConfig.playlistUrl);
+                  setUsername('');
+                  setPassword('');
+                } else if (draft.payload.protocol === 'XTREAM' && 'endpoint' in draft.payload.sourceConfig) {
+                  setUrl(draft.payload.sourceConfig.endpoint);
+                  setUsername(draft.payload.sourceConfig.username);
+                  setPassword(draft.payload.sourceConfig.password);
+                }
+                setUnifiedSourceBlocker('');
+              } else if (draft.hasAnyInput) {
+                setUrl('');
+                setUsername('');
+                setPassword('');
+                setUnifiedSourceBlocker(
+                  draft.blockerMessage
+                    ? draft.blockerMessage
+                    : draft.normalization && !draft.normalization.ok
+                      ? draft.normalization.message
+                      : !draft.name.trim()
+                        ? 'Informe o nome da nova fonte, com até 100 caracteres.'
+                        : 'Complete os dados da nova fonte e confirme o destino antes de salvar.',
+                );
+              } else {
+                setUrl('');
+                setUsername('');
+                setPassword('');
+                setUnifiedSourceBlocker('');
+              }
+            }}
+          />
           <label className={pendingCheckClass('sourceConfirmed')}><input {...pendingField('sourceConfirmed')} className="focusable-item" type="checkbox" checked={sourceConfirmed} disabled={busy} onChange={event => setSourceConfirmed(event.target.checked)} />Confirmo a troca nos aparelhos desta licença.</label>
         </div>
       </section>

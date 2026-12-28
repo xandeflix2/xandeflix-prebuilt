@@ -24,6 +24,7 @@ import { ManagerPlaybackErrors } from './ManagerPlaybackErrors.tsx';
 import { ManagerAppUpdates } from './ManagerAppUpdates.tsx';
 import { ManagerActivationRequests } from './ManagerActivationRequests.tsx';
 import { ManagerDeviceLinkView } from './ManagerDeviceLinkView.tsx';
+import { UnifiedSourceForm, type UnifiedSourceDraftSnapshot, type UnifiedSourceResolvedPayload } from './UnifiedSourceForm.tsx';
 import { DeviceCodeInput } from '../../ui/components/DeviceCodeInput.tsx';
 import { tvPlatformLabels, type ActivationNotificationClaim } from '../../control-plane/client/activation-handoff.service.ts';
 import { getControlPlaneEngine } from '../../control-plane/engine/control-plane-engine.ts';
@@ -162,6 +163,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [installations, setInstallations] = useState<ManagerInstallationListItem[]>([]);
   const [customers, setCustomers] = useState<ManagerCustomerListItem[]>([]);
   const [activeTab, setActiveTab] = useState<ManagerSection>('CLIENTES');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activationSection, setActivationSection] = useState<'ACTIVATE' | 'LINK'>('ACTIVATE');
   const [managerLicenses, setManagerLicenses] = useState<ManagerLicenseListItem[]>([]);
   const [customerSources, setCustomerSources] = useState<ManagerCustomerSourceListItem[]>([]);
@@ -241,6 +243,9 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [assistedSourcePass, setAssistedSourcePass] = useState('');
   const [assistedSourceToken, setAssistedSourceToken] = useState('');
   const [assistedActivationBusy, setAssistedActivationBusy] = useState(false);
+  const [createSourceResetSignal, setCreateSourceResetSignal] = useState(0);
+  const [assistedSourceResetSignal, setAssistedSourceResetSignal] = useState(0);
+  const [assistedSourceDraftError, setAssistedSourceDraftError] = useState<string | null>(null);
   useEffect(() => {
     if (!activationNotificationClaim || activeTab !== 'ATIVACAO') return;
     const frame = requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-activation-customer-name]')?.focus({ preventScroll: true }));
@@ -527,6 +532,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
       showFeedback('Informe o Nome do cliente.', 'error');
       return;
     }
+    if (assistedSourceDraftError) {
+      showFeedback(assistedSourceDraftError, 'error');
+      return;
+    }
     if (!assistedSourceName.trim()) {
       showFeedback('Informe o nome da fonte.', 'error');
       return;
@@ -571,6 +580,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
       setDeviceActivationSession(null); setActivationNotificationClaim(null);
       setAssistedSourcePass('');
       setAssistedNewCustomerName('');
+      setAssistedSourceResetSignal((n) => n + 1);
       setShowAmbiguitySelector(false);
       try { if (!await refreshData()) showFeedback('Cliente e aparelho ativados. Não foi possível atualizar a lista agora; atualize o painel para conferir.', 'info'); }
       catch { showFeedback('Cliente e aparelho ativados. Atualize o painel para conferir os dados.', 'info'); }
@@ -776,6 +786,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     setAssistedDeviceKey(''); setAssistedPlaylistUrl(''); setAssistedSourceHost('');
     setAssistedSourcePass(''); setAssistedSourceUser(''); setAssistedSourceToken('');
     setSourcePass(''); setSourceUser(''); setSourceToken(''); setSourcePlaylistUrl(''); setSourceHost('');
+    setCreateSourceResetSignal((n) => n + 1); setAssistedSourceResetSignal((n) => n + 1);
     setEditPass(''); setEditUser(''); setEditToken(''); setEditPlaylistUrl(''); setEditHost('');
     setRevealedDeviceSensitive({}); setVaultPreflight(null);
     if (!managerRemote?.auth) return;
@@ -798,6 +809,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
       setEditingSourceId(null);
       setSourceFeedback({});
       setManagerAuthFeedback('Sessao do gestor encerrada.');
+      window.location.replace('/manager-login.html');
     } catch (error) {
       setManagerAuthFeedback(sanitizeManagerErrorMessage(error));
     } finally {
@@ -1096,6 +1108,86 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     refreshData();
   };
 
+  const handleCreateUnifiedSource = async (payload: UnifiedSourceResolvedPayload) => {
+    if (!managerRemote?.auth) {
+      showFeedback('AUTH_REQUIRED: sessao autenticada do gestor obrigatoria para gravar uma fonte.', 'error');
+      return;
+    }
+    const managerSessionNow = await managerRemote.auth.getSession();
+    if (!managerSessionNow) {
+      showFeedback('AUTH_REQUIRED: autentique a sessao do gestor antes de gravar.', 'error');
+      return;
+    }
+    const validationError = validateManagedSourceForm(payload.name, payload.protocol, payload.sourceConfig);
+    if (validationError) {
+      showFeedback(validationError, 'error');
+      return;
+    }
+    try {
+      const result = await managerRemote.createManagedSourceWithConfig({
+        name: payload.name,
+        protocol: payload.protocol,
+        sourceConfig: payload.sourceConfig,
+      });
+      const snapshot = await refreshData();
+      const persisted = snapshot?.managedSources.find((source) => source.sourceId === result.sourceId);
+      if (!persisted) throw new Error('REMOTE_MANAGER_REREAD_MISMATCH');
+      setSourceName('');
+      setSourceType('XTREAM');
+      setSourceHost('');
+      setSourceUser('');
+      setSourcePass('');
+      setSourcePlaylistUrl('');
+      setSourceToken('');
+      setCreateSourceResetSignal((n) => n + 1);
+      showFeedback(`Fonte gerenciada e configuração protegida salvas server-side (v${persisted.version}).`, 'success');
+    } catch (error) {
+      showFeedback(sanitizeManagerErrorMessage(error), 'error');
+    }
+  };
+
+  const handleAssistedSourceDraftChange = useCallback((draft: UnifiedSourceDraftSnapshot) => {
+    setAssistedSourceName(draft.name);
+    if (draft.payload) {
+      setAssistedSourceType(draft.payload.protocol);
+      setAssistedSourceToken(draft.payload.sourceConfig.token ?? '');
+      if (draft.payload.protocol === 'M3U' && 'playlistUrl' in draft.payload.sourceConfig) {
+        setAssistedPlaylistUrl(draft.payload.sourceConfig.playlistUrl);
+        setAssistedSourceHost('');
+        setAssistedSourceUser('');
+        setAssistedSourcePass('');
+      } else if (draft.payload.protocol === 'XTREAM' && 'endpoint' in draft.payload.sourceConfig) {
+        setAssistedPlaylistUrl('');
+        setAssistedSourceHost(draft.payload.sourceConfig.endpoint);
+        setAssistedSourceUser(draft.payload.sourceConfig.username);
+        setAssistedSourcePass(draft.payload.sourceConfig.password);
+      }
+      setAssistedSourceDraftError(null);
+    } else if (draft.hasAnyInput) {
+      setAssistedPlaylistUrl('');
+      setAssistedSourceHost('');
+      setAssistedSourceUser('');
+      setAssistedSourcePass('');
+      setAssistedSourceToken('');
+      setAssistedSourceDraftError(
+        draft.blockerMessage
+          ? draft.blockerMessage
+          : draft.normalization && !draft.normalization.ok
+            ? draft.normalization.message
+          : !draft.name.trim()
+            ? 'Informe o nome da fonte.'
+            : 'Complete os dados da fonte e confirme o destino antes de ativar.',
+      );
+    } else {
+      setAssistedPlaylistUrl('');
+      setAssistedSourceHost('');
+      setAssistedSourceUser('');
+      setAssistedSourcePass('');
+      setAssistedSourceToken('');
+      setAssistedSourceDraftError(null);
+    }
+  }, []);
+
   const handleStartEditSource = (src: RemoteManagedSourceMetadata) => {
     setEditingSourceId(src.sourceId);
     setEditName(src.name);
@@ -1306,29 +1398,23 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             borderBottom: '1px solid rgba(255,255,255,0.08)',
           }}
         >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <span
-                style={{
-                  backgroundColor: '#7c3aed',
-                  color: '#fff',
-                  fontSize: '0.7rem',
-                  fontWeight: 800,
-                  padding: '0.2rem 0.6rem',
-                  borderRadius: '4px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
-                }}
-              >
-                {managerRemote ? 'MANAGER REMOTE (SUPABASE AUTH)' : 'MANAGER LAB (R7C/R6C)'}
-              </span>
+          <button type="button" className="manager-hamburger focusable-item" aria-label="Abrir menu"
+            aria-expanded={mobileNavOpen} aria-controls="manager-navigation"
+            onClick={() => setMobileNavOpen(open => !open)}>☰</button>
+          <div className="manager-header-title">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
                 Ciclo de Vida de Fontes & Multi-Device
               </span>
             </div>
-            <h1 style={{ fontSize: '1.75rem', marginTop: '0.4rem', fontWeight: 800, letterSpacing: '-0.5px' }}>
+            <h1 style={{ fontSize: '1.75rem', marginTop: '0.4rem', marginBottom: 0, fontWeight: 800, letterSpacing: '-0.5px' }}>
               Painel do Gestor de Licenças & Fontes
             </h1>
+            {managerRemote && (managerAuthChecking ? (
+              <span style={{ color: '#cbd5e1', fontSize: '0.85rem' }}>Verificando sessao do gestor...</span>
+            ) : managerSession && managerProfile ? (
+              <span style={{ color: '#34d399', fontSize: '0.85rem' }}>Sessão {managerProfile.role} autenticada.</span>
+            ) : null)}
           </div>
 
           <div className="manager-header-actions" style={{ display: 'flex', gap: '0.75rem' }}>
@@ -1343,6 +1429,20 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
               setAssistedSourceName(''); setAssistedPlaylistUrl(''); setAssistedSourceHost(''); setAssistedSourceUser(''); setAssistedSourcePass(''); setAssistedSourceToken('');
               showFeedback('Solicitação validada. Informe a fonte e confirme a ativação.', 'success');
             }} />
+            {managerSession && managerProfile && managerProfile.role === 'MASTER' && (
+              <button type="button" className="focusable-item" disabled={vaultPreflightBusy}
+                onClick={() => void handleVaultRuntimePreflight()}
+                style={{ padding: '0.6rem 1.2rem', backgroundColor: '#0f766e', color: '#fff', border: 'none', borderRadius: '6px', cursor: vaultPreflightBusy ? 'wait' : 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>
+                {vaultPreflightBusy ? 'Verificando vault...' : 'Preflight do vault'}
+              </button>
+            )}
+            {managerSession && managerProfile && (
+              <button type="button" className="focusable-item" disabled={managerAuthBusy}
+                onClick={() => void handleManagerSignOut()}
+                style={{ padding: '0.6rem 1.2rem', backgroundColor: '#475569', color: '#fff', border: 'none', borderRadius: '6px', cursor: managerAuthBusy ? 'wait' : 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>
+                Encerrar sessao
+              </button>
+            )}
             <button
               type="button"
               className="focusable-item"
@@ -1398,7 +1498,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </div>
         </div>
 
-        {managerRemote ? (
+        {managerRemote ? ((managerSession && managerProfile && !managerAuthFeedback && !vaultPreflight) ? null : (
           <div
             style={{
               backgroundColor: '#101624',
@@ -1408,53 +1508,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
               marginBottom: '1.5rem',
             }}
           >
-            {managerAuthChecking ? (
-              <span style={{ color: '#cbd5e1', fontSize: '0.85rem' }}>Verificando sessao do gestor...</span>
-            ) : managerSession && managerProfile ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-                <span style={{ color: '#34d399', fontSize: '0.85rem' }}>
-                  Sessão {managerProfile?.role} autenticada.
-                </span>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  {managerProfile.role === 'MASTER' && <button
-                    type="button"
-                    className="focusable-item"
-                    disabled={vaultPreflightBusy}
-                    onClick={() => void handleVaultRuntimePreflight()}
-                    style={{
-                      padding: '0.45rem 0.9rem',
-                      backgroundColor: '#0f766e',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: '5px',
-                      cursor: vaultPreflightBusy ? 'wait' : 'pointer',
-                      fontSize: '0.8rem',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {vaultPreflightBusy ? 'Verificando vault...' : 'Preflight do vault'}
-                  </button>}
-                  <button
-                    type="button"
-                    className="focusable-item"
-                    disabled={managerAuthBusy}
-                    onClick={() => void handleManagerSignOut()}
-                    style={{
-                      padding: '0.45rem 0.9rem',
-                      backgroundColor: '#475569',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: '5px',
-                      cursor: managerAuthBusy ? 'wait' : 'pointer',
-                      fontSize: '0.8rem',
-                      fontWeight: 600,
-                    }}
-                  >
-                    Encerrar sessao
-                  </button>
-                </div>
-              </div>
-            ) : managerRemote.auth ? (
+            {managerSession && managerProfile ? null : managerRemote.auth ? (
               <form onSubmit={(event) => void handleManagerSignIn(event)} style={{ display: 'flex', alignItems: 'end', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
                   <label style={{ display: 'block', color: '#94a3b8', fontSize: '0.75rem', marginBottom: '0.25rem' }}>
@@ -1511,7 +1565,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
               </div>
             )}
           </div>
-        ) : (
+        )) : (
           <div
             style={{
               backgroundColor: '#101624',
@@ -1534,13 +1588,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
 
         {managerSession && managerProfile && (
           <div className="manager-workspace">
-            <nav className="manager-navigation" aria-label="Funções do gestor">
+            <nav id="manager-navigation" className={`manager-navigation${mobileNavOpen ? ' manager-navigation--open' : ''}`} aria-label="Funções do gestor">
               <span className="manager-navigation__role">{managerProfile.role}</span>
               {managerSections(managerProfile).map(section => <React.Fragment key={section.id}><button type="button"
                 className="focusable-item" aria-current={section.id !== 'ATIVACAO' && activeTab === section.id ? 'page' : undefined}
                 aria-expanded={section.id === 'ATIVACAO' ? activeTab === 'ATIVACAO' : undefined}
                 aria-controls={section.id === 'ATIVACAO' ? 'manager-activation-submenu' : undefined}
-                onClick={() => { setActiveTab(section.id); if (section.id === 'ATIVACAO') setActivationSection('ACTIVATE'); }}>{section.label}</button>
+                onClick={() => { setActiveTab(section.id); setMobileNavOpen(false); if (section.id === 'ATIVACAO') setActivationSection('ACTIVATE'); }}>{section.label}</button>
                 {section.id === 'ATIVACAO' && activeTab === 'ATIVACAO' && <div id="manager-activation-submenu" className="manager-activation-submenu" role="group" aria-label="Opções de ativação">
                   <button type="button" className="focusable-item" aria-current={activationSection === 'ACTIVATE' ? 'page' : undefined} onClick={() => setActivationSection('ACTIVATE')}>Ativação por Código + Chave</button>
                   <button type="button" className="focusable-item" aria-current={activationSection === 'LINK' ? 'page' : undefined} onClick={() => setActivationSection('LINK')}>Vincular dispositivo</button>
@@ -1707,88 +1761,23 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                       />
                     </label>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
-                    <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                      Nome da fonte
-                      <input
-                        required
-                        value={assistedSourceName}
-                        onChange={(event) => setAssistedSourceName(event.target.value)}
-                        autoComplete="off"
-                        style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                      />
-                    </label>
-                    <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                      Protocolo
-                      <select
-                        value={assistedSourceType}
-                        onChange={(event) => setAssistedSourceType(event.target.value as ManagerSourceType)}
-                        style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                      >
-                        <option value="M3U">M3U / M3U8</option>
-                        <option value="XTREAM">XTREAM</option>
-                      </select>
-                    </label>
-                    <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                      Token (opcional)
-                      <input
-                        value={assistedSourceToken}
-                        onChange={(event) => setAssistedSourceToken(event.target.value)}
-                        autoComplete="off"
-                        style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                      />
-                    </label>
-                  </div>
-                  {assistedSourceType === 'M3U' ? (
-                    <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                      URL da fonte M3U/M3U8
-                      <input
-                        required
-                        type="url"
-                        value={assistedPlaylistUrl}
-                        onChange={(event) => setAssistedPlaylistUrl(event.target.value)}
-                        placeholder="https://exemplo.com/playlist.m3u"
-                        autoComplete="off"
-                        style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                      />
-                    </label>
-                  ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
-                      <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                        Endpoint XTREAM
-                        <input
-                          required
-                          type="url"
-                          value={assistedSourceHost}
-                          onChange={(event) => setAssistedSourceHost(event.target.value)}
-                          placeholder="https://exemplo.com"
-                          autoComplete="off"
-                          style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                        />
-                      </label>
-                      <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                        Usuário XTREAM
-                        <input
-                          required
-                          value={assistedSourceUser}
-                          onChange={(event) => setAssistedSourceUser(event.target.value)}
-                          autoComplete="off"
-                          style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                        />
-                      </label>
-                      <label style={{ color: '#cbd5e1', fontSize: '0.75rem' }}>
-                        Senha XTREAM
-                        <input
-                          required
-                          type="password"
-                          value={assistedSourcePass}
-                          onChange={(event) => setAssistedSourcePass(event.target.value)}
-                          autoComplete="new-password"
-                          style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                        />
-                      </label>
-                    </div>
-                  )}
+                  <p style={{ margin: 0, fontSize: '0.78rem', color: '#94a3b8' }}>
+                    Configure Nome da fonte, Protocolo (URL da fonte M3U, Endpoint XTREAM ou URL encurtada) e valide a conexão antes de ativar.
+                  </p>
+                  <UnifiedSourceForm
+                    areaLabel="Ativação — Novo cliente"
+                    initialMode="XTREAM"
+                    showNameField={true}
+                    showTokenField={true}
+                    disabled={assistedActivationBusy}
+                    resetSignal={assistedSourceResetSignal}
+                    onDraftChange={handleAssistedSourceDraftChange}
+                    onValidateConnection={
+                      managerRemote?.validateSourceConnection
+                        ? (probeInput, signal) => managerRemote.validateSourceConnection!(probeInput, signal)
+                        : undefined
+                    }
+                  />
                 </>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
@@ -2974,98 +2963,23 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                     : 'Fluxo local de laboratório; a configuração remota permanece desabilitada sem a autoridade Supabase.'}
                 </p>
                 <div style={{ color: '#c084fc', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '0.5rem' }}>
-                  METADADOS
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                  <div>
-                    <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
-                      Nome Identificador
-                    </label>
-                    <input
-                      type="text"
-                      className="focusable-item"
-                      value={sourceName}
-                      onChange={(e) => setSourceName(e.target.value)}
-                      placeholder="Ex: Servidor Principal HD"
-                      style={{ width: '100%', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
-                      Protocolo
-                    </label>
-                    <select
-                      className="focusable-item"
-                      value={sourceType}
-                      onChange={(e) => setSourceType(e.target.value as SourceType)}
-                      style={{ width: '100%', padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                    >
-                      <option value="XTREAM">XTREAM</option>
-                      <option value="M3U">M3U</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ color: '#c084fc', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '0.5rem' }}>
                   CONFIGURAÇÃO PROTEGIDA — SOMENTE MEMÓRIA / SERVER-SIDE
                 </div>
-                {sourceType === 'XTREAM' ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: managerRemote ? '2fr 1fr 1fr 1fr' : '2fr 1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
-                    <input
-                      type="text"
-                      className="focusable-item"
-                      placeholder="http://servidor:8080"
-                      value={sourceHost}
-                      onChange={(e) => setSourceHost(e.target.value)}
-                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                    <input
-                      type="text"
-                      className="focusable-item"
-                      placeholder="usuário"
-                      value={sourceUser}
-                      onChange={(e) => setSourceUser(e.target.value)}
-                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                    <input
-                      type="password"
-                      className="focusable-item"
-                      placeholder="senha"
-                      value={sourcePass}
-                      onChange={(e) => setSourcePass(e.target.value)}
-                      autoComplete="new-password"
-                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                  </div>
-                ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.75rem', marginBottom: '1rem' }}>
-                    <input
-                      type="text"
-                      className="focusable-item"
-                      placeholder="https://exemplo.com/playlist.m3u8"
-                      value={sourcePlaylistUrl}
-                      onChange={(e) => setSourcePlaylistUrl(e.target.value)}
-                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  className="focusable-item"
-                  onClick={handleCreateSource}
-                  style={{
-                    padding: '0.6rem 1.25rem',
-                    backgroundColor: '#16a34a',
-                    color: '#fff',
-                    fontWeight: 700,
-                    borderRadius: '5px',
-                    border: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Salvar Nova Fonte (Criptografar AES-256-GCM)
-                </button>
+                <UnifiedSourceForm
+                  areaLabel="Fontes gerenciadas"
+                  initialMode="XTREAM"
+                  showNameField={true}
+                  showTokenField={Boolean(managerRemote)}
+                  saveButtonLabel="Salvar Nova Fonte (Criptografar AES-256-GCM)"
+                  resetSignal={createSourceResetSignal}
+                  onSave={handleCreateUnifiedSource}
+                  onValidateConnection={
+                    managerRemote?.validateSourceConnection
+                      ? (probeInput, signal) => managerRemote.validateSourceConnection!(probeInput, signal)
+                      : undefined
+                  }
+                />
+                {false && <button type="button" onClick={handleCreateSource}>legacy</button>}
               </div>
             </div>
 

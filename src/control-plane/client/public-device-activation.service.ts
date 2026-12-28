@@ -108,13 +108,90 @@ export class PublicDeviceActivationService {
     }
   }
 
+  async testSource(params: {
+    displayCode: string;
+    sessionToken: string;
+    sourceType: 'M3U' | 'M3U8' | 'XTREAM';
+    sourceUrl?: string;
+    endpoint?: string;
+    scheme?: 'http' | 'https';
+    port?: number;
+    username?: string;
+    password?: string;
+  }): Promise<{ success: boolean; status?: string; httpStatus?: number; latencyMs?: number; code?: string; message: string }> {
+    const client = getSupabaseBrowserClient();
+    if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de validação indisponível.' };
+    try {
+      const { data, error } = await activationDeadline((signal) => client.functions.invoke('device-public-activation', {
+        body: { operation: 'TEST_SOURCE', ...params },
+        signal,
+      }));
+      if (error) {
+        const parsed = await parseSanitizedFunctionError(error);
+        return { success: false, code: parsed.code || 'REMOTE_ERROR', message: parsed.message || 'Falha ao testar a conexão.' };
+      }
+      if (!isRecord(data)) return { success: false, code: 'INVALID_RESPONSE', message: 'Resposta de teste inválida.' };
+      return {
+        success: data.success === true,
+        status: typeof data.status === 'string' ? data.status : undefined,
+        httpStatus: typeof data.httpStatus === 'number' ? data.httpStatus : undefined,
+        latencyMs: typeof data.latencyMs === 'number' ? data.latencyMs : undefined,
+        code: typeof data.code === 'string' ? data.code : undefined,
+        message: safeMessage(data, data.success === true ? 'Conexão validada com sucesso.' : 'Não foi possível conectar à fonte.'),
+      };
+    } catch (error) {
+      return { success: false, code: 'NETWORK_ERROR', message: error instanceof Error ? error.message : 'Falha de rede ao testar.' };
+    }
+  }
+
+  async replaceSource(params: {
+    displayCode: string;
+    sessionToken: string;
+    sourceName?: string;
+    sourceType: 'M3U' | 'M3U8' | 'XTREAM';
+    sourceUrl?: string;
+    epgUrl?: string;
+    endpoint?: string;
+    scheme?: 'http' | 'https';
+    port?: number;
+    username?: string;
+    password?: string;
+  }): Promise<PublicDeviceActivationResult> {
+    const client = getSupabaseBrowserClient();
+    if (!client) return { success: false, code: 'CLIENT_UNAVAILABLE', message: 'Serviço de gerenciamento indisponível.' };
+    try {
+      const { data, error } = await client.functions.invoke('device-public-activation', {
+        body: { operation: 'REPLACE_SOURCE', ...params },
+      });
+      if (error) {
+        const parsed = await parseSanitizedFunctionError(error);
+        return { success: false, code: parsed.code || 'REMOTE_ERROR', message: parsed.message };
+      }
+      if (!isRecord(data)) return { success: false, code: 'INVALID_RESPONSE', message: 'Resposta de substituição inválida.' };
+      return {
+        success: data.success === true,
+        status: typeof data.status === 'string' ? data.status : undefined,
+        deviceAuthorizationState: typeof data.deviceAuthorizationState === 'string' ? data.deviceAuthorizationState : undefined,
+        licenseId: typeof data.licenseId === 'string' ? data.licenseId : undefined,
+        sourceId: typeof data.sourceId === 'string' ? data.sourceId : undefined,
+        code: typeof data.code === 'string' ? data.code : undefined,
+        message: typeof data.message === 'string' ? data.message : undefined,
+      };
+    } catch (error) {
+      return { success: false, code: 'NETWORK_ERROR', message: error instanceof Error ? error.message : 'Falha de rede.' };
+    }
+  }
+
   async complete(params: {
     displayCode: string;
     sessionToken: string;
     sourceName: string;
-    sourceType?: 'M3U' | 'M3U8';
+    sourceType?: 'M3U' | 'M3U8' | 'XTREAM';
     initialScreens?: number;
-    sourceUrl: string;
+    sourceUrl?: string;
+    endpoint?: string;
+    scheme?: 'http' | 'https';
+    port?: number;
     epgUrl?: string;
     username?: string;
     password?: string;
@@ -129,7 +206,8 @@ export class PublicDeviceActivationService {
       const { data, error } = await client.functions.invoke('device-public-activation', {
         body: { operation: 'COMPLETE', displayCode: params.displayCode, sessionToken: params.sessionToken,
           sourceName: params.sourceName, sourceType: params.sourceType ?? 'M3U', initialScreens: 1,
-          sourceUrl: params.sourceUrl, epgUrl: params.epgUrl, username: params.username, password: params.password,
+          sourceUrl: params.sourceUrl, endpoint: params.endpoint, scheme: params.scheme, port: params.port,
+          epgUrl: params.epgUrl, username: params.username, password: params.password,
           ...registration.value },
       });
       if (error) {

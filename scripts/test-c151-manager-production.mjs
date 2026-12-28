@@ -34,9 +34,11 @@ function harness({ config = fixture, client = {}, error } = {}) {
   const Panel = () => React.createElement('main', null, 'manager');
   const Recovery = () => null;
   const Activation = () => null;
+  const Login = () => null;
   const { createManagerApplication } = compile('src/manager/ManagerApplication.tsx', {
     '../debug/manager/ManagerPanelPage.tsx': { ManagerPanelPage: Panel },
     '../debug/manager/ManagerPasswordRecovery.tsx': { ManagerPasswordRecovery: Recovery },
+    '../debug/manager/ManagerLoginPage.tsx': { ManagerLoginPage: Login },
     '../ui/pages/PublicDeviceActivationPage.tsx': { PublicDeviceActivationPage: Activation },
     '../ui/activation/public-activation-url.ts': { isPublicActivationLocation, consumePublicActivationHandoff },
     '../debug/manager/manager-password-recovery.ts': { isManagerRecoveryLocation: location => {
@@ -48,16 +50,18 @@ function harness({ config = fixture, client = {}, error } = {}) {
     '../control-plane/client/manager-remote-control-plane-authority.ts': {
       SupabaseManagerRemoteControlPlaneAuthority: class { constructor(value) { this.client = value; } },
       configureManagerRemoteControlPlaneAuthority: value => authorities.push(value),
+      getManagerRemoteControlPlaneAuthority: () => authorities[0],
     },
     './public-config.ts': { resolveManagerPublicConfig },
   });
   const location = { pathname: '/', hash: '', search: '' };
-  return { run: override => createManagerApplication({ ...location, ...override }), Panel, Recovery, Activation, authorities, events };
+  return { run: override => createManagerApplication({ ...location, ...override }), Panel, Recovery, Activation, Login, authorities, events };
 }
 await test('DEDICATED_MANAGER_BOOTSTRAPS_REMOTE_AUTH_WITHOUT_DEVICE_OR_CATALOG', () => {
-  const h = harness(), node = h.run(); assert.equal(node.type, h.Panel);
+  const h = harness(), node = h.run(); assert.equal(node.type.name, 'ManagerGate');
   assert.equal(h.authorities.length, 1); assert.equal(h.authorities[0].client.auth, 'synthetic');
   assert.deepEqual(h.events, ['intent', 'sdk']);
+  assert.equal(h.run({ pathname: '/manager-login.html' }).type, h.Login);
 });
 await test('PUBLIC_ACTIVATION_PATH_AND_LEGACY_HASH_NEVER_INITIALIZE_MANAGER_AUTHORITY', () => {
   for (const route of [{ pathname: '/activate-device' }, { hash: '#/activate-device' }]) {
@@ -65,7 +69,7 @@ await test('PUBLIC_ACTIVATION_PATH_AND_LEGACY_HASH_NEVER_INITIALIZE_MANAGER_AUTH
     assert.deepEqual(h.authorities, []); assert.deepEqual(h.events, ['intent', 'sdk']);
   }
   for (const route of [{ pathname: '/admin', hash: '#/activate-device' }, { pathname: '/activate-device-other' }]) {
-    const h = harness(); assert.equal(h.run(route).type, h.Panel); assert.equal(h.authorities.length, 1);
+    const h = harness(); assert.equal(h.run(route).type.name, 'ManagerGate'); assert.equal(h.authorities.length, 1);
   }
   const recovery = harness(); assert.equal(recovery.run({ pathname: '/activate-device', hash: '#type=recovery' }).type, recovery.Recovery);
   const invalid = harness({ config: null }); assert.equal(invalid.run({ pathname: '/activate-device' }).type, 'main'); assert.deepEqual(invalid.authorities, [undefined]);
@@ -119,9 +123,12 @@ await test('VERCEL_ROUTES_BUILD_AND_ARTIFACT_BOUNDARY', () => {
   const config = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
   assert.equal(config.buildCommand, 'npm run site:build');
   assert.equal(config.outputDirectory, 'tmp/c154-web-production/site'); assert.equal(Object.hasOwn(config, 'public'), false);
-  assert.deepEqual(config.rewrites.map(rule => rule.source), ['/', '/admin', '/master', '/manager', '/manager-reset-password', '/activate-device', '/app', '/app/']);
-  assert.ok(config.rewrites.slice(0, 6).every(rule => rule.destination === '/manager.html'));
-  assert.ok(config.rewrites.slice(6).every(rule => rule.destination === '/app/app.html'));
+  assert.deepEqual(config.rewrites.map(rule => rule.source), ['/', '/admin', '/master', '/manager', '/manager-login', '/manager-reset-password', '/activate-device', '/ativar', '/minha-fonte', '/app', '/app/']);
+  assert.ok(config.rewrites.filter(rule => !['/manager-login', '/ativar', '/minha-fonte', '/app', '/app/'].includes(rule.source)).every(rule => rule.destination === '/manager.html'));
+  assert.equal(config.rewrites.find(rule => rule.source === '/manager-login').destination, '/manager-login.html');
+  assert.equal(config.rewrites.find(rule => rule.source === '/ativar').destination, '/ativar.html');
+  assert.equal(config.rewrites.find(rule => rule.source === '/minha-fonte').destination, '/minha-fonte.html');
+  assert.ok(config.rewrites.filter(rule => rule.source.startsWith('/app')).every(rule => rule.destination === '/app/app.html'));
   assert.ok(!config.rewrites.some(rule => rule.source.includes('*')));
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   assert.match(pkg.scripts['manager:build'], /^npm run c11:new-device:lock && tsc && vite build --config vite.manager.config.ts$/);

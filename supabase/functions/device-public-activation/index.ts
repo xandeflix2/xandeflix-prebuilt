@@ -28,8 +28,12 @@ const SAFE_ERROR_CODES = new Set([
   "INVALID_ACTIVATION_KEY",
   "SOURCE_DISPLAY_NAME_INVALID",
   "INVALID_M3U_PLAYLIST_URL",
+  "INVALID_XTREAM_ENDPOINT",
+  "INVALID_XTREAM_CREDENTIALS",
   "INVALID_EPG_URL",
   "INVALID_SOURCE_CREDENTIALS",
+  "DEVICE_NOT_ACTIVATED_FOR_REPLACE",
+  "SOURCE_TEST_FAILED",
   "ACTIVATION_SESSION_NOT_FOUND",
   "ACTIVATION_SESSION_NOT_OPEN",
   "ACTIVATION_SESSION_EXPIRED",
@@ -74,6 +78,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_ACTIVATION_KEY: "Código ou chave incorretos.",
   SOURCE_DISPLAY_NAME_INVALID: "Informe um nome para a fonte.",
   INVALID_M3U_PLAYLIST_URL: "Informe uma URL M3U/M3U8 pública e válida.",
+  INVALID_XTREAM_ENDPOINT: "Informe um servidor Xtream público e válido.",
+  INVALID_XTREAM_CREDENTIALS: "Informe usuário e senha Xtream válidos.",
+  DEVICE_NOT_ACTIVATED_FOR_REPLACE: "Este aparelho ainda não foi ativado. Utilize /ativar para concluir a primeira ativação.",
+  SOURCE_TEST_FAILED: "Não foi possível validar a conexão com a fonte informada.",
   ACTIVATION_SESSION_NOT_FOUND: "Sessão de ativação não encontrada.",
   ACTIVATION_SESSION_NOT_OPEN: "Sessão de ativação encerrada.",
   ACTIVATION_SESSION_EXPIRED: "A sessão de ativação expirou.",
@@ -84,7 +92,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   LICENSE_DEVICE_LIMIT_REACHED: "O limite de dispositivos foi atingido.",
   DEVICE_REVOKED_REQUIRES_REACTIVATION: "Este dispositivo precisa de reativação.",
   SOURCE_ID_INVALID: "Identificador da fonte inválido.",
-  SOURCE_TYPE_NOT_ALLOWED: "Somente fontes M3U são aceitas nesta ativação.",
+  SOURCE_TYPE_NOT_ALLOWED: "Somente fontes M3U, M3U8 ou XTREAM são aceitas nesta ativação.",
   SOURCE_ENVELOPE_INVALID: "Envelope seguro da fonte inválido.",
   INTERNAL_SANITIZED_ERROR: "Falha interna sanitizada na ativação.",
 };
@@ -183,14 +191,59 @@ function base64ToBytes(rawKey: string): Uint8Array {
   }
 }
 
-function validatePublicSourceType(value: unknown): "M3U" | "M3U8" {
+type PublicSourceType = "M3U" | "M3U8" | "XTREAM";
+
+function validatePublicSourceType(value: unknown): PublicSourceType {
   if (value === undefined || value === null || value === "M3U") return "M3U";
   if (value === "M3U8") return "M3U8";
+  if (value === "XTREAM") return "XTREAM";
   fail("SOURCE_TYPE_NOT_ALLOWED");
 }
 
-function validatePublicSourceConfig(body: RecordValue, sourceType: "M3U" | "M3U8"): RecordValue {
-  const playlistUrl = validateM3uUrl(body.sourceUrl);
+function normalizeXtreamEndpoint(body: RecordValue): string {
+  const rawEndpoint = typeof body.endpoint === "string" && body.endpoint.trim()
+    ? body.endpoint.trim()
+    : typeof body.serverUrl === "string" && body.serverUrl.trim()
+      ? body.serverUrl.trim()
+      : "";
+  if (!rawEndpoint) fail("INVALID_XTREAM_ENDPOINT");
+  const scheme = body.scheme === "https" ? "https" : "http";
+  let candidate = /^https?:\/\//i.test(rawEndpoint) ? rawEndpoint : `${scheme}://${rawEndpoint}`;
+  try {
+    const parsed = new URL(candidate);
+    if (body.port !== undefined && body.port !== null && body.port !== "") {
+      const portNum = Number(body.port);
+      if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) fail("INVALID_XTREAM_ENDPOINT");
+      const isDefault = (parsed.protocol === "http:" && portNum === 80) || (parsed.protocol === "https:" && portNum === 443);
+      if (!parsed.port && !isDefault) parsed.port = String(portNum);
+    }
+    parsed.pathname = parsed.pathname.replace(/\/(?:player_api|get)\.php.*$/i, "").replace(/\/+$/, "");
+    parsed.search = "";
+    parsed.hash = "";
+    candidate = parsed.toString().replace(/\/+$/, "");
+  } catch (error) {
+    if (error instanceof ActivationError) throw error;
+    fail("INVALID_XTREAM_ENDPOINT");
+  }
+  return validateM3uUrl(candidate, "INVALID_XTREAM_ENDPOINT").replace(/\/+$/, "");
+}
+
+function validatePublicSourceConfig(body: RecordValue, sourceType: PublicSourceType): RecordValue {
+  if (sourceType === "XTREAM") {
+    const endpoint = normalizeXtreamEndpoint(body);
+    const username = typeof body.username === "string" ? body.username.trim() : "";
+    const password = typeof body.password === "string" ? body.password.trim() : "";
+    if (!username || !password || username.length > 256 || password.length > 256) {
+      fail("INVALID_XTREAM_CREDENTIALS");
+    }
+    return {
+      endpoint,
+      username,
+      password,
+      sourceType: "XTREAM",
+    };
+  }
+  const playlistUrl = validateM3uUrl(body.sourceUrl ?? body.url);
   const epgUrl = body.epgUrl === undefined || body.epgUrl === ""
     ? undefined
     : validateM3uUrl(body.epgUrl, "INVALID_EPG_URL");
@@ -209,7 +262,7 @@ function validatePublicSourceConfig(body: RecordValue, sourceType: "M3U" | "M3U8
   };
 }
 
-async function encryptSourceConfig(sourceId: string, sourceType: "M3U" | "M3U8", sourceConfig: RecordValue): Promise<{
+async function encryptSourceConfig(sourceId: string, sourceType: PublicSourceType, sourceConfig: RecordValue): Promise<{
   ciphertext: string;
   nonce: string;
   authTag: string;
@@ -302,7 +355,7 @@ function safeErrorCode(error: unknown): string {
 
 function statusFor(code: string): number {
   if (code === "METHOD_NOT_ALLOWED") return 405;
-  if (code === "ACTIVATION_NOT_FOUND" || code === "ACTIVATION_NOT_PENDING" || code === "ACTIVATION_ALREADY_CONSUMED" || code === "ACTIVATION_SESSION_NOT_FOUND" || code === "ACTIVATION_SESSION_NOT_OPEN" || code === "ACTIVATION_SESSION_EXPIRED") return 403;
+  if (code === "ACTIVATION_NOT_FOUND" || code === "ACTIVATION_NOT_PENDING" || code === "ACTIVATION_ALREADY_CONSUMED" || code === "ACTIVATION_SESSION_NOT_FOUND" || code === "ACTIVATION_SESSION_NOT_OPEN" || code === "ACTIVATION_SESSION_EXPIRED" || code === "DEVICE_NOT_ACTIVATED_FOR_REPLACE") return 403;
   if (code === "INTERNAL_SANITIZED_ERROR" || code === "CUSTOMER_BOOTSTRAP_FAILED") return 500;
   return 400;
 }
@@ -469,15 +522,137 @@ async function completeActivation(supabase: Awaited<ReturnType<typeof createSupa
   }
 }
 
+async function testSourceConnectionOp(supabase: Awaited<ReturnType<typeof createSupabase>>, body: RecordValue): Promise<Response> {
+  const displayCode = validateDisplayCode(body.displayCode);
+  const sessionToken = validateSessionToken(body.sessionToken);
+  const sessionTokenHash = await sha256Hex(sessionToken);
+  const { data: preflight, error: preflightError } = await supabase.rpc(
+    "rpc_public_check_device_activation_session",
+    { p_session_token_hash: sessionTokenHash, p_display_code: displayCode },
+  );
+  if (preflightError || !isRecord(preflight) || preflight.success !== true) {
+    throw new ActivationError(
+      isRecord(preflight) && typeof preflight.code === "string" ? preflight.code : "ACTIVATION_SESSION_NOT_FOUND",
+    );
+  }
+  const sourceType = validatePublicSourceType(body.sourceType ?? body.mode);
+  const sourceConfig = validatePublicSourceConfig(body, sourceType);
+  const validationInput = sourceType === "XTREAM"
+    ? {
+        mode: "XTREAM" as const,
+        serverUrl: String(sourceConfig.endpoint),
+        username: String(sourceConfig.username),
+        password: String(sourceConfig.password),
+      }
+    : {
+        mode: "M3U_URL" as const,
+        url: String(sourceConfig.playlistUrl),
+      };
+  const { validateSourceConnection } = await import("../_shared/source-connection-validator.ts");
+  const report = await validateSourceConnection(validationInput);
+  return response({
+    success: report.ok === true,
+    status: report.status,
+    httpStatus: report.httpStatus,
+    latencyMs: report.latencyMs,
+    message: report.userMessage || (report.ok ? "Conexão validada com sucesso." : ERROR_MESSAGES.SOURCE_TEST_FAILED),
+  }, 200);
+}
+
+async function replaceSource(supabase: Awaited<ReturnType<typeof createSupabase>>, body: RecordValue): Promise<Response> {
+  const displayCode = validateDisplayCode(body.displayCode);
+  const sessionToken = validateSessionToken(body.sessionToken);
+  const sourceType = validatePublicSourceType(body.sourceType ?? body.mode);
+  const sourceConfig = validatePublicSourceConfig(body, sourceType);
+  const displayName = validateDisplayName(
+    typeof body.sourceName === "string" && body.sourceName.trim()
+      ? body.sourceName
+      : `Fonte ${sourceType} (${displayCode})`,
+  );
+  const sessionTokenHash = await sha256Hex(sessionToken);
+
+  const { data: preflight, error: preflightError } = await supabase.rpc(
+    "rpc_public_check_device_activation_session",
+    { p_session_token_hash: sessionTokenHash, p_display_code: displayCode },
+  );
+  if (preflightError || !isRecord(preflight) || preflight.success !== true) {
+    throw new ActivationError(
+      isRecord(preflight) && typeof preflight.code === "string" ? preflight.code : "ACTIVATION_SESSION_NOT_FOUND",
+    );
+  }
+  if (typeof preflight.customerId !== "string" || !preflight.customerId) {
+    throw new ActivationError("DEVICE_NOT_ACTIVATED_FOR_REPLACE");
+  }
+
+  const vaultKey = signalVaultKey();
+  const { data: target, error: targetError } = await supabase.rpc('rpc_signal_public_owned_target', {
+    p_session_hash: sessionTokenHash, p_display_code: displayCode,
+  });
+  if (targetError) throw new ActivationError(safeErrorCode(targetError));
+  if (!isRecord(target) || target.kind !== 'CUSTOMER' || typeof target.sourceId !== 'string' || typeof target.version !== 'number') {
+    throw new ActivationError("DEVICE_NOT_ACTIVATED_FOR_REPLACE");
+  }
+  const replacing = { kind: target.kind, sourceId: target.sourceId, version: target.version };
+  await ensureSignalIndex(supabase, vaultKey, replacing);
+  const fingerprint = await signalFingerprint(sourceConfig, sourceType, vaultKey);
+  const { data: policy, error: policyError } = await supabase.rpc('rpc_signal_public_check', {
+    p_session_hash: sessionTokenHash, p_display_code: displayCode, p_fingerprint: fingerprint,
+  });
+  if (policyError) throw new ActivationError(safeErrorCode(policyError));
+  if (!isRecord(policy) || policy.success !== true) throw new ActivationError('SOURCE_POLICY_UNAVAILABLE');
+
+  const sourceId = `csrc_${randomHex(8)}`;
+  const envelope = await encryptSourceConfig(sourceId, sourceType, sourceConfig);
+  const customerId = typeof policy.customerId === "string" ? policy.customerId : preflight.customerId;
+  const nickname = `src-${displayCode.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${randomHex(4)}`.slice(0, 32);
+
+  // Atomic transaction: disables previous ACTIVE source and activates the new encrypted source.
+  // Any error aborts the transaction and preserves the previous source untouched.
+  const { data, error } = await supabase.rpc("rpc_signal_public_complete_with_screens", {
+    p_session_token_hash: sessionTokenHash,
+    p_display_code: displayCode,
+    p_customer_id: customerId,
+    p_customer_nickname: nickname,
+    p_source_id: sourceId,
+    p_source_type: sourceType,
+    p_display_name: displayName,
+    p_ciphertext: envelope.ciphertext,
+    p_nonce: envelope.nonce,
+    p_auth_tag: envelope.authTag,
+    p_key_version: envelope.keyVersion,
+    p_fingerprint: fingerprint,
+    p_initial_screens: 1,
+  });
+  if (error) throw new ActivationError(safeErrorCode(error));
+  if (!isRecord(data) || data.success !== true) {
+    throw new ActivationError(typeof data?.code === "string" ? data.code : "INTERNAL_SANITIZED_ERROR");
+  }
+  return response({
+    success: true,
+    replaced: true,
+    status: data.status,
+    deviceAuthorizationState: data.deviceAuthorizationState,
+    licenseId: data.licenseId,
+    sourceId: data.sourceId,
+    sourceType,
+  });
+}
+
 export async function handleDevicePublicActivation(request: Request): Promise<Response> {
   if (request.method !== "POST") throw new ActivationError("METHOD_NOT_ALLOWED");
   const body: unknown = await request.json();
   if (!isRecord(body)) throw new ActivationError("INVALID_REQUEST");
   const operation = body.operation;
-  if (operation !== "START" && operation !== "COMPLETE" && operation !== "REGISTER_KEY" && operation !== 'CHECK_POLICY' && operation !== 'RESUME') throw new ActivationError("INVALID_REQUEST");
+  if (
+    operation !== "START" && operation !== "COMPLETE" && operation !== "REGISTER_KEY" &&
+    operation !== "CHECK_POLICY" && operation !== "RESUME" &&
+    operation !== "TEST_SOURCE" && operation !== "REPLACE_SOURCE"
+  ) throw new ActivationError("INVALID_REQUEST");
   const supabase = await createSupabase();
   if (operation === "START") return startActivation(supabase, body);
   if (operation === "REGISTER_KEY") return registerPermanentKey(supabase, body);
+  if (operation === "TEST_SOURCE") return testSourceConnectionOp(supabase, body);
+  if (operation === "REPLACE_SOURCE") return replaceSource(supabase, body);
   if (operation === 'RESUME') {
     const displayCode = validateDisplayCode(body.displayCode);
     const sessionToken = validateSessionToken(body.sessionToken);

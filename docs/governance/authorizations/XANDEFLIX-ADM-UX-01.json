@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-UX-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Gate ADM-UX-01: independent manager login page (manager-login.html) reusing official Supabase auth client and canonical manager profile authorization; session/profile validated before mounting admin UI; unauthenticated manager.html redirects to login; authenticated managers redirect to panel; sign-out returns to login; password recovery flow preserved. No Android, AI, database, Vault, RLS, RPC, player, catalog or Edge Function changes.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracoes restritas ao Painel Administrativo web; sem alteracao de APK Android.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run site:build",
+    "node scripts/test-adm-m3u-02-unified-source.mjs",
+    "node scripts/test-adm-m3u-02-rev01-integrated.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_ADM_UX_01.md",
+  "compatibilityRisk": "LOW_ADMIN_PANEL_LOGIN_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/debug/manager/ManagerPanelPage.tsx": "XANDEFLIX-ADM-M3U-02-REV01"
+  },
+  "changes": [
+    {
+      "path": "src/debug/manager/ManagerPanelPage.tsx",
+      "before": "216ff9ea87620a091b99a78cc9e8d0d3e0a2c621",
+      "after": "e1748e5c30919d103ee640995c8503543f9f9e9e"
+    },
+    {
+      "path": "src/manager/ManagerApplication.tsx",
+      "before": "2094a7687414ffd899bd6a69efd4575c32e70a21",
+      "after": "6118c2e483c4e44528c5b95da5806016df9ec5d6"
+    },
+    {
+      "path": "src/debug/manager/ManagerLoginPage.tsx",
+      "before": null,
+      "after": "be9d10b884bba73ff6b6c59a40ef4b0e78e58dda"
+    },
+    {
+      "path": "src/debug/manager/ManagerLoginPage.css",
+      "before": null,
+      "after": "55eb5581fdbcc02eede3fc41b728545c5fce2071"
+    },
+    {
+      "path": "src/manager/login-main.tsx",
+      "before": null,
+      "after": "78f8675d4b72c79b66ad7080ee72c1766e0ab743"
+    },
+    {
+      "path": "vite.manager.config.ts",
+      "before": "1e18873d6ede12f307e9574f8e0672811acb16b5",
+      "after": "b6a8e5f8d2f863bd80d46b4cbaba27a12ae158ac"
+    },
+    {
+      "path": "scripts/test-c151-manager-production.mjs",
+      "before": "a4e1490780371144914a63e37d04ff6130fbe393",
+      "after": "a0e172567c030b4ccd01303a4ac98b0589501d85"
+    },
+    {
+      "path": "scripts/test-c154-public-site.mjs",
+      "before": "5748258713cdf0c3b2e11f7532509d2abb253243",
+      "after": "f9e6d9401d58e72b565dded4a423c200dbed0ac1"
+    }
+  ]
+}

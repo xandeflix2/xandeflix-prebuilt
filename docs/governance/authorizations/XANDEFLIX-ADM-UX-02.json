@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-UX-02",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "ADM-UX-02: merge session status, vault preflight and sign-out into main manager header; remove independent session strip when authenticated; preserve auth, database, Edge Functions, APK and self-activation portal. Adendo 01: interface mobile integral (hamburguer, tabelas em cartoes, largura total, sem rolagem horizontal), desktop preservado. Adendo 02: remover indicador MANAGER REMOTE (SUPABASE AUTH) do cabecalho em todas as resolucoes.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Layout web do painel; sem Android.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run site:build",
+    "node scripts/test-adm-m3u-02-unified-source.mjs",
+    "node scripts/test-adm-m3u-02-rev01-integrated.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_ADM_UX_02.md",
+  "compatibilityRisk": "LOW_LAYOUT_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/debug/manager/ManagerPanelPage.tsx": "XANDEFLIX-ADM-UX-01"
+  },
+  "changes": [
+    {
+      "path": "src/debug/manager/ManagerPanelPage.tsx",
+      "before": "e1748e5c30919d103ee640995c8503543f9f9e9e",
+      "after": "b92e2a8ac33a1367ff8cb32266b668bc2469a4ef"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.css",
+      "before": "db140c698c3e552b77cdcf16d8bafbc00a05ac1b",
+      "after": "a6d9269cac723deaa45d5bc683095bf87a94b8fd"
+    }
+  ]
+}

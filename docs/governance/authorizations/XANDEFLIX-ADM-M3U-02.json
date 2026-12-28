@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Gate ADM-M3U-02 (isolated clean baseline reconstruction): Unified source normalizer, validation types, exclusive device source XTREAM+M3U workflow, and SSRF-hardened IP-pinned validator core.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracoes restritas ao Painel Administrativo web e validador read-only; sem alteracao de APK Android.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_ADM_M3U_02.md",
+  "compatibilityRisk": "LOW_ADMIN_PANEL_AND_READONLY_VALIDATOR_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {},
+  "changes": [
+    {
+      "path": "src/debug/manager/source-input-normalizer.ts",
+      "before": null,
+      "after": "14e129b92b57e9b8288f335d93948b0ad0bfaf54"
+    },
+    {
+      "path": "src/debug/manager/source-validation.types.ts",
+      "before": null,
+      "after": "30edf1f154a868beb61e66c5707f00abdeceacd4"
+    },
+    {
+      "path": "src/debug/manager/exclusive-device-source.ts",
+      "before": "ac7b94c47d7928833efe812ce1dfc5c67b53f6eb",
+      "after": "1e3e262b4dd2256d67d4ba45096bf743ab117dbc"
+    },
+    {
+      "path": "src/debug/manager/ExclusiveDeviceSourceForm.tsx",
+      "before": "10451c78d43ca3fd3ce4fdad16cea9a455a0cd4c",
+      "after": "c1d5059dfca93135761968d368185141618b2e26"
+    },
+    {
+      "path": "supabase/functions/_shared/source-connection-validator.ts",
+      "before": null,
+      "after": "0ec9ae19acd5e721e5d3fa567facf5ee9cb7b2d5"
+    }
+  ]
+}

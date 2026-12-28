@@ -16,7 +16,14 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'tmp/c151-manager-production/site',
       sourcemap: false,
-      rollupOptions: { input: path.resolve(__dirname, 'manager.html') },
+      rollupOptions: {
+        input: {
+          manager: path.resolve(__dirname, 'manager.html'),
+          'manager-login': path.resolve(__dirname, 'manager-login.html'),
+          ativar: path.resolve(__dirname, 'ativar.html'),
+          'minha-fonte': path.resolve(__dirname, 'minha-fonte.html'),
+        },
+      },
     },
   };
 });

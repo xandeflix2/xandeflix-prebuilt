@@ -1,6 +1,8 @@
 import type { ManagerCustomerDetail } from '../../control-plane/control-plane.types.ts';
 import type {
   ManagerControlPlaneSnapshot,
+  ManagerManagedSourceConfig,
+  ManagerSourceType,
   RemoteManagerControlPlaneAuthority,
 } from '../../control-plane/client/manager-remote-control-plane-authority.ts';
 
@@ -13,7 +15,16 @@ export interface ExclusiveSourceTarget {
 }
 
 export type ExclusiveSourceAuthority = Pick<RemoteManagerControlPlaneAuthority,
-  'auth' | 'getCustomerDetail' | 'readControlPlane' | 'createManagedSourceWithConfig' | 'switchDeviceSource'>;
+  'auth' | 'getCustomerDetail' | 'readControlPlane' | 'createManagedSourceWithConfig' | 'switchDeviceSource'>
+  & Partial<Pick<RemoteManagerControlPlaneAuthority, 'validateSourceConnection'>>;
+
+export interface ExclusiveSourceApplyInput {
+  name: string;
+  protocol?: ManagerSourceType;
+  playlistUrl?: string;
+  sourceConfig?: ManagerManagedSourceConfig;
+  confirmed: boolean;
+}
 
 class ReplacementError extends Error {}
 
@@ -57,16 +68,46 @@ export function createExclusiveSourceReplacement(authority: ExclusiveSourceAutho
   }
 
   return {
-    async apply(input: { name: string; playlistUrl: string; confirmed: boolean }, onPrepared: () => void) {
+    async apply(input: ExclusiveSourceApplyInput, onPrepared: () => void) {
       if (busy) throw new ReplacementError('A troca deste dispositivo já está em andamento.');
       if (!input.confirmed) throw new ReplacementError('Confirme a troca somente neste dispositivo.');
       if (creationUnconfirmed) throw new ReplacementError('Criação não confirmada. Inspecione a aba Fontes antes de iniciar outra troca.');
+      let resolvedProtocol: ManagerSourceType = 'M3U';
+      let resolvedConfig: ManagerManagedSourceConfig | null = null;
       if (!pending) {
         if (!input.name.trim()) throw new ReplacementError('Informe um nome para a nova fonte.');
-        try {
-          const url = new URL(input.playlistUrl.trim());
-          if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
-        } catch { throw new ReplacementError('Informe uma URL M3U/M3U8 válida usando http ou https.'); }
+        resolvedProtocol = input.protocol === 'XTREAM' ? 'XTREAM' : 'M3U';
+        if (resolvedProtocol === 'XTREAM') {
+          const cfg = input.sourceConfig && 'endpoint' in input.sourceConfig ? input.sourceConfig : null;
+          if (!cfg || !cfg.endpoint?.trim() || !cfg.username?.trim() || !cfg.password) {
+            throw new ReplacementError('Informe servidor, usuário e senha válidos para a nova fonte Xtream.');
+          }
+          try {
+            const parsed = new URL(cfg.endpoint.trim());
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error();
+            if (parsed.username || parsed.password) throw new Error();
+          } catch {
+            throw new ReplacementError('Informe um endereço Xtream válido usando http ou https.');
+          }
+          resolvedConfig = {
+            endpoint: cfg.endpoint.trim(),
+            username: cfg.username.trim(),
+            password: cfg.password,
+            ...(cfg.token?.trim() ? { token: cfg.token.trim() } : {}),
+          };
+        } else {
+          const rawUrl = (input.sourceConfig && 'playlistUrl' in input.sourceConfig
+            ? input.sourceConfig.playlistUrl
+            : input.playlistUrl || '').trim();
+          try {
+            const url = new URL(rawUrl);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error();
+          } catch { throw new ReplacementError('Informe uma URL M3U/M3U8 válida usando http ou https.'); }
+          resolvedConfig = {
+            playlistUrl: rawUrl,
+            ...(input.sourceConfig?.token?.trim() ? { token: input.sourceConfig.token.trim() } : {}),
+          };
+        }
       }
       busy = true;
       try {
@@ -75,7 +116,7 @@ export function createExclusiveSourceReplacement(authority: ExclusiveSourceAutho
           // A lost create response may already have persisted a source: never auto-repeat.
           creationUnconfirmed = true;
           const created = await authority.createManagedSourceWithConfig({
-            name: input.name.trim(), protocol: 'M3U', sourceConfig: { playlistUrl: input.playlistUrl.trim() },
+            name: input.name.trim(), protocol: resolvedProtocol, sourceConfig: resolvedConfig!,
           }).catch(() => { throw new ReplacementError('Não foi possível confirmar a criação. Confira a aba Fontes antes de tentar criar outra.'); });
           const sourceId = created.sourceId ?? created.source?.sourceId;
           if (!created.success || !sourceId || !/^src_[a-z0-9]+$/.test(sourceId) || sourceId === currentSourceId) {

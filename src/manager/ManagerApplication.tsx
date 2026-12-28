@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ManagerPanelPage } from '../debug/manager/ManagerPanelPage.tsx';
+import { ManagerLoginPage } from '../debug/manager/ManagerLoginPage.tsx';
+import { getManagerRemoteControlPlaneAuthority } from '../control-plane/client/manager-remote-control-plane-authority.ts';
 import { ManagerPasswordRecovery } from '../debug/manager/ManagerPasswordRecovery.tsx';
 import { isManagerRecoveryLocation } from '../debug/manager/manager-password-recovery.ts';
 import { getSupabaseBrowserClient, createSupabaseManagerAuthClient } from '../integrations/supabase/client.ts';
@@ -8,6 +10,36 @@ import { SupabaseManagerRemoteControlPlaneAuthority, configureManagerRemoteContr
 import { resolveManagerPublicConfig } from './public-config.ts';
 import { PublicDeviceActivationPage } from '../ui/pages/PublicDeviceActivationPage.tsx';
 import { isPublicActivationLocation, consumePublicActivationHandoff } from '../ui/activation/public-activation-url.ts';
+
+
+/** ADM-UX-01: validate session + manager profile before mounting admin UI. */
+function ManagerGate() {
+  const [state, setState] = useState<'checking' | 'authorized'>('checking');
+  useEffect(() => {
+    let active = true;
+    const authority = getManagerRemoteControlPlaneAuthority();
+    void (async () => {
+      try {
+        if (!authority?.auth || !authority.getAccessProfile) throw new Error('MANAGER_AUTH_UNAVAILABLE');
+        const session = await authority.auth.getSession();
+        if (!session) throw new Error('MANAGER_NOT_AUTHENTICATED');
+        const profile = await authority.getAccessProfile();
+        if (profile.userId !== session.userId) throw new Error('MANAGER_NOT_AUTHORIZED');
+        if (active) setState('authorized');
+      } catch {
+        await authority?.auth?.signOut().catch(() => undefined);
+        if (active) window.location.replace('/manager-login.html');
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+  if (state !== 'authorized') {
+    return <main style={{ padding: '2rem', color: '#e2e8f0', background: '#070b14', minHeight: '100dvh' }}>
+      <p role="status">Verificando sessão do gestor…</p>
+    </main>;
+  }
+  return <ManagerPanelPage onBack={() => window.location.assign('/')} />;
+}
 
 /** Capture recovery intent before the Auth SDK consumes its URL fragment. */
 export function createManagerApplication(location: Pick<Location, 'pathname' | 'hash' | 'search'>): React.ReactElement {
@@ -26,9 +58,11 @@ export function createManagerApplication(location: Pick<Location, 'pathname' | '
       return <PublicDeviceActivationPage handoff={handoff} onBack={() => window.location.assign('/')}/>;
     }
     configureManagerRemoteControlPlaneAuthority(new SupabaseManagerRemoteControlPlaneAuthority(createSupabaseManagerAuthClient(client)));
-    return recovery
-      ? <ManagerPasswordRecovery client={client} recoveryLink={recoveryLink} linkError={linkError}/>
-      : <ManagerPanelPage onBack={() => window.location.assign('/')}/>;
+    if (recovery) return <ManagerPasswordRecovery client={client} recoveryLink={recoveryLink} linkError={linkError}/>;
+    if (location.pathname.endsWith('manager-login.html') || location.pathname.endsWith('/manager-login')) {
+      return <ManagerLoginPage />;
+    }
+    return <ManagerGate />;
   } catch {
     configureManagerRemoteControlPlaneAuthority(undefined);
     return <main style={{ padding: '2rem' }}>

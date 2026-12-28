@@ -1615,3 +1615,63 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "a519b9adb61e9384fe51716316f7f884d05bef24"
 }
 ```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-02.json",
+  "hash": "7a8eec35363568f482c4b4fd8fa2ee4d537bfb1b"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-02-REV01.json",
+  "hash": "7b2248cbedc0d94560e4016b0dd1b0f1bd8c13f0"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-03",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-03.json",
+  "hash": "626e323c6c41babace70de76223a5ebee73b82ba"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-UX-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-UX-01.json",
+  "hash": "48488d96b32fa6f55a0ea9e4a5f97e989b1cf011"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-UX-02",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-UX-02.json",
+  "hash": "bce2e1a66b08211f7c5437eaaa1148296162d080"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-DUAL-ACTIVATION-01.json",
+  "hash": "4af9636a699f140f22441dd16deca43637984572"
+}
+```
