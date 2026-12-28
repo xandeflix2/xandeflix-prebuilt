@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: '21' }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: '22' }
+        with: { node-version: '24' }
       - run: npm ci --ignore-scripts
       - run: npm run canon:check
       - run: npm run build
@@ -28,7 +28,11 @@ jobs:
         run: |
           mkdir -p ~/.android
           printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-      - run: cd android && ./gradlew assembleDebug
+      - name: Build Android APK
+        run: |
+          cd android
+          sed -i 's/\r$//' gradlew
+          bash ./gradlew assembleDebug
       - name: Verify APK identity and historical certificate
         run: |
           set -euo pipefail
@@ -36,7 +40,7 @@ jobs:
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $BT/apksigner verify --print-certs "$APK" | tee /tmp/certs.txt
           grep -qi 'b235c7117c9660e17cf0732cd6493600a812692af289e627454988ea096e848d' /tmp/certs.txt
-          $BT/aapt dump badging "$APK" | head -1 | tee /tmp/badging.txt
+          $BT/aapt dump badging "$APK" > /tmp/badging.txt
           grep -q "name='com.xandeflix.prebuilt'" /tmp/badging.txt
           grep -q "versionCode='55'" /tmp/badging.txt
           grep -q "versionName='1.0.55'" /tmp/badging.txt
