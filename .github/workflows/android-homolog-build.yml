@@ -12,6 +12,7 @@ jobs:
       VITE_SUPABASE_URL: https://cujbmyhitgomlgwfkaat.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       VITE_SOURCE_PORTAL_URL: https://xandeflix-prebuilt-nm3x-ogt3sge4h-xandeflix2.vercel.app/minha-fonte
+      VITE_TMDB_API_KEY: ${{ secrets.VITE_TMDB_API_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -20,21 +21,30 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: '24' }
-      - name: Preflight public Supabase config
+      - name: Preflight runtime public config (Supabase + TMDB)
         run: |
           set -euo pipefail
           test -n "$VITE_SUPABASE_URL"
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
           case "$VITE_SUPABASE_PUBLISHABLE_KEY" in sb_publishable_*) ;; *) echo 'publishable key invalida'; exit 1;; esac
+          if [ -z "${VITE_TMDB_API_KEY:-}" ]; then
+            echo 'ERRO: configure o secret VITE_TMDB_API_KEY no ambiente xandeflix-android-signing.'
+            exit 1
+          fi
+          if ! printf '%s' "$VITE_TMDB_API_KEY" | grep -Eq '^[a-fA-F0-9]{32}$'; then
+            echo 'ERRO: formato de VITE_TMDB_API_KEY invalido (esperado 32 hex chars v3).'
+            exit 1
+          fi
       - run: npm ci --ignore-scripts
       - run: npm run canon:check
       - run: npm run build
       - run: npx cap sync android
-      - name: Verify Supabase config embedded in bundle
+      - name: Verify Supabase and TMDB config embedded in bundle
         run: |
           set -euo pipefail
           grep -rFq -- "$VITE_SUPABASE_URL" android/app/src/main/assets/public/
           grep -rFq -- "$VITE_SUPABASE_PUBLISHABLE_KEY" android/app/src/main/assets/public/
+          grep -rFq -- "$VITE_TMDB_API_KEY" android/app/src/main/assets/public/
       - name: Build Android APK
         run: |
           cd android
