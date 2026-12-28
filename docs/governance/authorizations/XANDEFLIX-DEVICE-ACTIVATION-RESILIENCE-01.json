@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Desacoplar registro tecnico do dispositivo da telemetria de instalacao, retry automatico limitado e diagnostico sanitizado; formulario opcional; sem duplicidade ou novo trial.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Homologacao fisica no Fire TV Stick XF-XYBR-AHQ9.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_DEVICE_ACTIVATION_RESILIENCE_01.md",
+  "compatibilityRisk": "MEDIUM_ACTIVATION_REGISTRATION",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/App.tsx": "XANDEFLIX-CONSOLIDATED-UI-AND-PRODUCTION-ALIGNMENT-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-ANDROID-CLOUD-BUILD-01",
+    "src/ui/pages/ActivationPage.tsx": "CANON-01-STREAMED-VOD-INVENTORY-RECOVERY"
+  },
+  "changes": [
+    {
+      "path": "src/App.tsx",
+      "before": "67d3fa71e975ce194c8087016c819b93580e5d16",
+      "after": "786d4b92a384dbe1e89ec0c66385e6cdb7a6313d"
+    },
+    {
+      "path": "src/control-plane/client/device-activation-sync.service.ts",
+      "before": "19e6ba63e5140a2c26bf51b6f9a9b4603d8aad5f",
+      "after": "aa37f0a9cb0bb50a58d06809b8c1a483eed4bc7d"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "ba491e8534d67364af05ee9d62d9f066719c327e",
+      "after": "ce8c2b2dab40e65494e642ce7ddf66ee84972b84"
+    },
+    {
+      "path": "src/ui/pages/ActivationPage.tsx",
+      "before": "e2d3f1b854dbfbf60c20fb47842fdc8c350f7c4a",
+      "after": "bf83cad5f2e7d38aab13c71f7f5cac5f8fbe0af5"
+    }
+  ]
+}

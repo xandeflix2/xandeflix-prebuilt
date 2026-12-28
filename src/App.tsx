@@ -432,11 +432,17 @@ export default function App(): React.JSX.Element {
       if (!disposed) void ensurePendingDeviceActivationRequest().then(sync).catch(() => {});
     };
     window.addEventListener('online', retry);
-    const interval = window.setInterval(sync, 5000);
+    const interval = window.setInterval(() => {
+      sync();
+      void ensurePendingDeviceActivationRequest().then(sync).catch(() => {});
+    }, 5000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void ensurePendingDeviceActivationRequest(true).then(sync).catch(() => {}); };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       disposed = true;
       window.clearInterval(interval);
       window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
