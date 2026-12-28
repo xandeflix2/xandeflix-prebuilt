@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { readActiveSourceStatus, updateSourceCatalog, type ActiveSourceStatus } from '../settings/active-source-status.ts';
 import { getBootSyncCoordinator } from '../../bootstrap/boot-sync-coordinator.ts';
 import { useParentalControl } from '../hooks/useParentalControl.ts';
+import { Browser } from '@capacitor/browser';
 import { readCatalogReadDiagnostic, type CatalogReadDiagnostic } from '../settings/catalog-read-diagnostic.ts';
 
 function describeSourceStatus(current: ActiveSourceStatus): string {
@@ -13,6 +14,8 @@ function describeSourceStatus(current: ActiveSourceStatus): string {
   if (current.bindingState === 'ready') return 'A fonte está autorizada, mas o catálogo local não foi confirmado.';
   return 'Não foi possível determinar o estado da fonte.';
 }
+
+const sourcePortalUrl = (import.meta.env.VITE_SOURCE_PORTAL_URL as string | undefined) || 'https://xandeflix-prebuilt-nm3x-ogt3sge4h-xandeflix2.vercel.app/minha-fonte';
 
 export function ActiveSourceSettings({ onOpenAdult }: { onOpenAdult?: () => void }) {
   const parental = useParentalControl(), [status, setStatus] = useState<ActiveSourceStatus>();
@@ -86,6 +89,7 @@ export function ActiveSourceSettings({ onOpenAdult }: { onOpenAdult?: () => void
     </p>}
     {message && <p role="status" aria-live="polite" data-source-action-result>{message}</p>}
     <button type="button" className="focusable-item btn-secondary" disabled={busy} onClick={() => void diagnose()}>Verificar leitura local</button>
+    <button type="button" className="focusable-item btn-secondary" onClick={() => { void Browser.open({ url: sourcePortalUrl }).catch(() => { window.open(sourcePortalUrl, '_blank'); }); }}>Gerenciar / Trocar minha fonte</button>
     {diagnostic && <div aria-live="polite">
       <p>Totais salvos no manifesto: {diagnostic.totals.movies ?? '?'} filmes · {diagnostic.totals.series ?? '?'} séries · {diagnostic.totals.live ?? '?'} canais.</p>
       <p>Primeira tela salva: {diagnostic.firstFold.movies ?? '?'} filmes · {diagnostic.firstFold.series ?? '?'} séries · {diagnostic.firstFold.live ?? '?'} canais.</p>
