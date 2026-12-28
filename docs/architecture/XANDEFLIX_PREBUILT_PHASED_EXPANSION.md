@@ -1585,3 +1585,34 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "b6aa57c81fd7398b1301b880b03dbf175313b22b"
 }
 ```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-02.json",
+  "hash": "7a8eec35363568f482c4b4fd8fa2ee4d537bfb1b"
+}
+```
+
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-02-REV01.json",
+  "hash": "d573bc407c9ab458f4e408e50da597281c0ca5be"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-03",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-03.json",
+  "hash": "fbb61556439b27fc304e51325a9a244c4e7b2542"
+}
+```

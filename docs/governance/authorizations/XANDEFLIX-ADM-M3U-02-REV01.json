@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02-REV01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Gate ADM-M3U-02-REV01 (isolated clean baseline reconstruction): Responsive UnifiedSourceForm UX, stale-validation & HLS catalog guards, localhost write-lock, rpc_manager_access_profile contract fix, local JWT routing in client.ts, integrated 4-area Chrome suite, and 282/282 canonical controls (65/65 suites).",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracoes restritas ao Painel Administrativo web e Edge Function read-only; sem alteracao de APK Android.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run site:build",
+    "node scripts/test-adm-m3u-02-unified-source.mjs",
+    "node scripts/test-adm-m3u-02-rev01-integrated.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_ADM_M3U_02_REV01.md",
+  "compatibilityRisk": "LOW_ADMIN_UX_AND_READONLY_VALIDATOR_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-1-0-54-PUBLIC-CHANNEL-UPGRADE-FINAL-01"
+  },
+  "changes": [
+    {
+      "path": "src/integrations/supabase/client.ts",
+      "before": "969342fc3422b7adda77034c603f7048eb01ec57",
+      "after": "9faf12267e517679b9d2098c37c308488ebc91f8"
+    },
+    {
+      "path": "src/control-plane/client/manager-remote-control-plane-authority.ts",
+      "before": "c39e5a79c4c22412909380c1c6ee51e6d2d4e73e",
+      "after": "ee32c557fb842048668ffbfe07a228d4dff048da"
+    },
+    {
+      "path": "src/debug/manager/UnifiedSourceForm.tsx",
+      "before": null,
+      "after": "25d25d4f6d5b311f076f5287d4aadb932a0d47b2"
+    },
+    {
+      "path": "src/debug/manager/UnifiedSourceForm.css",
+      "before": null,
+      "after": "55f4a9c78e08a5f8a6088bf7ed74659469d97ec3"
+    },
+    {
+      "path": "src/debug/manager/ManagerLicenseEditor.tsx",
+      "before": "68c1a6607c434a4c101d86c1cdf6d2ed52c03e97",
+      "after": "9f536c866537a1f802dc9f36d6c0179cd3fe3fde"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.tsx",
+      "before": "632962e75cd0d187d13558504653d81d41925c4e",
+      "after": "216ff9ea87620a091b99a78cc9e8d0d3e0a2c621"
+    },
+    {
+      "path": "supabase/functions/manager-source-validate/index.ts",
+      "before": null,
+      "after": "04775fdd39c2d76461ca2a1b0151bbe0f8b7c1c9"
+    },
+    {
+      "path": "scripts/test-adm-m3u-02-unified-source.mjs",
+      "before": null,
+      "after": "547b36e22b4fdb71e6a90a88cdef554455b91872"
+    },
+    {
+      "path": "scripts/test-adm-m3u-02-rev01-integrated.mjs",
+      "before": null,
+      "after": "96e0b12c7a0ea4b821d3c9887d068e6f3d938f2f"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "d323e7ca5ec2653195223e9f764888e936c6640e",
+      "after": "2ae88b4aaad225c4e121264d0ceb4feab69fbb97"
+    }
+  ]
+}

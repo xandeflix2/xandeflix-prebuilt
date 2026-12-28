@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-03",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Gate ADM-M3U-03 (isolated Linux reconstruction): Deno TLS transport correction (connect to validated pinned IP + startTls with original hostname for SNI/certificate verification, real remoteAddr connectedIp, canonical IP comparison, late-socket close on timeout), governance hash-chain registration of the transferred unified-source test file, and canonical negative controls for this gate.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracoes restritas ao Painel Administrativo web e Edge Function read-only; sem alteracao de APK Android.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run site:build",
+    "node scripts/test-adm-m3u-02-unified-source.mjs",
+    "node scripts/test-adm-m3u-02-rev01-integrated.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_ADM_M3U_03.md",
+  "compatibilityRisk": "LOW_ADMIN_PANEL_AND_READONLY_VALIDATOR_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "supabase/functions/_shared/source-connection-validator.ts": "XANDEFLIX-ADM-M3U-02",
+    "supabase/functions/manager-source-validate/index.ts": "XANDEFLIX-ADM-M3U-02-REV01",
+    "scripts/test-adm-m3u-02-unified-source.mjs": "XANDEFLIX-ADM-M3U-02-REV01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-ADM-M3U-02-REV01"
+  },
+  "changes": [
+    {
+      "path": "supabase/functions/_shared/source-connection-validator.ts",
+      "before": "0ec9ae19acd5e721e5d3fa567facf5ee9cb7b2d5",
+      "after": "25b887d62fe0ac941a11629c98b0376b85f51116"
+    },
+    {
+      "path": "supabase/functions/manager-source-validate/index.ts",
+      "before": "04775fdd39c2d76461ca2a1b0151bbe0f8b7c1c9",
+      "after": "2dc49968f605a2c6299f24ccfb2730462a50e21f"
+    },
+    {
+      "path": "scripts/test-adm-m3u-02-unified-source.mjs",
+      "before": "547b36e22b4fdb71e6a90a88cdef554455b91872",
+      "after": "59bc143268cc4235b9aee181c6802411496134b5"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "2ae88b4aaad225c4e121264d0ceb4feab69fbb97",
+      "after": "0292d42a3a5c08973197706bba51f379cc8cecdc"
+    }
+  ]
+}
