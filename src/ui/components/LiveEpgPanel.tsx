@@ -38,7 +38,13 @@ function EpgSchedule({ channel, browsing = false }: { channel: LiveChannel; brow
     <h3 className="live-epg-channel-name">{browsing ? 'Programação: ' : ''}{channel.name}</h3>
     {!result ? <p className="live-epg-message" role="status"><span className="live-epg-spinner" aria-hidden="true"/>Carregando programação…</p>
       : result.status === 'error' ? <div className="live-epg-message" role="status"><p>Não foi possível carregar a programação.</p><button type="button" className="focusable-item live-epg-retry" onClick={() => setRetry(v => v + 1)}>Tentar novamente</button></div>
-      : !programs.length ? <p className="live-epg-message" role="status">{result.status === 'unavailable' && result.reason === 'unauthorized' ? 'Acesso à programação indisponível. Verifique a autorização da fonte.' : 'Programação indisponível para este canal. A fonte não forneceu uma grade compatível.'}</p>
+      : !programs.length ? <p className="live-epg-message" role="status">{
+        result.status === 'unavailable' && result.reason === 'local_context'
+          ? 'Contexto local da fonte indisponível para consultar a programação. Atualize o catálogo nas configurações.'
+          : result.status === 'unavailable' && result.reason === 'unauthorized'
+            ? 'Acesso à programação indisponível. Verifique a autorização da fonte.'
+            : 'Programação indisponível para este canal. A fonte não forneceu uma grade compatível.'
+      }</p>
       : <>
         {!current && <p className="live-epg-message">A fonte não informou o programa atual.</p>}
         <ol className="live-epg-programs">{programs.map(program => {

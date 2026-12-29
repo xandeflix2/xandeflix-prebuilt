@@ -10,10 +10,17 @@ export interface LiveEpgProgram {
   start: number;
   end: number;
 }
+export type LiveEpgDiagnosticCode =
+  | 'LOCAL_CONTEXT_UNAVAILABLE'
+  | 'REMOTE_AUTHORIZATION_DENIED'
+  | 'EPG_UNSUPPORTED'
+  | 'EPG_EMPTY'
+  | 'EPG_NETWORK_ERROR';
+
 export type LiveEpgResult =
   | { status: 'ready'; programs: LiveEpgProgram[] }
-  | { status: 'unavailable'; reason: 'empty' | 'unsupported' | 'unauthorized' }
-  | { status: 'error' };
+  | { status: 'unavailable'; reason: 'empty' | 'unsupported' | 'unauthorized' | 'local_context'; code: LiveEpgDiagnosticCode }
+  | { status: 'error'; code: 'EPG_NETWORK_ERROR' };
 
 const MAX_BYTES = 256 * 1024;
 const MAX_PROGRAMS = 12;
@@ -65,9 +72,10 @@ function sourceStreamId(channel: LiveChannel, api: URL, username: string, passwo
       const id = parts.at(-1)?.match(/^(\d+)(?:\.(?:ts|m3u8))?$/i)?.[1];
       // get.php pode entregar CDN e IDs sem extensão; a conta deve coincidir.
       // A API continua exclusivamente no endpoint seguro provisionado.
-      if (!/^https?:$/.test(stream.protocol) || (!requireDirect && stream.origin !== api.origin) || !id || parts.at(-3) !== username || parts.at(-2) !== password) return undefined;
-      return id;
-    } catch { return undefined; }
+      if (/^https?:$/.test(stream.protocol) && (requireDirect || stream.origin === api.origin) && id && parts.at(-3) === username && parts.at(-2) === password) {
+        return id;
+      }
+    } catch { /* fallback below when Xtream sourceItemId is authoritative */ }
   }
   const id = channel.streamRef.sourceItemId;
   return !requireDirect && /^\d+$/.test(id) ? id : undefined;
@@ -120,26 +128,39 @@ export class LiveEpgService {
     const provider = this.dependencies.provider ?? new AuthorizedRuntimeSourceContextProvider();
     try {
       return await Promise.race([stopped, this.loadAuthorized(channel, controller.signal, provider)]);
-    } catch { return { status: 'error' }; }
+    } catch { return { status: 'error', code: 'EPG_NETWORK_ERROR' }; }
     finally { clearTimeout(timer); signal.removeEventListener('abort', rejectAbort); provider.invalidate(); }
   }
 
   private async loadAuthorized(channel: LiveChannel, signal: AbortSignal, provider: RuntimeSourceContextProvider): Promise<LiveEpgResult> {
     const context = await provider.resolve({ forceRefresh: true });
-    if (signal.aborted) return { status: 'error' };
-    if (!context || context.sourceStatus !== 'ACTIVE' || !context.sourceVersion || (context.expiresAt && context.expiresAt <= Date.now())) return { status: 'unavailable', reason: 'unauthorized' };
+    if (signal.aborted) return { status: 'error', code: 'EPG_NETWORK_ERROR' };
+    if (!context) {
+      const failureCategory = provider.getLastFailure?.()?.category;
+      const localFailure = failureCategory === 'LOCAL_SOURCE_CONFIG_UNAVAILABLE'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_NOT_FOUND'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_VERSION_MISMATCH'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_PROTOCOL_MISMATCH';
+      if (localFailure) {
+        return { status: 'unavailable', reason: 'local_context', code: 'LOCAL_CONTEXT_UNAVAILABLE' };
+      }
+      return { status: 'unavailable', reason: 'unauthorized', code: 'REMOTE_AUTHORIZATION_DENIED' };
+    }
+    if (context.sourceStatus !== 'ACTIVE' || !context.sourceVersion || (context.expiresAt && context.expiresAt <= Date.now())) {
+      return { status: 'unavailable', reason: 'unauthorized', code: 'REMOTE_AUTHORIZATION_DENIED' };
+    }
     const account = await this.resolveAccount(context);
-    if (signal.aborted) return { status: 'error' };
-    if (!account) return { status: 'unavailable', reason: 'unsupported' };
+    if (signal.aborted) return { status: 'error', code: 'EPG_NETWORK_ERROR' };
+    if (!account) return { status: 'unavailable', reason: 'unsupported', code: 'EPG_UNSUPPORTED' };
     const { api, username, password, requireDirect } = account;
     const id = sourceStreamId(channel, api, username, password, requireDirect);
-    if (!id) return { status: 'unavailable', reason: 'unsupported' };
+    if (!id) return { status: 'unavailable', reason: 'unsupported', code: 'EPG_UNSUPPORTED' };
     api.searchParams.set('username', username); api.searchParams.set('password', password);
     api.searchParams.set('action', 'get_short_epg'); api.searchParams.set('stream_id', id); api.searchParams.set('limit', String(MAX_PROGRAMS));
     const payload = await boundedJson(api, context.headers, signal, this.dependencies.fetchImpl ?? fetch);
-    if (signal.aborted) return { status: 'error' };
+    if (signal.aborted) return { status: 'error', code: 'EPG_NETWORK_ERROR' };
     const programs = normalizeLiveEpg(payload);
-    return programs.length ? { status: 'ready', programs } : { status: 'unavailable', reason: 'empty' };
+    return programs.length ? { status: 'ready', programs } : { status: 'unavailable', reason: 'empty', code: 'EPG_EMPTY' };
   }
 
   private async resolveAccount(context: RuntimeSourceContext): Promise<{ api: URL; username: string; password: string; requireDirect: boolean } | undefined> {

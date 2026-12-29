@@ -43,7 +43,8 @@ import { chooseInitialLiveChannel, lastLiveChannel } from '../../playback/last-l
 import { liveChannelFingerprint } from '../../playback/last-live-channel.ts';
 import { liveFavorites, liveFavoriteScope } from '../../playback/live-favorites.ts';
 import { adjacentLiveChannel, favoriteLivePage, type FavoriteCursor } from '../../playback/live-player-navigation.ts';
-import { LiveAutoRecovery, recoverNextLiveChannel } from '../../playback/live-auto-recovery.ts';
+import { LiveAutoRecovery, MAX_CONSECUTIVE_AUTO_SWITCHES, recoverNextLiveChannel } from '../../playback/live-auto-recovery.ts';
+import { formatLivePlaybackDiagnostic } from '../../playback/live-playback-diagnostic.ts';
 import { LIVE_FAVORITES_GROUP_ID, resolveLiveFavoriteCategory, favoriteChannelPage } from '../../playback/live-favorite-category.ts';
 import { addNativeLiveActionListener, setNativeLiveControls, type NativeLiveActionEvent, type NativeLiveContext } from '../../playback/native-android-player.bridge.ts';
 import { liveEpgService, type LiveEpgResult } from '../../catalog/live/live-epg.service.ts';
@@ -106,6 +107,9 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
   const nativeWindowEpoch = useRef(0);
   const [nativeWindow, setNativeWindow] = useState<{ key: string; page: LiveChannelPage; failedOffset?: number } | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
+  const [liveDiagnostic, setLiveDiagnostic] = useState<string | null>(null);
+  const [liveDiagnosticCopied, setLiveDiagnosticCopied] = useState(false);
+  const consecutiveAutoSwitches = useRef(0);
   useEffect(() => {
     if (!liveMessage || !/^Sinal interrompido\b/i.test(liveMessage)) return;
     const timer = window.setTimeout(() => {
@@ -699,8 +703,17 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
     const current = () => !recoveryAbort.signal.aborted && previewMounted.current && !previewLeaving.current
       && previewAttemptId.current === requestId && desiredPreviewChannel.current?.id === selectedChannel.id
       && recoverySnapshot.current === liveCatalog?.snapshotId && parentalSelectionIntent.current === selectionIntent;
-    const recovery = new LiveAutoRecovery(requestId, () => {
+    const recovery = new LiveAutoRecovery(requestId, (_reason, diagnostic) => {
       if (!current() || !liveCatalog) return;
+      setLiveDiagnostic(formatLivePlaybackDiagnostic(diagnostic));
+      setLiveDiagnosticCopied(false);
+      if (consecutiveAutoSwitches.current >= MAX_CONSECUTIVE_AUTO_SWITCHES) {
+        setStreamError('LIVE_PREVIEW_PLAYBACK_FAILED');
+        setLiveMessage('Sinal interrompido após múltiplas tentativas. Selecione outro canal ou copie o diagnóstico.');
+        void cleanup(false).catch(() => {});
+        return;
+      }
+      consecutiveAutoSwitches.current += 1;
       recovering = true;
       const fullscreen = fullscreenStateRef.current;
       setStreamError('LIVE_PREVIEW_PLAYBACK_FAILED');
@@ -730,7 +743,12 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       });
     });
     cancelAutoRecovery.current = () => { recovery.cancel(); recoveryAbort.abort(); };
-    const rememberPlayingChannel = () => { if (!cancelled && liveCatalog) lastLiveChannel.remember(selectedChannel, liveCatalog); };
+    const rememberPlayingChannel = () => {
+      if (!cancelled && liveCatalog) {
+        consecutiveAutoSwitches.current = 0;
+        lastLiveChannel.remember(selectedChannel, liveCatalog);
+      }
+    };
     const closePreview = async () => {
       const id = previewIdRef.current;
       if (id) {
@@ -789,6 +807,10 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
           if (cancelled || event.requestId !== requestId) return;
           if (!event.previewId || (previewIdRef.current && event.previewId !== previewIdRef.current)) return;
           if (!recovery.error(event) && !recovering) {
+            setLiveDiagnostic(formatLivePlaybackDiagnostic(recovery.getDiagnosticSnapshot(
+              event.httpStatus === 401 || event.httpStatus === 403 ? 'ACCESS_DENIED' : 'MEDIA_ERROR',
+            )));
+            setLiveDiagnosticCopied(false);
             setStreamError(mapPreviewErrorCode(event.errorCode));
             void cleanup().catch(() => {});
           }
@@ -819,9 +841,10 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
         bootTelemetry.mark('NATIVE_PREVIEW_START_REQUESTED');
         previewAttemptId.current = requestId;
         const retainedId = previewIdRef.current;
+        const liveHeaders = { 'User-Agent': 'Xandeflix/1.0 (Android)', Accept: '*/*' };
         const result = retainedId
-          ? await updateNativeAndroidPreview({ previewId: retainedId, requestId, uri: directStreamUrl, ...bounds })
-          : await startNativeAndroidPreview({ requestId, uri: directStreamUrl, kind: 'live', liveContext: liveContextRef.current, ...bounds });
+          ? await updateNativeAndroidPreview({ previewId: retainedId, requestId, uri: directStreamUrl, headers: liveHeaders, ...bounds })
+          : await startNativeAndroidPreview({ requestId, uri: directStreamUrl, kind: 'live', headers: liveHeaders, liveContext: liveContextRef.current, ...bounds });
         if (result.success && result.previewId) previewIdRef.current = result.previewId;
         if (result.success && result.previewId) recovery.bind(result.previewId);
 
@@ -961,6 +984,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       return;
     }
     resumeFullscreen.current = isPreviewFullscreen;
+    consecutiveAutoSwitches.current = 0;
     switchingChannel.current = true;
     setSelectedChannel(channel);
     setStreamError(null);
@@ -1573,6 +1597,31 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
                       >
                         🔄 Tentar Preview
                       </button>
+                      {liveDiagnostic && (
+                        <button
+                          type="button"
+                          className="focusable-item"
+                          data-live-diagnostic-copy
+                          onClick={() => {
+                            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                              void navigator.clipboard.writeText(liveDiagnostic).then(() => setLiveDiagnosticCopied(true)).catch(() => {});
+                            }
+                          }}
+                          style={{
+                            marginTop: '0.5rem',
+                            backgroundColor: '#0f172a',
+                            color: '#cbd5e1',
+                            border: '1px solid #334155',
+                            padding: '0.35rem 0.85rem',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {liveDiagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div

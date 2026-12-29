@@ -64,6 +64,9 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
     }
 
     if (sourceResult.status !== 'SOURCE_READY' || sourceResult.sourceStatus === 'DISABLED') {
+      if (['DEVICE_NOT_AUTHORIZED', 'DEVICE_REVOKED', 'LICENSE_INVALID'].includes(sourceResult.status)) {
+        return this.failWith(PlaybackError.sourceActionRequired());
+      }
       this.invalidate();
       return undefined;
     }
@@ -122,7 +125,7 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
 
     if (
       !sourceId ||
-      !/^src_[a-z0-9]+$/.test(sourceId) ||
+      !/^(?:src|csrc)_[a-z0-9]+$/.test(sourceId) ||
       typeof sourceVersion !== 'number' ||
       !Number.isSafeInteger(sourceVersion) ||
       sourceVersion < 1 ||

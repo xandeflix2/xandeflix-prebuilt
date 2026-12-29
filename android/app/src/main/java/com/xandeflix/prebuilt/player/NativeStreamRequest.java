@@ -270,14 +270,46 @@ public final class NativeStreamRequest {
 
     /**
      * Avalia se a falha no candidato atual qualifica a tentativa do próximo candidato.
-     * Somente HTTP_BAD_STATUS ou InvalidResponseCodeException são elegíveis.
+     * PROIBIDO usar fallback para contornar HTTP 401/403, DRM, licenciamento ou restrições de acesso.
+     * Permitido apenas em HTTP 404/400/415/5xx ou erro legítimo de container/parser.
      */
     public static boolean shouldTryNextCandidate(PlaybackException error) {
-        return error != null
-                && (
-                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
-                        || findInvalidResponseCodeException(error) != null
-        );
+        if (error == null) {
+            return false;
+        }
+        // Nunca tentar contornar DRM ou erros de autorização/licença
+        if (error.errorCode >= PlaybackException.ERROR_CODE_DRM_UNSPECIFIED
+                && error.errorCode <= PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED) {
+            return false;
+        }
+        HttpDataSource.InvalidResponseCodeException httpError = findInvalidResponseCodeException(error);
+        if (httpError != null) {
+            int code = httpError.responseCode;
+            if (code == 401 || code == 403 || code == 451) {
+                return false;
+            }
+            return code == 400 || code == 404 || code == 405 || code == 415 || (code >= 500 && code <= 599);
+        }
+        if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+            // Sem código HTTP identificável: não arriscar contornar 401/403
+            return false;
+        }
+        return error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                || error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+                || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                || hasParserFormatCause(error);
+    }
+
+    private static boolean hasParserFormatCause(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            String name = current.getClass().getSimpleName();
+            if ("UnrecognizedInputFormatException".equals(name) || "ParserException".equals(name)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     public static HttpDataSource.InvalidResponseCodeException findInvalidResponseCodeException(Throwable error) {
@@ -389,26 +421,33 @@ public final class NativeStreamRequest {
                                 || "series".equals(firstSegment)
                                 || "vod".equals(firstSegment);
 
-                if (!isKnownTypedPath && isNumericStreamId(streamId)) {
+                String baseStreamId = stripNumericStreamExtension(streamId);
+
+                if (!isKnownTypedPath && isNumericStreamId(streamId) && baseStreamId != null) {
                     addUnique(
                             candidates,
-                            origin + "/live/" + username + "/" + password + "/" + streamId + ".ts" + querySuffix
+                            origin + "/live/" + username + "/" + password + "/" + baseStreamId + ".ts" + querySuffix
                     );
                     addUnique(
                             candidates,
-                            origin + "/live/" + username + "/" + password + "/" + streamId + querySuffix
+                            origin + "/live/" + username + "/" + password + "/" + baseStreamId + querySuffix
                     );
                     addUnique(
                             candidates,
-                            origin + "/" + username + "/" + password + "/" + streamId + ".ts" + querySuffix
+                            origin + "/" + username + "/" + password + "/" + baseStreamId + ".ts" + querySuffix
                     );
                 }
 
-                if ("live".equals(firstSegment) && isNumericStreamId(streamId)) {
-                    addUnique(
-                            candidates,
-                            origin + buildPathPrefix(segments) + "/" + streamId + ".ts" + querySuffix
-                    );
+                if ("live".equals(firstSegment) && isNumericStreamId(streamId) && baseStreamId != null) {
+                    String prefix = origin + buildPathPrefix(segments) + "/" + baseStreamId;
+                    if (lowerStreamId.endsWith(".m3u8")) {
+                        addUnique(candidates, prefix + ".ts" + querySuffix);
+                    } else if (lowerStreamId.endsWith(".ts")) {
+                        addUnique(candidates, prefix + ".m3u8" + querySuffix);
+                    } else {
+                        addUnique(candidates, prefix + ".ts" + querySuffix);
+                        addUnique(candidates, prefix + ".m3u8" + querySuffix);
+                    }
                 }
             }
         } catch (Exception error) {
@@ -436,9 +475,9 @@ public final class NativeStreamRequest {
         return segments;
     }
 
-    private static boolean isNumericStreamId(String streamId) {
+    private static String stripNumericStreamExtension(String streamId) {
         if (streamId == null || streamId.isEmpty()) {
-            return false;
+            return null;
         }
         String cleaned = streamId;
         int dotIdx = cleaned.indexOf('.');
@@ -446,14 +485,18 @@ public final class NativeStreamRequest {
             cleaned = cleaned.substring(0, dotIdx);
         }
         if (cleaned.isEmpty()) {
-            return false;
+            return null;
         }
         for (int i = 0; i < cleaned.length(); i++) {
             if (!Character.isDigit(cleaned.charAt(i))) {
-                return false;
+                return null;
             }
         }
-        return true;
+        return cleaned;
+    }
+
+    private static boolean isNumericStreamId(String streamId) {
+        return stripNumericStreamExtension(streamId) != null;
     }
 
     private static String buildPathPrefix(List<String> segments) {

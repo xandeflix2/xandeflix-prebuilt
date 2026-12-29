@@ -64,7 +64,7 @@ const PRIMARY_ORIGINS = new Set<SourceAuthorityOrigin>([
 ]);
 
 function validSourceId(sourceId: unknown): sourceId is string {
-  return typeof sourceId === 'string' && /^src_[a-z0-9]+$/.test(sourceId);
+  return typeof sourceId === 'string' && /^(?:src|csrc)_[a-z0-9]+$/.test(sourceId);
 }
 
 function validVersion(sourceVersion: unknown): sourceVersion is number {
