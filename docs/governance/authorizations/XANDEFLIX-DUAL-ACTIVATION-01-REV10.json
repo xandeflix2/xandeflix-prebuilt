@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01-REV10",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_REV10_FRENTES_1_AND_2",
+  "reason": "Implementar recuperacao pos-ativacao isolada e autenticada em rpc_request_device_activation para XF-3PNU-8AAS (Frente 1) e correcao definitiva de reconciliacao remota em device-activation-sync.service.ts e ActivationPage.tsx (Frente 2).",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Frente 1 recupera o APK 1.0.55 TMDB REV01 ja instalado sem recompilacao; Frente 2 fica versionada na branch feat/dual-activation-01 sem gerar APK neste gate.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_DUAL_ACTIVATION_01_REV10.md",
+  "compatibilityRisk": "LOW_SCOPED_RECOVERY_AND_CLIENT_RECONCILIATION",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/control-plane/client/device-activation-sync.service.ts": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01",
+    "src/ui/pages/ActivationPage.tsx": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-DUAL-ACTIVATION-01-REV06"
+  },
+  "changes": [
+    {
+      "path": "supabase/migrations/20261229120000_c164_rev10_scoped_post_activation_recovery.sql",
+      "before": null,
+      "after": "fa5d996561e05f2451934b85d9bab4f72c65d21c"
+    },
+    {
+      "path": "src/control-plane/client/device-activation-sync.service.ts",
+      "before": "aa37f0a9cb0bb50a58d06809b8c1a483eed4bc7d",
+      "after": "de80a59a0799635ddbb2bac8e5f8f6145d0259a3"
+    },
+    {
+      "path": "src/ui/pages/ActivationPage.tsx",
+      "before": "bf83cad5f2e7d38aab13c71f7f5cac5f8fbe0af5",
+      "after": "702c8dfc41d80e0573eff7bc707c2ee83fe344b6"
+    },
+    {
+      "path": "scripts/test-post-activation-recovery-rev10.mjs",
+      "before": null,
+      "after": "945642388c10657196a7605a49a2407746a0b292"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "4fd0176956d760744823b3afc96f8887db4fd5d0",
+      "after": "32314cae33be1f3a4ee09d75b19d48e9ed488d2b"
+    }
+  ]
+}

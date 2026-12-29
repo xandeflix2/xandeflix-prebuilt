@@ -34,6 +34,39 @@ function scheduleBackoff(stage: string): false {
   return false;
 }
 
+async function reconcileRemoteAuthorization(
+  identity: Awaited<ReturnType<typeof DeviceIdentityService.getOrCreateIdentity>>,
+  rawDeviceToken: string,
+  previousState: StoredActivationState | null,
+): Promise<StoredActivationState | null> {
+  try {
+    const metadata = await activationDeadline(() => getControlPlaneClient().resolveSource({
+      deviceId: identity.deviceId,
+      deviceAuthToken: rawDeviceToken,
+    }));
+    const { reconcileAuthorizedActivationState } = await import('../../device/authorization-reconciliation.ts');
+    const reconciled = reconcileAuthorizedActivationState({
+      identity,
+      deviceAuthToken: rawDeviceToken,
+      metadata,
+      previousState,
+    });
+    if (!reconciled) return null;
+    if (!await DeviceIdentityService.saveActivationStateVerified(reconciled)) return null;
+    getDeviceActivationService().clearPendingActivation();
+    registrationConfirmed = true;
+    registrationAttempts = 0;
+    nextRegistrationAttemptAt = 0;
+    setDiagnostic('');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('xandeflix:activation-updated', { detail: reconciled }));
+    }
+    return reconciled;
+  } catch {
+    return null;
+  }
+}
+
 export function ensurePendingDeviceActivationRequest(force = false): Promise<boolean> {
   if (isPublicConsumerWeb()) return Promise.resolve(false);
   if (!force && Date.now() < nextRegistrationAttemptAt) return Promise.resolve(false);
@@ -85,7 +118,11 @@ async function ensurePendingRequest(): Promise<boolean> {
       if (registered.success) { registrationConfirmed = true; registrationAttempts = 0; nextRegistrationAttemptAt = 0; setDiagnostic(''); return true; }
       return scheduleBackoff('Registro da chave não confirmado.');
     }
-    if (status.success && status.status === 'CANCELLED') registrationConfirmed = false;
+    if (status.success && status.status === 'CANCELLED') {
+      registrationConfirmed = false;
+      const reconciled = await reconcileRemoteAuthorization(identity, tokenInfo.rawDeviceToken, saved);
+      if (reconciled) return false;
+    }
     if (status.success && status.status !== 'CANCELLED') return scheduleBackoff('Estado da solicitação aguardando confirmação.');
   }
 
@@ -103,6 +140,10 @@ async function ensurePendingRequest(): Promise<boolean> {
     deviceLabel: identity.deviceLabel,
   });
   if (result.success && result.activationId) {
+    if (result.status === 'CONSUMED') {
+      await syncPendingDeviceActivation();
+      return false;
+    }
     const registered = await activationService.registerPermanentKey({
       activationId: result.activationId,
       deviceId: identity.deviceId,
@@ -111,6 +152,11 @@ async function ensurePendingRequest(): Promise<boolean> {
     });
     if (registered.success) { registrationConfirmed = true; registrationAttempts = 0; nextRegistrationAttemptAt = 0; setDiagnostic(''); return true; }
     return scheduleBackoff('Registro da chave não confirmado.');
+  }
+  const errCode = `${result.code || ''} ${result.message || ''}`;
+  if (errCode.includes('DEVICE_ALREADY_AUTHORIZED')) {
+    const reconciled = await reconcileRemoteAuthorization(identity, tokenInfo.rawDeviceToken, saved);
+    if (reconciled) return false;
   }
   return scheduleBackoff('Solicitação de ativação não registrada.');
 }
@@ -128,16 +174,22 @@ export function syncPendingDeviceActivation(): Promise<StoredActivationState | n
 
 async function syncPendingActivation(): Promise<StoredActivationState | null> {
   const identity = await DeviceIdentityService.getOrCreateIdentity();
+  const saved = await DeviceIdentityService.loadActivationState();
+  const tokenInfo = await getDevicePairingService().getOrCreateDeviceToken();
   const pending = getDeviceActivationService().getPendingActivation();
-  if (!pending || pending.deviceId !== identity.deviceId) return null;
+  if (!pending || pending.deviceId !== identity.deviceId) {
+    return reconcileRemoteAuthorization(identity, tokenInfo.rawDeviceToken, saved);
+  }
 
   const status = await getDeviceActivationService().checkStatus(
     pending.activationId,
     identity.deviceId,
     pending.activationStatusSecret,
   );
+  if (status.success && status.status === 'CANCELLED') {
+    return reconcileRemoteAuthorization(identity, tokenInfo.rawDeviceToken, saved);
+  }
   if (!status.success || status.status !== 'CONSUMED') return null;
-  const tokenInfo = await getDevicePairingService().getOrCreateDeviceToken();
   let mode: LicenseMode = 'SELF_SERVICE';
   try {
     const metadata = await activationDeadline(() => getControlPlaneClient().resolveSource({

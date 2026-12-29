@@ -264,7 +264,7 @@ const NativeActivationPage: React.FC<ActivationPageProps> = ({
 
       // 1. Se local estiver stale ou ausente, sincroniza se o dispositivo já estiver AUTHORIZED remotamente
       let activeState = savedState;
-      if (activeState && activeState.status !== 'AUTHORIZED') {
+      if (!activeState || activeState.status !== 'AUTHORIZED') {
         const client = getControlPlaneClient();
         try {
           const remoteMeta = await activationDeadline(() => client.resolveSource({
@@ -279,7 +279,7 @@ const NativeActivationPage: React.FC<ActivationPageProps> = ({
               previousState: savedState,
             });
             if (!reconciledState) throw new Error('LICENSE_MODE_MISSING');
-            await DeviceIdentityService.saveActivationState(reconciledState);
+            await DeviceIdentityService.saveActivationStateVerified(reconciledState);
             activeState = reconciledState;
           }
         } catch {
