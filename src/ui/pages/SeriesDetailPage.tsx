@@ -89,6 +89,12 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
   const [episodeDiagnosticCopied, setEpisodeDiagnosticCopied] = useState(false);
   const [episodesLoading, setEpisodesLoading] = useState<boolean>(() => typeof readModel.loadEpisodesForSeries === 'function');
   const [episodesFailed, setEpisodesFailed] = useState(false);
+  const [episodesErrorInfo, setEpisodesErrorInfo] = useState<{
+    message: string;
+    retryable: boolean;
+    diagnostic: string;
+  } | null>(null);
+  const [episodesDiagnosticCopied, setEpisodesDiagnosticCopied] = useState(false);
   const [episodeLoadAttempt, setEpisodeLoadAttempt] = useState(0);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(() => episodeReturn.episodeId || null);
@@ -123,6 +129,8 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
     if (typeof (readModel as any).loadEpisodesForSeries === 'function') {
       setEpisodesLoading(true);
       setEpisodesFailed(false);
+      setEpisodesErrorInfo(null);
+      setEpisodesDiagnosticCopied(false);
       observeWebSeriesDetails(() => readModel.loadEpisodesForSeries(seriesId))
         .then(() => {
           if (isMounted) {
@@ -130,8 +138,60 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
             setRefreshKey((k) => k + 1);
           }
         })
-        .catch(() => {
-          if (isMounted) { setEpisodesLoading(false); setEpisodesFailed(true); }
+        .catch((err: unknown) => {
+          if (!isMounted) return;
+          const rawCode = err instanceof Error && /^DIRECTORY_[A-Z_]+$/.test(err.message)
+            ? err.message
+            : 'SERIES_DETAILS_LOAD_FAILED';
+          const httpStatus = err && typeof err === 'object' && typeof (err as { httpStatus?: unknown }).httpStatus === 'number'
+            ? (err as { httpStatus: number }).httpStatus
+            : undefined;
+          let errorCategory = 'SERIES_DETAILS_ERROR';
+          let message = 'Não foi possível carregar os episódios desta série.';
+          let retryable = true;
+          if (rawCode === 'DIRECTORY_SOURCE_CONFIGURATION_MISMATCH') {
+            errorCategory = 'LOCAL_CONFIG_FAILURE';
+            message = 'A configuração local segura da fonte está indisponível ou desatualizada.';
+          } else if (
+            rawCode === 'DIRECTORY_SOURCE_NOT_AUTHORIZED'
+            || rawCode === 'DIRECTORY_AUTHORIZATION_UNAVAILABLE'
+            || rawCode === 'DIRECTORY_GENERATION_CHANGED'
+          ) {
+            errorCategory = 'AUTHORIZATION_FAILURE';
+            message = 'Não foi possível confirmar a autorização da fonte ativa para carregar os episódios.';
+          } else if (
+            rawCode === 'DIRECTORY_JSON_FETCH_FAILED'
+            || rawCode === 'DIRECTORY_JSON_TOO_LARGE'
+            || rawCode === 'DIRECTORY_DETAILS_BUSY'
+          ) {
+            errorCategory = 'NETWORK_ERROR';
+            message = 'Erro de rede ao consultar os episódios na fonte ativa.';
+          } else if (
+            rawCode === 'DIRECTORY_SOURCE_UNSUPPORTED'
+            || rawCode === 'DIRECTORY_JSON_INVALID'
+            || rawCode === 'DIRECTORY_DETAILS_LIMIT_EXCEEDED'
+          ) {
+            errorCategory = 'INCOMPATIBLE_RESPONSE';
+            message = 'A fonte retornou uma resposta incompatível ao consultar os episódios.';
+            retryable = false;
+          } else if (
+            rawCode === 'DIRECTORY_SERIES_DETAILS_INVALID'
+            || rawCode === 'DIRECTORY_SERIES_ID_INVALID'
+            || rawCode === 'DIRECTORY_SERIES_NOT_FOUND'
+          ) {
+            errorCategory = 'EPISODE_PARSE_FAILURE';
+            message = 'Não foi possível interpretar a lista de temporadas e episódios desta série.';
+            retryable = false;
+          }
+          const diagnostic = defaultPlaybackService.formatDiagnosticReport?.({
+            failureStage: 'SERIES_DETAILS',
+            causeCode: rawCode,
+            errorCategory,
+            ...(httpStatus !== undefined ? { httpStatus } : {}),
+          }) || `stage=SERIES_DETAILS | cause=${rawCode} | category=${errorCategory}${httpStatus !== undefined ? ` | httpStatus=${httpStatus}` : ''}`;
+          setEpisodesLoading(false);
+          setEpisodesFailed(true);
+          setEpisodesErrorInfo({ message, retryable, diagnostic });
         });
     }
     return () => {
@@ -188,6 +248,13 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
     },
     [seriesId, readModel, seasons, episodeReturn, returnFocus]
   );
+
+  const handleCopyEpisodesDiagnostic = useCallback(() => {
+    if (!episodesErrorInfo?.diagnostic) return;
+    void defaultPlaybackService.copyDiagnostic?.(episodesErrorInfo.diagnostic).then(ok => {
+      if (ok) setEpisodesDiagnosticCopied(true);
+    });
+  }, [episodesErrorInfo]);
 
   useEffect(() => {
     const page = immersive.current;
@@ -378,6 +445,9 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
             </EpisodeListPresentation>
           )}
           {!currentSeason && episodesLoading && <p className="loading-episodes" role="status" aria-live="polite"><span className="episode-loading-spinner" aria-hidden="true"/>Carregando temporadas e episódios...</p>}
+          {!currentSeason && !episodesLoading && !episodesFailed && (
+            <p className="no-episodes" role="status">Esta série não possui episódios disponíveis na fonte ativa.</p>
+          )}
         </section>
   );
 
@@ -385,6 +455,9 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
     <main ref={immersive} className="page-container detail-page series-phone-detail">
       <PhoneSeriesDetail key={seriesId} detail={detail} identity={identity} readModel={readModel}
         episodes={episodesSection} episodesLoading={episodesLoading} episodesFailed={episodesFailed}
+        episodesErrorMessage={episodesErrorInfo?.message} episodesRetryable={episodesErrorInfo?.retryable}
+        episodesDiagnostic={episodesErrorInfo?.diagnostic} episodesDiagnosticCopied={episodesDiagnosticCopied}
+        onCopyEpisodesDiagnostic={handleCopyEpisodesDiagnostic}
         selectedSeasonIndex={selectedSeasonIndex} resolving={resolvingEpisodeId !== null}
         onPlay={id => {void handlePlayEpisode(id);}} onRetryEpisodes={() => setEpisodeLoadAttempt(value => value + 1)}
         onBack={onBack} onSelectItem={onSelectItem}/>
@@ -427,7 +500,13 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
                 <span className="detail-meta-item">{detail.yearFormatted}</span>
               )}
               <span className="detail-meta-item">
-                {seasons.length} {seasons.length === 1 ? 'Temporada' : 'Temporadas'}
+                {episodesLoading
+                  ? 'Carregando temporadas…'
+                  : episodesFailed
+                    ? 'Temporadas indisponíveis'
+                    : seasons.length === 0
+                      ? 'Sem episódios disponíveis'
+                      : `${seasons.length} ${seasons.length === 1 ? 'Temporada' : 'Temporadas'}`}
               </span>
             </div>
 
@@ -464,6 +543,9 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
         </div>
         <SeriesDetailSections key={seriesId} seriesId={seriesId} identity={identity}
           readModel={readModel} episodes={episodesSection} episodesFailed={episodesFailed}
+          episodesErrorMessage={episodesErrorInfo?.message} episodesRetryable={episodesErrorInfo?.retryable}
+          episodesDiagnostic={episodesErrorInfo?.diagnostic} episodesDiagnosticCopied={episodesDiagnosticCopied}
+          onCopyEpisodesDiagnostic={handleCopyEpisodesDiagnostic}
           onRetryEpisodes={()=>setEpisodeLoadAttempt(value=>value+1)} onSelectItem={onSelectItem}/>
       </div>
     </main>

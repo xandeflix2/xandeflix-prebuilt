@@ -11,8 +11,8 @@ import {SeriesDetailSections} from './SeriesDetailSections.tsx';
 import {WatchProviders} from './WatchProviders.tsx';
 import {CastButton} from './CastButton.tsx';
 
-interface Props {detail:SeriesDetailViewModel;identity:ArtworkIdentity;readModel:CatalogReadModel;episodes:React.ReactNode;episodesLoading:boolean;episodesFailed:boolean;selectedSeasonIndex:number;resolving:boolean;onPlay:(id:string)=>void;onRetryEpisodes:()=>void;onBack:()=>void;onSelectItem?:(item:CatalogItemViewModel)=>void}
-export function PhoneSeriesDetail({detail,identity,readModel,episodes,episodesLoading,episodesFailed,selectedSeasonIndex,resolving,onPlay,onRetryEpisodes,onBack,onSelectItem}:Props){
+interface Props {detail:SeriesDetailViewModel;identity:ArtworkIdentity;readModel:CatalogReadModel;episodes:React.ReactNode;episodesLoading:boolean;episodesFailed:boolean;episodesErrorMessage?:string;episodesRetryable?:boolean;episodesDiagnostic?:string|null;episodesDiagnosticCopied?:boolean;onCopyEpisodesDiagnostic?:()=>void;selectedSeasonIndex:number;resolving:boolean;onPlay:(id:string)=>void;onRetryEpisodes:()=>void;onBack:()=>void;onSelectItem?:(item:CatalogItemViewModel)=>void}
+export function PhoneSeriesDetail({detail,identity,readModel,episodes,episodesLoading,episodesFailed,episodesErrorMessage,episodesRetryable,episodesDiagnostic,episodesDiagnosticCopied,onCopyEpisodesDiagnostic,selectedSeasonIndex,resolving,onPlay,onRetryEpisodes,onBack,onSelectItem}:Props){
   const [state,setState]=useState<{key:string;data:SeriesPresentation|null}>();
   const key=artworkIdentityKey(identity);
   const {title,year,tmdbId,posterPath,sourcePosterUri,originCountry,network,hasEpisodes}=identity;
@@ -30,7 +30,7 @@ export function PhoneSeriesDetail({detail,identity,readModel,episodes,episodesLo
   const first=selected?.episodes[0];
   const localDuration=first?.durationFormatted;
   const duration=localDuration|| (extra?.runtimeMinutes?`${extra.runtimeMinutes}min`:undefined);
-  const count=episodesLoading?extra?.episodeCount?`${extra.episodeCount} episódios (TMDB)`:'Carregando episódios…':episodesFailed?'Quantidade indisponível':`${available} ${available===1?'episódio disponível':'episódios disponíveis'}`;
+  const count=episodesLoading?extra?.episodeCount?`${extra.episodeCount} episódios (TMDB)`:'Carregando episódios…':episodesFailed?'Quantidade indisponível':available===0?'Série sem episódios disponíveis':`${available} ${available===1?'episódio disponível':'episódios disponíveis'}`;
   const genres=detail.genreLabels;
   return <>
     <div data-detail-hero tabIndex={-1} className="focusable-item series-phone-hero">
@@ -56,7 +56,7 @@ export function PhoneSeriesDetail({detail,identity,readModel,episodes,episodesLo
         <CastButton/>
       </div>
       {source && <SeriesPersonalActions key="series-personal-actions" itemId={detail.id} fingerprint={fingerprint} title={detail.title} tmdbId={extra?.tmdbId} kind="series"/>}
-      <SeriesDetailSections key="series-detail-sections" seriesId={detail.id} identity={identity} layout="grid" readModel={readModel} episodes={episodes} episodesFailed={episodesFailed} onRetryEpisodes={onRetryEpisodes} onSelectItem={onSelectItem}/>
+      <SeriesDetailSections key="series-detail-sections" seriesId={detail.id} identity={identity} layout="grid" readModel={readModel} episodes={episodes} episodesFailed={episodesFailed} episodesErrorMessage={episodesErrorMessage} episodesRetryable={episodesRetryable} episodesDiagnostic={episodesDiagnostic} episodesDiagnosticCopied={episodesDiagnosticCopied} onCopyEpisodesDiagnostic={onCopyEpisodesDiagnostic} onRetryEpisodes={onRetryEpisodes} onSelectItem={onSelectItem}/>
     </div>
   </>;
 }
