@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV08",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_GATE_REV08",
+  "reason": "Fix orphan native PlayerView lifecycle after LIVE_PREVIEW_ERROR/HTTP 403, make stopPreview idempotent for stale previews, add explicit LIVE_PREVIEW_ACCESS_DENIED UI messaging without bypass/auto-switch, add controlled media server lifecycle tests, and advance Android homologation candidate to 1.0.59 (versionCode 59).",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Gera APK candidato 1.0.59 (versionCode 59, mesma assinatura de continuidade) para homologacao fisica controlada exclusivamente no tablet XF-3PNU-8AAS.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run playback:check",
+    "npm run security:check",
+    "npm run typecheck",
+    "npm run build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_LIVE_PLAYBACK_EPG_01_REV08.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_LIVE_PREVIEW_LIFECYCLE_AND_403_MESSAGING",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "android/app/build.gradle": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+    "src/playback/live-playback-diagnostic.ts": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+    "src/ui/pages/LiveTvPage.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05"
+  },
+  "changes": [
+    {
+      "path": "android/app/build.gradle",
+      "before": "27337dcb3a1a97e6b2d3ba9d7da8a8d595399726",
+      "after": "d710c608ae364f1a6a55f254a36b9601d88092b8"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "4fbb88d8e9fcb8233ef3f3771ae09cce273e7d58",
+      "after": "a72f5ef622832b88ee921d8d0a092b86e0b27bfc"
+    },
+    {
+      "path": "scripts/test-live-lifecycle-rev08.mjs",
+      "before": null,
+      "after": "e163197c057aee127ec3ce3f6d7a6e97a8edd2d7"
+    },
+    {
+      "path": "src/playback/live-playback-diagnostic.ts",
+      "before": "a439c3e33675fd56ea94370ce47d89399adac27e",
+      "after": "2bf62157a764fa98d6955e3838f901ea8b5e9608"
+    },
+    {
+      "path": "src/ui/pages/LiveTvPage.tsx",
+      "before": "1208ea602b38c6847bbb66baaeb8f6fd7554cc0e",
+      "after": "2f64ce791bd06217db57c4c1251ccc09848620ea"
+    }
+  ]
+}
