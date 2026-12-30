@@ -381,7 +381,7 @@ await test('SQL_MIGRATION_ENFORCES_SERVICE_ROLE_ONLY_AND_FAIL_CLOSED_STUBS', asy
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.rpc_signal_managed_vault_write[\s\S]*FROM PUBLIC, anon, authenticated/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.rpc_signal_managed_vault_write[\s\S]*TO service_role/);
   assert.match(sql, /SIGNAL_INDEX_FINGERPRINT_CONFLICT/);
-  assert.match(sql, /xandeflix\.atomic_signal_write/);
+  assert.doesNotMatch(sql, /xandeflix\.atomic_signal_write/, 'Must not rely on custom GUC as authorization boundary');
   assert.doesNotMatch(sql, /rpc_signal_index_pending/, 'Must not trigger global backfill inside managed write migration');
 });
 

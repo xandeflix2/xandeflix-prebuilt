@@ -1,5 +1,5 @@
 -- =============================================================================
--- GATE XANDEFLIX-MANAGED-SIGNAL-INDEX-01 — REV01
+-- GATE XANDEFLIX-MANAGED-SIGNAL-INDEX-01 — REV02 (Hardened, Zero-GUC RBAC)
 -- Atomic MANAGED source vault + private.signal_source_index write
 --
 -- Guarantees:
@@ -7,13 +7,17 @@
 --    the AES-GCM encrypted envelope and the backend-computed HMAC-SHA256
 --    fingerprint in private.signal_source_index within a SINGLE PostgreSQL
 --    transaction.
--- 2. Untrusted authenticated clients cannot supply arbitrary fingerprints:
---    public.rpc_signal_managed_vault_write is executable ONLY by service_role
---    (trusted Edge Function runtime holding SOURCE_VAULT_KEY_V1).
--- 3. Direct authenticated calls to vault-writing RPCs fail closed with
---    SOURCE_POLICY_REQUIRED unless routed through the atomic service_role
---    boundary (xandeflix.atomic_signal_write = '1').
--- 4. Full transactional rollback on any error: zero orphan envelopes or index
+-- 2. ZERO custom GUC bypasses: private.c71_* cores are revoked from ALL roles
+--    (PUBLIC, anon, authenticated, service_role) and callable ONLY from
+--    SECURITY DEFINER functions owned by postgres.
+-- 3. public.rpc_signal_managed_vault_write is executable ONLY by service_role
+--    (trusted Edge Function runtime holding SOURCE_VAULT_KEY_V1). Untrusted
+--    clients can NEVER supply arbitrary fingerprints.
+-- 4. Manager identity, ADMIN vs MASTER scope, source/customer/license ownership
+--    and isolation between managers are enforced identically via auth.uid(),
+--    private.require_active_manager(), private.manager_check_scope(), and
+--    private.manager_scope_result().
+-- 5. Full transactional rollback on any error: zero orphan envelopes or index
 --    entries. No global backfill is triggered.
 -- =============================================================================
 
@@ -77,9 +81,8 @@ $$;
 REVOKE ALL ON FUNCTION private.signal_index_upsert_atomic(TEXT, TEXT, INTEGER, TEXT)
   FROM PUBLIC, anon, authenticated, service_role;
 
--- Move vault-writing manager RPC implementations to private.c71_* and guard
--- their public entrypoints so authenticated callers cannot bypass atomic
--- fingerprint indexing.
+-- Move vault-writing manager RPC implementations to private.c71_* (revoked from
+-- ALL roles) and lock down public entrypoints unconditionally (no GUC bypass).
 DO $$
 DECLARE
   r RECORD;
@@ -94,16 +97,32 @@ BEGIN
       AND p.proname IN (
         'rpc_manager_create_managed_source_vault',
         'rpc_manager_update_managed_source_vault',
-        'rpc_manager_replace_license_source'
+        'rpc_manager_replace_license_source',
+        'rpc_manager_save_license_edits',
+        'rpc_manager_complete_device_activation',
+        'rpc_manager_activate_device_configured'
       )
   LOOP
-    d := replace(r.definition, 'public.' || r.proname || '(', 'private.c71_' || r.proname || '(');
-    EXECUTE d;
-    SELECT p.oid::regprocedure::text
+    -- Idempotent guard: do not overwrite private.c71_* if already migrated
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_proc p2
+      JOIN pg_namespace n2 ON n2.oid = p2.pronamespace
+      WHERE n2.nspname = 'private' AND p2.proname = 'c71_' || r.proname
+    ) THEN
+      d := replace(r.definition, 'public.' || r.proname || '(', 'private.c71_' || r.proname || '(');
+      IF r.proname = 'rpc_manager_save_license_edits' THEN
+        d := replace(d, 'public.rpc_manager_replace_license_source(', 'private.c71_rpc_manager_replace_license_source(');
+      ELSIF r.proname = 'rpc_manager_activate_device_configured' THEN
+        d := replace(d, 'public.rpc_manager_complete_device_activation(', 'private.c71_rpc_manager_complete_device_activation(');
+      END IF;
+      EXECUTE d;
+    END IF;
+
+    SELECT p2.oid::regprocedure::text
     INTO v_priv_sig
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'private' AND p.proname = 'c71_' || r.proname;
+    FROM pg_proc p2
+    JOIN pg_namespace n2 ON n2.oid = p2.pronamespace
+    WHERE n2.nspname = 'private' AND p2.proname = 'c71_' || r.proname;
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role', v_priv_sig);
 
     IF r.proname = 'rpc_manager_create_managed_source_vault' THEN
@@ -112,12 +131,7 @@ BEGIN
         p_ciphertext TEXT, p_nonce TEXT, p_auth_tag TEXT, p_key_version TEXT
       ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
       BEGIN
-        IF current_setting('xandeflix.atomic_signal_write', true) IS DISTINCT FROM '1' THEN
-          RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
-        END IF;
-        RETURN private.c71_rpc_manager_create_managed_source_vault(
-          p_source_id, p_name, p_source_type, p_ciphertext, p_nonce, p_auth_tag, p_key_version
-        );
+        RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
       END;
       $fn$;
     ELSIF r.proname = 'rpc_manager_update_managed_source_vault' THEN
@@ -126,13 +140,7 @@ BEGIN
         p_ciphertext TEXT, p_nonce TEXT, p_auth_tag TEXT, p_key_version TEXT
       ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
       BEGIN
-        IF current_setting('xandeflix.atomic_signal_write', true) IS DISTINCT FROM '1' THEN
-          RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
-        END IF;
-        RETURN private.c71_rpc_manager_update_managed_source_vault(
-          p_source_id, p_expected_source_version, p_name, p_source_type,
-          p_ciphertext, p_nonce, p_auth_tag, p_key_version
-        );
+        RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
       END;
       $fn$;
     ELSIF r.proname = 'rpc_manager_replace_license_source' THEN
@@ -141,37 +149,58 @@ BEGIN
         p_protocol TEXT, p_ciphertext TEXT, p_nonce TEXT, p_auth_tag TEXT, p_key_version TEXT
       ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
       BEGIN
-        IF current_setting('xandeflix.atomic_signal_write', true) IS DISTINCT FROM '1' THEN
+        RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
+      END;
+      $fn$;
+    ELSIF r.proname = 'rpc_manager_save_license_edits' THEN
+      CREATE OR REPLACE FUNCTION public.rpc_manager_save_license_edits(
+        p_license_id UUID, p_expected_snapshot TEXT, p_changes JSONB
+      ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+      BEGIN
+        IF p_changes IS NOT NULL AND jsonb_typeof(p_changes) = 'object' AND (p_changes ? 'source') THEN
           RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
         END IF;
-        RETURN private.c71_rpc_manager_replace_license_source(
-          p_license_id, p_expected_sources, p_source_id, p_name,
-          p_protocol, p_ciphertext, p_nonce, p_auth_tag, p_key_version
+        RETURN private.c71_rpc_manager_save_license_edits(p_license_id, p_expected_snapshot, p_changes);
+      END;
+      $fn$;
+    ELSIF r.proname = 'rpc_manager_complete_device_activation' THEN
+      CREATE OR REPLACE FUNCTION public.rpc_manager_complete_device_activation(
+        p_display_code TEXT, p_activation_key_hash TEXT, p_license_id UUID,
+        p_source_id TEXT, p_source_type TEXT, p_display_name TEXT,
+        p_ciphertext TEXT, p_nonce TEXT, p_auth_tag TEXT, p_key_version TEXT DEFAULT 'v1',
+        p_customer_id UUID DEFAULT NULL, p_flow_mode TEXT DEFAULT 'NEW_CUSTOMER',
+        p_new_customer_name TEXT DEFAULT NULL, p_existing_display_code TEXT DEFAULT NULL
+      ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+      BEGIN
+        IF nullif(coalesce(p_ciphertext, ''), '') IS NOT NULL THEN
+          RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
+        END IF;
+        RETURN private.c71_rpc_manager_complete_device_activation(
+          p_display_code, p_activation_key_hash, p_license_id,
+          p_source_id, p_source_type, p_display_name,
+          p_ciphertext, p_nonce, p_auth_tag, p_key_version,
+          p_customer_id, p_flow_mode, p_new_customer_name, p_existing_display_code
+        );
+      END;
+      $fn$;
+    ELSIF r.proname = 'rpc_manager_activate_device_configured' THEN
+      CREATE OR REPLACE FUNCTION public.rpc_manager_activate_device_configured(
+        p_activation JSONB, p_device_label TEXT, p_max_devices INTEGER,
+        p_max_sessions INTEGER, p_device_role TEXT, p_primary_display_code TEXT DEFAULT NULL
+      ) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+      BEGIN
+        IF p_activation IS NOT NULL AND jsonb_typeof(p_activation) = 'object'
+           AND nullif(coalesce(p_activation->>'p_ciphertext', ''), '') IS NOT NULL THEN
+          RAISE EXCEPTION 'SOURCE_POLICY_REQUIRED' USING ERRCODE = '42501';
+        END IF;
+        RETURN private.c71_rpc_manager_activate_device_configured(
+          p_activation, p_device_label, p_max_devices,
+          p_max_sessions, p_device_role, p_primary_display_code
         );
       END;
       $fn$;
     END IF;
   END LOOP;
-END;
-$$;
-
--- Guard rpc_manager_complete_device_activation when it writes a new vault
--- envelope (p_ciphertext IS NOT NULL). EXISTING_CUSTOMER reuse (p_ciphertext
--- IS NULL) continues to work without requiring a new fingerprint.
-DO $$
-DECLARE
-  d TEXT;
-  marker TEXT := 'v_user := private.require_active_manager();';
-BEGIN
-  SELECT pg_get_functiondef('private.manager_check_scope(text,jsonb)'::regprocedure) INTO d;
-  IF position('xandeflix.atomic_signal_write' IN d) = 0 THEN
-    d := replace(
-      d,
-      marker,
-      marker || E'\n    IF p_operation = ''rpc_manager_complete_device_activation'' AND nullif(coalesce(p_args->>''p_ciphertext'', ''''), '''') IS NOT NULL AND current_setting(''xandeflix.atomic_signal_write'', true) IS DISTINCT FROM ''1'' THEN\n      RAISE EXCEPTION ''SOURCE_POLICY_REQUIRED'' USING ERRCODE = ''42501'';\n    END IF;'
-    );
-    EXECUTE d;
-  END IF;
 END;
 $$;
 
@@ -214,10 +243,11 @@ BEGIN
   -- Global serialization across all signal-policy and managed vault writes.
   PERFORM pg_advisory_xact_lock(hashtextextended('signal-policy-write', 0));
 
-  -- Bind manager identity and atomic-write capability strictly to this transaction.
+  -- Bind authenticated manager identity strictly to this transaction so
+  -- auth.uid(), manager_is_master(), manager_check_scope(), manager_can_*()
+  -- and manager_scope_result() enforce exact ADMIN/MASTER isolation.
   PERFORM set_config('request.jwt.claim.sub', p_manager_id::text, true);
   PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', p_manager_id, 'role', 'authenticated')::text, true);
-  PERFORM set_config('xandeflix.atomic_signal_write', '1', true);
 
   IF p_operation = 'CREATE_MANAGED_SOURCE_WITH_CONFIG' THEN
     v_result := private.c71_rpc_manager_create_managed_source_vault(
@@ -269,7 +299,7 @@ BEGIN
     RETURN v_result;
 
   ELSIF p_operation = 'SAVE_LICENSE_EDITS' THEN
-    v_result := public.rpc_manager_save_license_edits(
+    v_result := private.c71_rpc_manager_save_license_edits(
       (p_payload->>'p_license_id')::uuid,
       p_payload->>'p_expected_snapshot',
       p_payload->'p_changes'
@@ -288,7 +318,7 @@ BEGIN
       RAISE EXCEPTION 'INVALID_REQUEST' USING ERRCODE = '22023';
     END IF;
     IF coalesce((p_payload->>'configured')::boolean, false) THEN
-      v_result := public.rpc_manager_activate_device_configured(
+      v_result := private.c71_rpc_manager_activate_device_configured(
         v_activation,
         p_payload->>'p_device_label',
         (p_payload->>'p_max_devices')::integer,
@@ -297,7 +327,7 @@ BEGIN
         p_payload->>'p_primary_display_code'
       );
     ELSE
-      v_result := public.rpc_manager_complete_device_activation(
+      v_result := private.c71_rpc_manager_complete_device_activation(
         v_activation->>'p_display_code',
         v_activation->>'p_activation_key_hash',
         nullif(v_activation->>'p_license_id', '')::uuid,
