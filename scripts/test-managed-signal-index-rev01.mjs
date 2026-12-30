@@ -374,15 +374,20 @@ await test('ADMIN_ACTIVATION_NEW_CUSTOMER_INDEXES_ATOMICALLY_AND_EXISTING_REUSES
 });
 
 await test('SQL_MIGRATION_ENFORCES_SERVICE_ROLE_ONLY_AND_FAIL_CLOSED_STUBS', async () => {
-  const sql = fs.readFileSync('supabase/migrations/20261230110000_c11_atomic_managed_signal_index.sql', 'utf8');
+  const sql = fs.readFileSync('supabase/migrations/20261230151953_c11_atomic_managed_signal_index.sql', 'utf8');
   assert.match(sql, /CREATE OR REPLACE FUNCTION private\.signal_index_upsert_atomic/);
   assert.match(sql, /CREATE OR REPLACE FUNCTION public\.rpc_signal_managed_vault_write/);
   assert.match(sql, /pg_advisory_xact_lock\(hashtextextended\('signal-policy-write', 0\)\)/);
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.rpc_signal_managed_vault_write[\s\S]*FROM PUBLIC, anon, authenticated/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.rpc_signal_managed_vault_write[\s\S]*TO service_role/);
   assert.match(sql, /SIGNAL_INDEX_FINGERPRINT_CONFLICT/);
+  assert.match(sql, /p_license_id UUID DEFAULT NULL/, 'Must preserve PG 17.6 DEFAULT NULL signature');
   assert.doesNotMatch(sql, /xandeflix\.atomic_signal_write/, 'Must not rely on custom GUC as authorization boundary');
   assert.doesNotMatch(sql, /rpc_signal_index_pending/, 'Must not trigger global backfill inside managed write migration');
+
+  const stubSql = fs.readFileSync('supabase/migrations/20261230110000_c11_atomic_managed_signal_index.sql', 'utf8');
+  assert.match(stubSql, /20261230151953_c11_atomic_managed_signal_index\.sql/);
+  assert.doesNotMatch(stubSql, /CREATE OR REPLACE FUNCTION/, 'Superseded 20261230110000 stub must be a safe no-op');
 });
 
 console.log(`MANAGED_SIGNAL_INDEX_REV01_TESTS=${passed}/7_PASS`);

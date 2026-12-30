@@ -1,6 +1,7 @@
 -- =============================================================================
 -- ROLLBACK SCRIPT (NOT AN AUTO-APPLIED MIGRATION)
--- Reverts 20261230110000_c11_atomic_managed_signal_index.sql cleanly while
+-- Reverts 20261230151953_c11_atomic_managed_signal_index.sql (reconciled from
+-- planned 20261230110000_c11_atomic_managed_signal_index.sql) cleanly while
 -- preserving 100% of legitimate managed_sources, vaults, customer_sources,
 -- and private.signal_source_index records created before rollback.
 -- =============================================================================
