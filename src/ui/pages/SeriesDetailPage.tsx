@@ -85,6 +85,8 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
   const [returnFocus] = useState(() => ({ onMount: Boolean(episodeReturn.pendingFocus), wasAway: false }));
   const [resolvingEpisodeId, setResolvingEpisodeId] = useState<string | null>(null);
     const [episodeStatusNotice, setEpisodeStatusNotice] = useState<string | null>(null);
+  const [episodeDiagnostic, setEpisodeDiagnostic] = useState<string | null>(null);
+  const [episodeDiagnosticCopied, setEpisodeDiagnosticCopied] = useState(false);
   const [episodesLoading, setEpisodesLoading] = useState<boolean>(() => typeof readModel.loadEpisodesForSeries === 'function');
   const [episodesFailed, setEpisodesFailed] = useState(false);
   const [episodeLoadAttempt, setEpisodeLoadAttempt] = useState(0);
@@ -149,6 +151,8 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
       setSelectedEpisodeId(episodeId);
       setResolvingEpisodeId(episodeId);
       setEpisodeStatusNotice(null);
+      setEpisodeDiagnostic(null);
+      setEpisodeDiagnosticCopied(false);
 
       try {
         const result = await defaultPlaybackService.playEpisode(seriesId, episodeId, readModel);
@@ -160,10 +164,23 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
         } else {
           episodeReturn.pendingFocus = false;
           setEpisodeStatusNotice(result.errorMessage || 'Falha ao iniciar player nativo.');
+          setEpisodeDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
+            failureStage: 'VOD_SERIES',
+            causeCode: result.errorCode || 'NATIVE_PLAYER_ERROR',
+            errorCategory: result.errorCode || 'PLAYER_INIT_FAILED',
+          }) ?? null);
         }
       } catch (err: unknown) {
+        const category = typeof (err as { category?: unknown })?.category === 'string'
+          ? String((err as { category: string }).category)
+          : 'RESOLUTION_FAILED';
         episodeReturn.pendingFocus = false;
         setEpisodeStatusNotice(err instanceof Error ? err.message : 'Falha na resolução de stream.');
+        setEpisodeDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
+          failureStage: 'VOD_SERIES',
+          causeCode: category,
+          errorCategory: category,
+        }) ?? null);
       } finally {
         episodeReturn.launchPending = false;
         setResolvingEpisodeId(null);
@@ -265,6 +282,19 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
           {episodeStatusNotice && (
             <div className="series-playback-status-banner">
               <p className="playback-status-notice notice-info">{episodeStatusNotice}</p>
+              {episodeDiagnostic && (
+                <button
+                  type="button"
+                  className="focusable-item btn-secondary"
+                  onClick={() => {
+                    void defaultPlaybackService.copyDiagnostic?.(episodeDiagnostic).then(ok => {
+                      if (ok) setEpisodeDiagnosticCopied(true);
+                    });
+                  }}
+                >
+                  {episodeDiagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                </button>
+              )}
             </div>
           )}
 

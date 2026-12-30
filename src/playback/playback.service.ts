@@ -18,6 +18,7 @@ import type {
   ResolvedPlaybackRequest,
 } from './playback.types.ts';
 import { PlaybackError } from './playback-errors.ts';
+import { copyDiagnosticText, formatPlaybackFailureDiagnostic } from './live-playback-diagnostic.ts';
 import { type RuntimeSourceContext } from './source-runtime-context.ts';
 import { type StreamResolver } from './stream-resolver.interface.ts';
 import { DirectStreamResolver } from './direct-stream-resolver.ts';
@@ -470,6 +471,29 @@ export class PlaybackService {
     } catch {
       // Enriquecimento assíncrono nunca pode interromper a reprodução ativa.
     }
+  }
+
+  getLastSourceDiagnostic() {
+    return this.contextProvider?.getLastDiagnostic?.();
+  }
+
+  formatDiagnosticReport(params: {
+    failureStage: string;
+    causeCode: string;
+    errorCategory: string;
+  }): string {
+    const srcDiag = this.getLastSourceDiagnostic();
+    return formatPlaybackFailureDiagnostic({
+      failureStage: params.failureStage,
+      causeCode: srcDiag?.reason || params.causeCode,
+      errorCategory: params.errorCategory,
+      localSourceVersion: srcDiag?.localSourceVersion,
+      remoteSourceVersion: srcDiag?.remoteSourceVersion,
+    });
+  }
+
+  copyDiagnostic(report: string): Promise<boolean> {
+    return copyDiagnosticText(report);
   }
 
   /**

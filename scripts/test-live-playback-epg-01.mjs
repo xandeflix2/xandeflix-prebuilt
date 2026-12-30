@@ -34,13 +34,25 @@ function loadTsModule(relPath, mocks = {}) {
 class MockPlaybackError extends Error {
   constructor(category) { super(category); this.category = category; }
   static localSourceConfigUnavailable() { return new MockPlaybackError('LOCAL_SOURCE_CONFIG_UNAVAILABLE'); }
+  static localSourceConfigNotFound() { return new MockPlaybackError('LOCAL_SOURCE_CONFIG_NOT_FOUND'); }
   static sourceActionRequired() { return new MockPlaybackError('SOURCE_ACTION_REQUIRED'); }
+  static sourceContextUnavailable() { return new MockPlaybackError('SOURCE_CONTEXT_UNAVAILABLE'); }
+  static licenseAccessDenied() { return new MockPlaybackError('LICENSE_ACCESS_DENIED'); }
   static localSourceConfigVersionMismatch() { return new MockPlaybackError('LOCAL_SOURCE_CONFIG_VERSION_MISMATCH'); }
   static localSourceConfigProtocolMismatch() { return new MockPlaybackError('LOCAL_SOURCE_CONFIG_PROTOCOL_MISMATCH'); }
 }
 
 const { AuthorizedRuntimeSourceContextProvider } = loadTsModule('src/playback/runtime-source-context-provider.ts', {
   '../control-plane/client/authorized-source-resolver.ts': { AuthorizedSourceResolver: {} },
+  '../device/device-identity.service.ts': {
+    DeviceIdentityService: {
+      getOrCreateIdentity: async () => ({ deviceId: 'dev_test' }),
+      loadActivationState: async () => null,
+    },
+  },
+  '../security/device-source-delivery-dispatcher.ts': {
+    getDeviceSourceDeliveryDispatcher: () => undefined,
+  },
   '../security/local-secure-source-store.ts': {
     LocalSecureSourceStore: class {},
     LocalSecureSourceStoreError: class extends Error {},
@@ -51,6 +63,9 @@ const { AuthorizedRuntimeSourceContextProvider } = loadTsModule('src/playback/ru
 
 const { LiveEpgService } = loadTsModule('src/catalog/live/live-epg.service.ts', {
   '../../playback/runtime-source-context-provider.ts': { AuthorizedRuntimeSourceContextProvider },
+  '../../playback/live-playback-diagnostic.ts': {
+    formatPlaybackFailureDiagnostic: () => 'XANDEFLIX_LIVE_DIAGNOSTIC_V1',
+  },
   '../../security/local-secure-source-store.ts': {
     LocalSecureSourceStore: class {},
     validateLocalSecureSourceRecord: () => {},
@@ -207,7 +222,8 @@ await test('EPG_M3U_COMPATIBLE_AND_DIAGNOSTIC_SEPARATION', async () => {
     new AbortController().signal,
   );
   assert.equal(deniedRes.status, 'unavailable');
-  assert.equal(deniedRes.code, 'REMOTE_AUTHORIZATION_DENIED');
+  assert.equal(deniedRes.reason, 'license_invalid');
+  assert.equal(deniedRes.code, 'LICENSE_INVALID');
 
   // EPG_EMPTY
   const emptyRes = await new LiveEpgService({

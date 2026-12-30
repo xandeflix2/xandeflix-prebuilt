@@ -61,6 +61,8 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
   const [isResolving, setIsResolving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusKind, setStatusKind] = useState<'info' | 'error' | null>(null);
+  const [playbackDiagnostic, setPlaybackDiagnostic] = useState<string | null>(null);
+  const [diagnosticCopied, setDiagnosticCopied] = useState(false);
   useDetailInitialFocus(immersive,movieId,Boolean(detail));
 
   useEffect(() => {
@@ -84,6 +86,8 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
     setIsResolving(true);
     setStatusKind('info');
     setStatusMessage(null);
+    setPlaybackDiagnostic(null);
+    setDiagnosticCopied(false);
 
     try {
       const result = await defaultPlaybackService.playMovie(movieId, readModel);
@@ -96,14 +100,34 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
       } else {
         setStatusKind('error');
         setStatusMessage(result.errorMessage || 'Falha ao iniciar player nativo.');
+        setPlaybackDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
+          failureStage: 'VOD_MOVIE',
+          causeCode: result.errorCode || 'NATIVE_PLAYER_ERROR',
+          errorCategory: result.errorCode || 'PLAYER_INIT_FAILED',
+        }) ?? null);
       }
     } catch (err: unknown) {
+      const category = typeof (err as { category?: unknown })?.category === 'string'
+        ? String((err as { category: string }).category)
+        : 'RESOLUTION_FAILED';
       setStatusKind('error');
       setStatusMessage(err instanceof Error ? err.message : 'Falha na resolução de stream.');
+      setPlaybackDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
+        failureStage: 'VOD_MOVIE',
+        causeCode: category,
+        errorCategory: category,
+      }) ?? null);
     } finally {
       setIsResolving(false);
     }
   }, [movieId, readModel]);
+
+  const handleCopyDiagnostic = useCallback(() => {
+    if (!playbackDiagnostic) return;
+    void defaultPlaybackService.copyDiagnostic?.(playbackDiagnostic).then(ok => {
+      if (ok) setDiagnosticCopied(true);
+    });
+  }, [playbackDiagnostic]);
 
   if (!detail && detailLoading) {
     return <main ref={immersive} className="page-container detail-page"><p>Carregando detalhes do filme...</p></main>;
@@ -128,6 +152,7 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
     <main ref={immersive} className="page-container detail-page series-phone-detail movie-phone-detail">
       <PhoneMovieDetail key={movieId} detail={detail} identity={identity} readModel={readModel}
         resolving={isResolving} statusMessage={statusMessage} statusKind={statusKind}
+        diagnosticReport={playbackDiagnostic} diagnosticCopied={diagnosticCopied} onCopyDiagnostic={handleCopyDiagnostic}
         onPlay={() => { void handlePlayMovie(); }} onBack={onBack} onSelectItem={onSelectItem}/>
     </main>
   );
@@ -210,6 +235,16 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
                   <p className={`playback-status-notice ${statusKind === 'error' ? 'notice-error' : 'notice-info'}`}>
                     {statusMessage}
                   </p>
+                )}
+                {statusKind === 'error' && playbackDiagnostic && (
+                  <button
+                    type="button"
+                    className="focusable-item btn-secondary"
+                    onClick={handleCopyDiagnostic}
+                    style={{ marginTop: '0.5rem' }}
+                  >
+                    {diagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                  </button>
                 )}
               </div>
 

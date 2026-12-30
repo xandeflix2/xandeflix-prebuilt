@@ -46,35 +46,35 @@ export class PlaybackError extends Error {
   static sourceActionRequired(): PlaybackError {
     return new PlaybackError(
       'SOURCE_ACTION_REQUIRED',
-      'A configuraÃ§Ã£o local da fonte requer provisionamento.',
+      'A configuração local da fonte requer provisionamento.',
     );
   }
 
   static localSourceConfigNotFound(): PlaybackError {
     return new PlaybackError(
       'LOCAL_SOURCE_CONFIG_NOT_FOUND',
-      'A configuraÃ§Ã£o local da fonte nÃ£o foi encontrada.',
+      'A configuração local da fonte não foi encontrada.',
     );
   }
 
   static localSourceConfigUnavailable(): PlaybackError {
     return new PlaybackError(
       'LOCAL_SOURCE_CONFIG_UNAVAILABLE',
-      'A configuraÃ§Ã£o local segura estÃ¡ indisponÃ­vel.',
+      'A configuração local segura está indisponível.',
     );
   }
 
   static localSourceConfigVersionMismatch(): PlaybackError {
     return new PlaybackError(
       'LOCAL_SOURCE_CONFIG_VERSION_MISMATCH',
-      'A versÃ£o local da configuraÃ§Ã£o diverge da autorizaÃ§Ã£o remota.',
+      'A versão local da configuração diverge da autorização remota.',
     );
   }
 
   static localSourceConfigProtocolMismatch(): PlaybackError {
     return new PlaybackError(
       'LOCAL_SOURCE_CONFIG_PROTOCOL_MISMATCH',
-      'O protocolo local da configuraÃ§Ã£o diverge da autorizaÃ§Ã£o remota.',
+      'O protocolo local da configuração diverge da autorização remota.',
     );
   }
 

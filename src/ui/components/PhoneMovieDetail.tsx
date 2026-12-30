@@ -17,13 +17,16 @@ interface Props {
   resolving: boolean;
   statusMessage: string | null;
   statusKind: 'info' | 'error' | null;
+  diagnosticReport?: string | null;
+  diagnosticCopied?: boolean;
+  onCopyDiagnostic?: () => void;
   onPlay: () => void;
   onBack: () => void;
   onSelectItem?: (item: CatalogItemViewModel) => void;
 }
 
 /** Phone presentation only. Playback and source resolution stay in the page. */
-export function PhoneMovieDetail({ detail, identity, readModel, resolving, statusMessage, statusKind, onPlay, onBack, onSelectItem }: Props): React.ReactElement {
+export function PhoneMovieDetail({ detail, identity, readModel, resolving, statusMessage, statusKind, diagnosticReport, diagnosticCopied, onCopyDiagnostic, onPlay, onBack, onSelectItem }: Props): React.ReactElement {
   const [state, setState] = useState<{ key: string; data: MoviePresentation | null }>();
   const key = artworkIdentityKey(identity);
   const { title, year, tmdbId, posterPath, sourcePosterUri } = identity;
@@ -67,6 +70,11 @@ export function PhoneMovieDetail({ detail, identity, readModel, resolving, statu
         <CastButton/>
       </div>
       {statusMessage && <p role="status" aria-live="polite" className={`playback-status-notice ${statusKind === 'error' ? 'notice-error' : 'notice-info'}`}>{statusMessage}</p>}
+      {statusKind === 'error' && diagnosticReport && onCopyDiagnostic && (
+        <button type="button" className="focusable-item btn-secondary" onClick={onCopyDiagnostic}>
+          {diagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+        </button>
+      )}
       {source && <SeriesPersonalActions key="movie-personal-actions" kind="movie" itemId={detail.id} fingerprint={watchFingerprint('movie', source)} title={detail.title} tmdbId={extra?.tmdbId}/>}
       <SeriesDetailSections key="movie-detail-sections" kind="movie" seriesId={detail.id} identity={identity} layout="grid" readModel={readModel} onSelectItem={onSelectItem}/>
     </div>
