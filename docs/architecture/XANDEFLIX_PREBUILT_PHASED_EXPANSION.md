@@ -1715,3 +1715,13 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "f77b40b27bef44c13c1665122d6b48146e696f28"
 }
 ```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+  "path": "docs/governance/authorizations/XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07.json",
+  "hash": "b6dd45e43b86195db105d2990989e45a30cec7ab"
+}
+```

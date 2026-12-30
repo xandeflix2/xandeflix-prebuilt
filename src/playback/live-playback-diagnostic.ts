@@ -1,4 +1,4 @@
-export const APP_RUNTIME_VERSION = '1.0.57';
+export const APP_RUNTIME_VERSION = '1.0.58';
 
 export interface LivePlaybackDiagnosticSnapshot {
   correlationId: string;

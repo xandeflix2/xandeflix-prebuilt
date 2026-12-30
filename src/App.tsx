@@ -132,6 +132,8 @@ export default function App(): React.JSX.Element {
   const sourceRefreshView = useRef(routeState.current.view);
   sourceRefreshView.current = routeState.current.view;
   const [authorizationGate, setAuthorizationGate] = useState<'CHECKING' | 'UNAUTHORIZED' | 'AUTHORIZED'>('CHECKING');
+  const authorizationGateRef = useRef(authorizationGate);
+  authorizationGateRef.current = authorizationGate;
   const routeStateRef = useRef(routeState);
   routeStateRef.current = routeState;
   const catalogSnapshotRef = useRef(activeCatalog?.metadata.snapshotId);
@@ -160,7 +162,10 @@ export default function App(): React.JSX.Element {
     const handleActivationUpdated = () => {
       if (disposed) return;
       activationUpdated = true;
-      if (Capacitor.isNativePlatform()) {
+      const wasAuthorized = authorizationGateRef.current === 'AUTHORIZED';
+      const currentView = routeStateRef.current.current.view;
+      const shouldRedirectToHome = !wasAuthorized || currentView === 'activation';
+      if (Capacitor.isNativePlatform() && shouldRedirectToHome) {
         ++navigationIntentRef.current;
         setRouteState({ current: { view: 'home' }, history: [] });
         try {
@@ -168,12 +173,28 @@ export default function App(): React.JSX.Element {
         } catch { /* Route state still owns the return from activation. */ }
         void Browser.close().catch(() => { /* Loading also works after manual browser return. */ });
       }
-      setAuthorizationGate('AUTHORIZED');
+      if (!wasAuthorized) {
+        setAuthorizationGate('AUTHORIZED');
+      }
+    };
+    const handleAuthorizationRevoked = () => {
+      if (disposed) return;
+      activationUpdated = true;
+      const prepareLeave = routeStateRef.current.current.view === 'live' ? beforeLiveLeaveRef.current : null;
+      if (prepareLeave) {
+        void prepareLeave().catch(() => undefined);
+      }
+      void import('./control-plane/client/playback-session.service.ts')
+        .then(mod => mod.getAuthorizedPlaybackSessionGuard().releaseSession('LICENSE_REVOKED'))
+        .catch(() => undefined);
+      setAuthorizationGate('UNAUTHORIZED');
     };
     window.addEventListener('xandeflix:activation-updated', handleActivationUpdated);
+    window.addEventListener('xandeflix:authorization-revoked', handleAuthorizationRevoked);
     return () => {
       disposed = true;
       window.removeEventListener('xandeflix:activation-updated', handleActivationUpdated);
+      window.removeEventListener('xandeflix:authorization-revoked', handleAuthorizationRevoked);
     };
   }, []);
 

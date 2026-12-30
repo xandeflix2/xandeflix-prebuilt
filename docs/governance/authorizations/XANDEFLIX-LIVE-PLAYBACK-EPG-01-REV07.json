@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_GATE_REV07",
+  "reason": "Make AUTHORIZED activation reconciliation idempotent in device-activation-sync.service.ts, prevent redundant xandeflix:activation-updated route resets in App.tsx, add revocation event handling with C9 session release, add 120s behavioral navigation stability tests, and advance Android homologation candidate to 1.0.58 (versionCode 58).",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Gera APK candidato 1.0.58 (versionCode 58, mesma assinatura de continuidade) para homologacao fisica controlada exclusivamente no tablet XF-3PNU-8AAS.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run playback:check",
+    "npm run security:check",
+    "npm run typecheck",
+    "npm run build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_LIVE_PLAYBACK_EPG_01_REV07.md",
+  "compatibilityRisk": "LOW_SCOPED_TO_ACTIVATION_SYNC_IDEMPOTENCY_AND_NAVIGATION_STABILITY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "android/app/build.gradle": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "src/App.tsx": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01",
+    "src/control-plane/client/device-activation-sync.service.ts": "XANDEFLIX-DUAL-ACTIVATION-01-REV10",
+    "src/playback/live-playback-diagnostic.ts": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05"
+  },
+  "changes": [
+    {
+      "path": "android/app/build.gradle",
+      "before": "16352f5323a4bbe18d7eb4f63fa174c7614f36b4",
+      "after": "27337dcb3a1a97e6b2d3ba9d7da8a8d595399726"
+    },
+    {
+      "path": "scripts/test-activation-navigation-stability-rev07.mjs",
+      "before": null,
+      "after": "a143859c2090dc44fb0459105353328aa8395eb0"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "f8d3a45520935a36e21fc0d11eb717891927242e",
+      "after": "4fbb88d8e9fcb8233ef3f3771ae09cce273e7d58"
+    },
+    {
+      "path": "src/App.tsx",
+      "before": "786d4b92a384dbe1e89ec0c66385e6cdb7a6313d",
+      "after": "5d168da9175aea552411709f05639ee2bee6d561"
+    },
+    {
+      "path": "src/control-plane/client/device-activation-sync.service.ts",
+      "before": "de80a59a0799635ddbb2bac8e5f8f6145d0259a3",
+      "after": "2445bbb41d11c36e6813c4dbc7648f0690cc446d"
+    },
+    {
+      "path": "src/playback/live-playback-diagnostic.ts",
+      "before": "855c3911b18b07b22847528a8a089d211fa9f4cf",
+      "after": "a439c3e33675fd56ea94370ce47d89399adac27e"
+    }
+  ]
+}

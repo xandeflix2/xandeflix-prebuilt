@@ -34,6 +34,28 @@ function scheduleBackoff(stage: string): false {
   return false;
 }
 
+const REVOKED_REMOTE_STATUSES = new Set(['DEVICE_REVOKED', 'LICENSE_INVALID', 'DEVICE_NOT_AUTHORIZED']);
+const INVALID_LICENSE_STATUSES = new Set(['REVOKED', 'EXPIRED', 'SUSPENDED']);
+
+export function isSameAuthorizedActivationState(
+  previousState: StoredActivationState | null | undefined,
+  nextState: StoredActivationState,
+): boolean {
+  if (!previousState || previousState.status !== 'AUTHORIZED' || nextState.status !== 'AUTHORIZED') {
+    return false;
+  }
+  return (
+    previousState.deviceId === nextState.deviceId &&
+    previousState.displayCode === nextState.displayCode &&
+    previousState.deviceType === nextState.deviceType &&
+    previousState.deviceLabel === nextState.deviceLabel &&
+    previousState.licenseMode === nextState.licenseMode &&
+    (previousState.licenseId ?? undefined) === (nextState.licenseId ?? undefined) &&
+    (previousState.licenseStatus ?? undefined) === (nextState.licenseStatus ?? undefined) &&
+    previousState.deviceAuthToken === nextState.deviceAuthToken
+  );
+}
+
 async function reconcileRemoteAuthorization(
   identity: Awaited<ReturnType<typeof DeviceIdentityService.getOrCreateIdentity>>,
   rawDeviceToken: string,
@@ -44,6 +66,25 @@ async function reconcileRemoteAuthorization(
       deviceId: identity.deviceId,
       deviceAuthToken: rawDeviceToken,
     }));
+
+    const wasAlreadyAuthorized =
+      previousState?.status === 'AUTHORIZED' && previousState.deviceId === identity.deviceId;
+
+    if (
+      REVOKED_REMOTE_STATUSES.has(metadata.status) ||
+      (metadata.licenseStatus && INVALID_LICENSE_STATUSES.has(metadata.licenseStatus))
+    ) {
+      if (wasAlreadyAuthorized && typeof window !== 'undefined') {
+        const reason = REVOKED_REMOTE_STATUSES.has(metadata.status)
+          ? metadata.status
+          : (metadata.licenseStatus || 'LICENSE_INVALID');
+        window.dispatchEvent(new CustomEvent('xandeflix:authorization-revoked', {
+          detail: { reason, deviceId: identity.deviceId },
+        }));
+      }
+      return null;
+    }
+
     const { reconcileAuthorizedActivationState } = await import('../../device/authorization-reconciliation.ts');
     const reconciled = reconcileAuthorizedActivationState({
       identity,
@@ -52,13 +93,28 @@ async function reconcileRemoteAuthorization(
       previousState,
     });
     if (!reconciled) return null;
+
+    // Idempotência: estado AUTHORIZED idêntico não é regravado nem dispara
+    // evento redundante de ativação (evita reset de navegação em telas internas).
+    if (isSameAuthorizedActivationState(previousState, reconciled)) {
+      getDeviceActivationService().clearPendingActivation();
+      registrationConfirmed = true;
+      registrationAttempts = 0;
+      nextRegistrationAttemptAt = 0;
+      setDiagnostic('');
+      return previousState;
+    }
+
     if (!await DeviceIdentityService.saveActivationStateVerified(reconciled)) return null;
     getDeviceActivationService().clearPendingActivation();
     registrationConfirmed = true;
     registrationAttempts = 0;
     nextRegistrationAttemptAt = 0;
     setDiagnostic('');
-    if (typeof window !== 'undefined') {
+
+    // Emitir evento de conclusão de ativação somente na transição efetiva
+    // para AUTHORIZED (nunca em refresh silencioso de metadados de dispositivo já autorizado).
+    if (!wasAlreadyAuthorized && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('xandeflix:activation-updated', { detail: reconciled }));
     }
     return reconciled;
@@ -202,6 +258,8 @@ async function syncPendingActivation(): Promise<StoredActivationState | null> {
     // concluir no próximo ciclo sem reabrir o formulário externo.
   }
 
+  const wasAlreadyAuthorized =
+    saved?.status === 'AUTHORIZED' && saved.deviceId === identity.deviceId;
   const state: StoredActivationState = {
     deviceId: identity.deviceId,
     displayCode: identity.displayCode,
@@ -212,11 +270,15 @@ async function syncPendingActivation(): Promise<StoredActivationState | null> {
     licenseId: status.licenseId,
     licenseStatus: status.licenseStatus,
     deviceAuthToken: tokenInfo.rawDeviceToken,
-    activatedAtIso: new Date().toISOString(),
+    activatedAtIso: saved?.activatedAtIso ?? new Date().toISOString(),
   };
+  if (isSameAuthorizedActivationState(saved, state)) {
+    getDeviceActivationService().clearPendingActivation();
+    return saved;
+  }
   if (!await DeviceIdentityService.saveActivationStateVerified(state)) return null;
   getDeviceActivationService().clearPendingActivation();
-  if (typeof window !== 'undefined') {
+  if (!wasAlreadyAuthorized && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('xandeflix:activation-updated', { detail: state }));
   }
   return state;
