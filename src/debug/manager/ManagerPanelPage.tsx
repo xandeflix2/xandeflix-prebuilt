@@ -180,6 +180,11 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [licenseSearchSeed, setLicenseSearchSeed] = useState<{ query: string; rev: number } | null>(null);
   const [deviceSearchTerm, setDeviceSearchTerm] = useState('');
   const [deviceStatusFilter, setDeviceStatusFilter] = useState<'ALL' | 'AUTHORIZED' | 'PENDING_MANAGER_APPROVAL' | 'REVOKED'>('ALL');
+  const [sourceSearchTerm, setSourceSearchTerm] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE' | 'ORPHAN'>('ALL');
+  const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
+  const [showCreateSourceForm, setShowCreateSourceForm] = useState(false);
+  const [showMultiDeviceBindPanel, setShowMultiDeviceBindPanel] = useState(false);
   const [managerLicenses, setManagerLicenses] = useState<ManagerLicenseListItem[]>([]);
   const [customerSources, setCustomerSources] = useState<ManagerCustomerSourceListItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<ManagerAuditLogItem[]>([]);
@@ -1422,6 +1427,58 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
       .join(' ')
       .toLowerCase();
     return haystack.includes(normalizedDeviceSearch);
+  });
+
+  const licenseNicknameById = new Map<string, string>();
+  const customerNameByDeviceId = new Map<string, string>();
+  for (const lic of managerLicenses) {
+    const label = lic.customerNickname || (lic.customerId === null ? 'Legacy Managed' : '');
+    if (label) licenseNicknameById.set(lic.licenseId, label);
+    for (const dev of lic.devices || []) {
+      if (label && !customerNameByDeviceId.has(dev.deviceId)) {
+        customerNameByDeviceId.set(dev.deviceId, label);
+      }
+    }
+  }
+  for (const lb of licenseBindings) {
+    if (!customerNameByDeviceId.has(lb.deviceId)) {
+      const label = licenseNicknameById.get(lb.licenseId);
+      if (label) customerNameByDeviceId.set(lb.deviceId, label);
+    }
+  }
+
+  const managedSourceRows = managedSources.map((src) => {
+    const boundList = sourceBindings
+      .filter((binding) => binding.sourceId === src.sourceId)
+      .map((binding) => {
+        const device = devices.find((candidate) => candidate.deviceId === binding.deviceId);
+        return device ? { device, binding, customerName: customerNameByDeviceId.get(device.deviceId) || null } : undefined;
+      })
+      .filter((item): item is { device: DeviceEntity; binding: DeviceSourceBindingEntity; customerName: string | null } => Boolean(item));
+    const customerNames = Array.from(
+      new Set(boundList.map((item) => item.customerName).filter((name): name is string => Boolean(name))),
+    );
+    return { src, boundList, customerNames, isOrphan: boundList.length === 0 };
+  });
+  const activeSourcesCount = managedSourceRows.filter((row) => row.src.status === 'ACTIVE').length;
+  const inactiveSourcesCount = managedSourceRows.length - activeSourcesCount;
+  const orphanSourcesCount = managedSourceRows.filter((row) => row.isOrphan).length;
+  const normalizedSourceSearch = sourceSearchTerm.trim().toLowerCase();
+  const filteredManagedSourceRows = managedSourceRows.filter((row) => {
+    if (sourceFilter === 'ACTIVE' && row.src.status !== 'ACTIVE') return false;
+    if (sourceFilter === 'INACTIVE' && row.src.status === 'ACTIVE') return false;
+    if (sourceFilter === 'ORPHAN' && !row.isOrphan) return false;
+    if (!normalizedSourceSearch) return true;
+    const haystack = [
+      row.src.name,
+      row.src.sourceType,
+      row.src.sourceId,
+      ...row.customerNames,
+      ...row.boundList.map((b) => `${b.device.displayCode} ${b.device.deviceLabel}`),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedSourceSearch);
   });
 
   const allowedActivationSubs = managerSubsections(managerProfile, 'ATIVACAO');
@@ -2699,525 +2756,608 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </>
         )}
 
-        {/* ABA 2: DISPOSITIVOS E FONTES — FONTES (GERENCIADAS + VÍNCULO MULTI-DEVICE + SELF-SERVICE) */}
+        {/* ABA 2: DISPOSITIVOS E FONTES — FONTES (TABELA COMPACTA + VÍNCULO MULTI-DEVICE + SELF-SERVICE) */}
         {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'FONTES' && (
           <>
-            {/* Vincular Fonte a Dispositivo (Multi-Device) */}
-            <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '1.5rem', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: '0 0 0.4rem 0', fontWeight: 700 }}>
-                Vincular Fonte a Dispositivo Autorizado (Multi-Device)
-              </h2>
-              <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                A mesma fonte gerenciada pode ser vinculada a múltiplos dispositivos autorizados sob a mesma licença.
-              </p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '0.75rem', alignItems: 'center' }}>
-                <select
-                  className="focusable-item"
-                  value={selectedLicenseId}
-                  onChange={(e) => setSelectedLicenseId(e.target.value)}
-                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                >
-                  <option value="">Selecione a Licença...</option>
-                  {licenses.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.mode} ({l.maxDevices} slots)
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="focusable-item"
-                  value={selectedDeviceId}
-                  onChange={(e) => setSelectedDeviceId(e.target.value)}
-                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                >
-                  <option value="">Selecione o Dispositivo...</option>
-                  {devices
-                    .filter((d) => d.status === 'AUTHORIZED')
-                    .map((d) => (
-                      <option key={d.deviceId} value={d.deviceId}>
-                        {d.displayCode} - {d.deviceLabel}
-                      </option>
-                    ))}
-                </select>
-
-                <select
-                  className="focusable-item"
-                  value={selectedSourceId}
-                  onChange={(e) => setSelectedSourceId(e.target.value)}
-                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                >
-                  <option value="">Selecione a Fonte...</option>
-                  {managedSources.map((s) => (
-                    <option key={s.id} value={s.sourceId}>
-                      {s.name} (v{s.version || 1} - {s.sourceType})
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  className="focusable-item"
-                  onClick={() => handleBindDeviceToSource(selectedLicenseId, selectedDeviceId, selectedSourceId)}
-                  style={{
-                    padding: '0.5rem 1.25rem',
-                    backgroundColor: '#16a34a',
-                    color: '#fff',
-                    fontWeight: 600,
-                    border: 'none',
-                    borderRadius: '5px',
-                    cursor: 'pointer',
-                    fontSize: '0.85rem',
-                  }}
-                >
-                  Vincular
-                </button>
-              </div>
-            </div>
-
-            {/* Fontes Gerenciadas (R6C) */}
             <div
               style={{
-                backgroundColor: '#0f1625',
+                backgroundColor: '#101624',
                 padding: '1.5rem',
-                borderRadius: '10px',
-                marginBottom: '2rem',
-                border: '1px solid rgba(148, 163, 184, 0.18)',
+                borderRadius: '8px',
+                marginBottom: '1.5rem',
+                border: '1px solid rgba(255,255,255,0.08)',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+              {/* Header + Toolbar de Busca, Filtros e Ações */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.15rem', flexWrap: 'wrap', gap: '0.85rem' }}>
                 <div>
                   <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#f8fafc' }}>
-                    Fontes Gerenciadas ({managedSources.length})
+                    Fontes Gerenciadas ({filteredManagedSourceRows.length}{filteredManagedSourceRows.length !== managedSources.length ? ` de ${managedSources.length}` : ''})
                   </h2>
                   <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                    Entidade independente de licenças e dispositivos. Edições incrementam versão e preservam todos os vínculos multi-device.
+                    Edições sobem a versão e atualizam todos os aparelhos vinculados automaticamente.
                   </p>
                 </div>
-                <span
-                  style={{
-                    fontSize: '0.75rem',
-                    backgroundColor: '#1e1b4b',
-                    color: '#c084fc',
-                    padding: '0.3rem 0.75rem',
-                    borderRadius: '999px',
-                    border: '1px solid #7c3aed',
-                    fontWeight: 600,
-                  }}
-                >
-                  AES-256-GCM Protegido
-                </span>
+
+                <div className="mgr-toolbar-filters">
+                  <input
+                    type="text"
+                    className="focusable-item"
+                    placeholder="Buscar nome, cliente ou código..."
+                    value={sourceSearchTerm}
+                    onChange={(e) => setSourceSearchTerm(e.target.value)}
+                    style={{
+                      padding: '0.45rem 0.85rem',
+                      backgroundColor: '#151d30',
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      borderRadius: '4px',
+                      fontSize: '0.85rem',
+                      minWidth: '210px',
+                    }}
+                  />
+
+                  <select
+                    className="focusable-item"
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE' | 'ORPHAN')}
+                    style={{
+                      padding: '0.45rem 0.75rem',
+                      backgroundColor: '#151d30',
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      borderRadius: '4px',
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    <option value="ALL">Todas ({managedSources.length})</option>
+                    <option value="ACTIVE">Ativas ({activeSourcesCount})</option>
+                    <option value="INACTIVE">Inativas ({inactiveSourcesCount})</option>
+                    <option value="ORPHAN">Sem aparelhos / Órfãs ({orphanSourcesCount})</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    className={`focusable-item mgr-btn${showMultiDeviceBindPanel ? ' mgr-btn--muted' : ''}`}
+                    onClick={() => {
+                      setShowMultiDeviceBindPanel((open) => !open);
+                      setShowCreateSourceForm(false);
+                    }}
+                  >
+                    {showMultiDeviceBindPanel ? 'Fechar vínculo' : 'Vincular Multi-Device'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`focusable-item mgr-btn ${showCreateSourceForm ? 'mgr-btn--muted' : 'mgr-btn--primary'}`}
+                    onClick={() => {
+                      setShowCreateSourceForm((open) => !open);
+                      setShowMultiDeviceBindPanel(false);
+                    }}
+                  >
+                    {showCreateSourceForm ? 'Fechar cadastro' : '+ Nova Fonte'}
+                  </button>
+                </div>
               </div>
 
-              {managedSources.length === 0 ? (
+              {/* Painel Colapsável: Vincular Fonte a Dispositivo (Multi-Device) */}
+              {showMultiDeviceBindPanel && (
+                <div style={{ backgroundColor: '#0c111e', padding: '1.15rem', borderRadius: '8px', marginBottom: '1.25rem', border: '1px solid rgba(56, 189, 248, 0.35)' }}>
+                  <h3 style={{ fontSize: '0.98rem', margin: '0 0 0.35rem 0', fontWeight: 700, color: '#f8fafc' }}>
+                    Vincular Fonte a Dispositivo Autorizado (Multi-Device)
+                  </h3>
+                  <p style={{ margin: '0 0 0.85rem 0', fontSize: '0.8rem', color: '#94a3b8' }}>
+                    Vincule uma fonte gerenciada existente a um aparelho autorizado sob a licença selecionada.
+                  </p>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '0.75rem', alignItems: 'center' }}>
+                    <select
+                      className="focusable-item"
+                      value={selectedLicenseId}
+                      onChange={(e) => setSelectedLicenseId(e.target.value)}
+                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                    >
+                      <option value="">Selecione a Licença...</option>
+                      {licenses.map((l) => {
+                        const custName = licenseNicknameById.get(l.id);
+                        return (
+                          <option key={l.id} value={l.id}>
+                            {custName ? `${custName} — ` : ''}{l.mode} ({l.maxDevices} slots)
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <select
+                      className="focusable-item"
+                      value={selectedDeviceId}
+                      onChange={(e) => setSelectedDeviceId(e.target.value)}
+                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                    >
+                      <option value="">Selecione o Dispositivo...</option>
+                      {devices
+                        .filter((d) => d.status === 'AUTHORIZED')
+                        .map((d) => {
+                          const custName = customerNameByDeviceId.get(d.deviceId);
+                          return (
+                            <option key={d.deviceId} value={d.deviceId}>
+                              {d.displayCode} — {d.deviceLabel}{custName ? ` (${custName})` : ''}
+                            </option>
+                          );
+                        })}
+                    </select>
+
+                    <select
+                      className="focusable-item"
+                      value={selectedSourceId}
+                      onChange={(e) => setSelectedSourceId(e.target.value)}
+                      style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                    >
+                      <option value="">Selecione a Fonte...</option>
+                      {managedSources.map((s) => (
+                        <option key={s.id} value={s.sourceId}>
+                          {s.name} (v{s.version || 1} - {s.sourceType})
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      className="focusable-item"
+                      onClick={() => handleBindDeviceToSource(selectedLicenseId, selectedDeviceId, selectedSourceId)}
+                      style={{
+                        padding: '0.5rem 1.25rem',
+                        backgroundColor: '#16a34a',
+                        color: '#fff',
+                        fontWeight: 600,
+                        border: 'none',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      Vincular
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Painel Colapsável: Cadastro de Nova Fonte */}
+              {showCreateSourceForm && (
+                <div
+                  style={{
+                    backgroundColor: '#0c111e',
+                    padding: '1.25rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(124, 58, 237, 0.45)',
+                    marginBottom: '1.25rem',
+                  }}
+                >
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: '0 0 0.45rem 0', color: '#f8fafc' }}>
+                    Cadastrar Nova Fonte Gerenciada
+                  </h3>
+                  <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.8rem', color: '#94a3b8' }}>
+                    {managerRemote
+                      ? 'A configuração é cifrada no servidor e gravada no cofre privado. Nenhum segredo é devolvido ao navegador.'
+                      : 'Fluxo local de laboratório; a configuração remota permanece desabilitada sem a autoridade Supabase.'}
+                  </p>
+                  <UnifiedSourceForm
+                    areaLabel="Fontes gerenciadas"
+                    initialMode="XTREAM"
+                    showNameField={true}
+                    showTokenField={Boolean(managerRemote)}
+                    saveButtonLabel="Salvar Nova Fonte"
+                    resetSignal={createSourceResetSignal}
+                    onSave={handleCreateUnifiedSource}
+                    onValidateConnection={
+                      managerRemote?.validateSourceConnection
+                        ? (probeInput, signal) => managerRemote.validateSourceConnection!(probeInput, signal)
+                        : undefined
+                    }
+                  />
+                  {false && <button type="button" onClick={handleCreateSource}>legacy</button>}
+                </div>
+              )}
+
+              {/* Tabela Compacta de Fontes Gerenciadas */}
+              {filteredManagedSourceRows.length === 0 ? (
                 <div
                   style={{
                     padding: '2rem',
                     textAlign: 'center',
                     backgroundColor: '#151d30',
-                    borderRadius: '8px',
-                    border: '1px dashed rgba(255,255,255,0.1)',
-                    marginBottom: '1.5rem',
+                    borderRadius: '6px',
+                    color: '#94a3b8',
+                    fontSize: '0.9rem',
                   }}
                 >
-                  <p style={{ color: '#94a3b8', margin: 0, fontSize: '0.95rem' }}>
-                    Nenhuma fonte gerenciada cadastrada ainda. Cadastre uma nova fonte abaixo.
-                  </p>
+                  {managedSources.length === 0
+                    ? 'Nenhuma fonte gerenciada cadastrada ainda. Clique em "+ Nova Fonte" para cadastrar.'
+                    : 'Nenhuma fonte encontrada com os filtros informados.'}
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
-                  {managedSources.map((src) => {
-                    const boundList = sourceBindings
-                      .filter((binding) => binding.sourceId === src.sourceId)
-                      .map((binding) => {
-                        const device = devices.find((candidate) => candidate.deviceId === binding.deviceId);
-                        return device ? { device, binding } : undefined;
-                      })
-                      .filter((item): item is { device: DeviceEntity; binding: DeviceSourceBindingEntity } => Boolean(item));
-                    const isEditingThis = editingSourceId === src.sourceId;
-                    const isSavingThis = Boolean(sourceSaveLoading[src.sourceId]);
-                    const sourceCardFeedback = sourceFeedback[src.sourceId];
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="mgr-sources-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
+                        <th style={{ padding: '0.6rem 0.75rem' }}>Fonte</th>
+                        <th style={{ padding: '0.6rem 0.75rem' }}>Cliente(s)</th>
+                        <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+                        <th style={{ padding: '0.6rem 0.75rem' }}>Aparelhos</th>
+                        <th style={{ padding: '0.6rem 0.75rem' }}>Atualizada em</th>
+                        <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredManagedSourceRows.map(({ src, boundList, customerNames, isOrphan }) => {
+                        const isEditingThis = editingSourceId === src.sourceId;
+                        const isExpandedThis = expandedSourceId === src.sourceId;
+                        const isSavingThis = Boolean(sourceSaveLoading[src.sourceId]);
+                        const sourceCardFeedback = sourceFeedback[src.sourceId];
+                        const showDrawer = isEditingThis || isExpandedThis || Boolean(sourceCardFeedback);
+                        const primaryCustomer = customerNames[0];
+                        const extraCustomers = customerNames.length > 1 ? customerNames.length - 1 : 0;
 
-                    return (
-                      <div
-                        key={src.id}
-                        style={{
-                          backgroundColor: '#151d30',
-                          borderRadius: '8px',
-                          border: isEditingThis ? '2px solid #7c3aed' : '1px solid rgba(255,255,255,0.06)',
-                          padding: '1.25rem',
-                          transition: 'border-color 0.2s',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <strong style={{ fontSize: '1.1rem', color: '#f8fafc' }}>{src.name}</strong>
-                            <span
-                              style={{
-                                fontSize: '0.75rem',
-                                padding: '0.15rem 0.5rem',
-                                borderRadius: '4px',
-                                backgroundColor: '#1e293b',
-                                color: '#a78bfa',
-                                fontWeight: 700,
-                              }}
-                            >
-                              {src.sourceType}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '0.75rem',
-                                padding: '0.15rem 0.5rem',
-                                borderRadius: '4px',
-                                backgroundColor: src.status === 'ACTIVE' ? '#064e3b' : '#7f1d1d',
-                                color: src.status === 'ACTIVE' ? '#34d399' : '#f87171',
-                                fontWeight: 700,
-                              }}
-                            >
-                              {src.status}
-                            </span>
-                            <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                              Versão: <strong style={{ color: '#38bdf8' }}>v{src.version || 1}</strong>
-                            </span>
-                          </div>
-
-                          <div style={{ display: 'flex', gap: '0.5rem' }}>
-                            <button
-                              type="button"
-                              className="focusable-item"
-                              onClick={() => (isEditingThis ? handleCancelEdit() : handleStartEditSource(src))}
-                              style={{
-                                padding: '0.35rem 0.75rem',
-                                backgroundColor: isEditingThis ? '#475569' : '#2563eb',
-                                color: '#fff',
-                                border: 'none',
-                                borderRadius: '4px',
-                                fontSize: '0.8rem',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {isEditingThis ? 'Cancelar' : 'Editar'}
-                            </button>
-
-                            <button
-                              type="button"
-                              className="focusable-item"
-                              onClick={() => handleToggleSourceStatus(src)}
-                              style={{
-                                padding: '0.35rem 0.75rem',
-                                backgroundColor: src.status === 'ACTIVE' ? '#dc2626' : '#16a34a',
-                                color: '#fff',
-                                border: 'none',
-                                borderRadius: '4px',
-                                fontSize: '0.8rem',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {src.status === 'ACTIVE' ? 'Desativar' : 'Ativar'}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Formulário Inline de Edição */}
-                        {isEditingThis && (
-                          <div
-                            style={{
-                              backgroundColor: '#0c111e',
-                              padding: '1rem',
-                              borderRadius: '6px',
-                              border: '1px solid #7c3aed',
-                              marginBottom: '0.75rem',
-                            }}
-                          >
-                            <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#c084fc', fontWeight: 700 }}>
-                              Editar Fonte (Incrementa versão e atualiza o cofre cifrado atomicamente)
-                            </h4>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                              <div>
-                                <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
-                                  Nome
-                                </label>
-                                <input
-                                  type="text"
-                                  className="focusable-item"
-                                  value={editName}
-                                  onChange={(e) => setEditName(e.target.value)}
-                                  style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                                />
-                              </div>
-                              {src.sourceType === 'XTREAM' && (
-                                <div>
-                                  <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
-                                    Host
-                                  </label>
-                                  <input
-                                    type="text"
-                                    className="focusable-item"
-                                    value={editHost}
-                                    onChange={(e) => setEditHost(e.target.value)}
-                                    placeholder="http://servidor:8080"
-                                    style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                                  />
+                        return (
+                          <React.Fragment key={src.id}>
+                            <tr style={{ borderBottom: showDrawer ? 'none' : '1px solid rgba(255,255,255,0.05)' }}>
+                              <td style={{ padding: '0.7rem 0.75rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                  <strong style={{ color: '#f8fafc', fontWeight: 600 }}>{src.name}</strong>
+                                  <span style={{ fontSize: '0.7rem', padding: '0.12rem 0.45rem', borderRadius: '4px', backgroundColor: '#1e293b', color: '#a78bfa', fontWeight: 700 }}>
+                                    {src.sourceType}
+                                  </span>
+                                  <span style={{ fontSize: '0.74rem', color: '#38bdf8', fontWeight: 600 }}>
+                                    v{src.version || 1}
+                                  </span>
                                 </div>
-                              )}
-                            </div>
-
-                            {src.sourceType === 'XTREAM' && (
-                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                                <div>
-                                  <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
-                                    Novo Usuário (opcional)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    className="focusable-item"
-                                    placeholder="Manter atual"
-                                    value={editUser}
-                                    onChange={(e) => setEditUser(e.target.value)}
-                                    style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                                  />
-                                </div>
-                                <div>
-                                  <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
-                                    Nova Senha (opcional)
-                                  </label>
-                                  <input
-                                    type="password"
-                                    className="focusable-item"
-                                    placeholder="•••••••• (Manter)"
-                                    value={editPass}
-                                    onChange={(e) => setEditPass(e.target.value)}
-                                    autoComplete="new-password"
-                                    style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                                  />
-                                </div>
-                              </div>
-                            )}
-
-                            {src.sourceType === 'M3U' && (
-                              <div style={{ marginBottom: '0.75rem' }}>
-                                <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
-                                  Nova URL da Playlist (opcional)
-                                </label>
-                                <input
-                                  type="text"
-                                  className="focusable-item"
-                                  placeholder="Manter atual"
-                                  value={editPlaylistUrl}
-                                  onChange={(e) => setEditPlaylistUrl(e.target.value)}
-                                  style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                                />
-                              </div>
-                            )}
-
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                disabled={isSavingThis}
-                                onClick={() => handleSaveSourceEdit(src.sourceId)}
-                                style={{
-                                  padding: '0.4rem 1rem',
-                                  backgroundColor: '#16a34a',
-                                  color: '#fff',
-                                  fontWeight: 700,
-                                  borderRadius: '4px',
-                                  border: 'none',
-                                  cursor: isSavingThis ? 'wait' : 'pointer',
-                                  fontSize: '0.8rem',
-                                }}
-                              >
-                                {isSavingThis ? 'Gravando versão...' : 'Salvar Alterações'}
-                              </button>
-
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                disabled={isSavingThis}
-                                onClick={handleCancelEdit}
-                                style={{
-                                  padding: '0.4rem 0.8rem',
-                                  backgroundColor: '#475569',
-                                  color: '#fff',
-                                  borderRadius: '4px',
-                                  border: 'none',
-                                  cursor: isSavingThis ? 'wait' : 'pointer',
-                                  fontSize: '0.8rem',
-                                }}
-                              >
-                                Cancelar
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {sourceCardFeedback && (
-                          <div
-                            style={{
-                              marginBottom: '0.75rem',
-                              padding: '0.5rem 0.75rem',
-                              borderRadius: '4px',
-                              fontSize: '0.8rem',
-                              backgroundColor:
-                                sourceCardFeedback.type === 'success'
-                                  ? 'rgba(5, 150, 105, 0.2)'
-                                  : sourceCardFeedback.type === 'error'
-                                    ? 'rgba(220, 38, 38, 0.2)'
-                                    : 'rgba(59, 130, 246, 0.2)',
-                              color:
-                                sourceCardFeedback.type === 'success'
-                                  ? '#34d399'
-                                  : sourceCardFeedback.type === 'error'
-                                    ? '#f87171'
-                                    : '#93c5fd',
-                              border: `1px solid ${
-                                sourceCardFeedback.type === 'success'
-                                  ? 'rgba(5, 150, 105, 0.4)'
-                                  : sourceCardFeedback.type === 'error'
-                                    ? 'rgba(220, 38, 38, 0.4)'
-                                    : 'rgba(59, 130, 246, 0.4)'
-                              }`,
-                            }}
-                          >
-                            {sourceCardFeedback.message}
-                          </div>
-                        )}
-
-                        {/* Detalhes Técnicos Sanitizados */}
-                        <div
-                          style={{
-                            fontSize: '0.8rem',
-                            color: '#cbd5e1',
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                            gap: '0.5rem',
-                            padding: '0.75rem',
-                            backgroundColor: '#0c111e',
-                            borderRadius: '6px',
-                            marginBottom: '0.75rem',
-                          }}
-                        >
-                          <div>ID Opaque: <code style={{ color: '#a78bfa' }}>{src.sourceId}</code></div>
-                          <div>Criado em: {new Date(src.createdAtIso).toLocaleString('pt-BR')}</div>
-                          <div>Última Edição: {new Date(src.updatedAtIso).toLocaleString('pt-BR')}</div>
-                          <div>Vault Status: <span style={{ color: '#34d399', fontWeight: 600 }}>Cifrado (AES-256-GCM)</span></div>
-                        </div>
-
-                        {/* Dispositivos Vinculados */}
-                        <div style={{ marginTop: '0.75rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#a8b7ce' }}>
-                              Dispositivos vinculados a esta fonte ({boundList.length}):
-                            </span>
-                          </div>
-
-                          {boundList.length === 0 ? (
-                            <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                              Nenhum dispositivo vinculado a esta fonte no momento.
-                            </p>
-                          ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                              {boundList.map(({ device }) => (
-                                <div
-                                  key={device.deviceId}
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', color: primaryCustomer ? '#e2e8f0' : '#94a3b8' }} title={customerNames.length > 0 ? customerNames.join(', ') : undefined}>
+                                {primaryCustomer ? (
+                                  <>
+                                    <span>{primaryCustomer}</span>
+                                    {extraCustomers > 0 && (
+                                      <span style={{ marginLeft: '0.4rem', fontSize: '0.72rem', padding: '0.1rem 0.4rem', borderRadius: '999px', backgroundColor: '#1e293b', color: '#cbd5e1', fontWeight: 600 }}>
+                                        +{extraCustomers}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : isOrphan ? (
+                                  <span style={{ color: '#fbbf24', fontSize: '0.8rem', fontWeight: 600 }}>Sem vínculo (órfã)</span>
+                                ) : (
+                                  <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>Não identificado</span>
+                                )}
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap' }}>
+                                <span
                                   style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    padding: '0.45rem 0.75rem',
-                                    backgroundColor: '#151d30',
+                                    fontSize: '0.72rem',
+                                    padding: '0.18rem 0.5rem',
                                     borderRadius: '4px',
-                                    border: '1px solid rgba(255,255,255,0.05)',
+                                    backgroundColor: src.status === 'ACTIVE' ? '#064e3b' : '#7f1d1d',
+                                    color: src.status === 'ACTIVE' ? '#34d399' : '#f87171',
+                                    border: `1px solid ${src.status === 'ACTIVE' ? '#10b981' : '#ef4444'}`,
+                                    fontWeight: 700,
                                   }}
                                 >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                    <strong style={{ color: '#38bdf8', fontSize: '0.85rem' }}>
-                                      {device.displayCode}
-                                    </strong>
-                                    <span style={{ fontSize: '0.82rem', color: '#e2e8f0' }}>
-                                      {device.deviceLabel} ({device.deviceType})
-                                    </span>
-                                    <span
-                                      style={{
-                                        fontSize: '0.68rem',
-                                        padding: '0.1rem 0.4rem',
-                                        borderRadius: '3px',
-                                        backgroundColor: device.status === 'AUTHORIZED' ? '#064e3b' : '#7f1d1d',
-                                        color: device.status === 'AUTHORIZED' ? '#34d399' : '#f87171',
-                                        fontWeight: 600,
-                                      }}
-                                    >
-                                      {device.status}
-                                    </span>
-                                  </div>
+                                  {src.status}
+                                </span>
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: boundList.length > 0 ? '#cbd5e1' : '#64748b' }}>
+                                {boundList.length} {boundList.length === 1 ? 'aparelho' : 'aparelhos'}
+                              </td>
+                              <td
+                                style={{ padding: '0.7rem 0.75rem', color: '#94a3b8', fontSize: '0.78rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                                title={`Criada em: ${new Date(src.createdAtIso).toLocaleString('pt-BR')} · Última edição: ${new Date(src.updatedAtIso).toLocaleString('pt-BR')}`}
+                              >
+                                {new Date(src.updatedAtIso).toLocaleDateString('pt-BR')}
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                <div className="mgr-cust-actions">
+                                  <button
+                                    type="button"
+                                    className={`focusable-item mgr-cust-icon-btn ${isExpandedThis ? 'mgr-cust-icon-btn--inspect-open' : 'mgr-cust-icon-btn--inspect'}`}
+                                    aria-expanded={isExpandedThis}
+                                    aria-label={isExpandedThis ? `Fechar aparelhos de ${src.name}` : `Ver aparelhos vinculados a ${src.name}`}
+                                    title={isExpandedThis ? 'Ocultar aparelhos vinculados' : `Ver aparelhos vinculados (${boundList.length})`}
+                                    onClick={() => setExpandedSourceId((curr) => (curr === src.sourceId ? null : src.sourceId))}
+                                  >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      {isExpandedThis ? (
+                                        <path d="M6 6l12 12M18 6L6 18" />
+                                      ) : (
+                                        <>
+                                          <rect x="2" y="4" width="20" height="13" rx="2" />
+                                          <path d="M8 21h8M12 17v4" />
+                                        </>
+                                      )}
+                                    </svg>
+                                  </button>
 
                                   <button
                                     type="button"
-                                    className="focusable-item"
-                                    onClick={() => handleUnbindDevice(device.deviceId, src.name)}
-                                    style={{
-                                      padding: '0.25rem 0.6rem',
-                                      backgroundColor: '#b91c1c',
-                                      color: '#fff',
-                                      border: 'none',
-                                      borderRadius: '4px',
-                                      fontSize: '0.75rem',
-                                      fontWeight: 600,
-                                      cursor: 'pointer',
-                                    }}
+                                    className={`focusable-item mgr-cust-icon-btn ${isEditingThis ? 'mgr-cust-icon-btn--status' : 'mgr-cust-icon-btn--assign'}`}
+                                    aria-label={isEditingThis ? `Cancelar edição de ${src.name}` : `Editar fonte ${src.name}`}
+                                    title={isEditingThis ? 'Cancelar edição' : 'Editar fonte (sobe versão em lote)'}
+                                    onClick={() => (isEditingThis ? handleCancelEdit() : handleStartEditSource(src))}
                                   >
-                                    Desvincular Fonte
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                    </svg>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className={`focusable-item mgr-cust-icon-btn ${src.status === 'ACTIVE' ? 'mgr-cust-icon-btn--danger' : 'mgr-cust-icon-btn--reactivate'}`}
+                                    aria-label={src.status === 'ACTIVE' ? `Desativar fonte ${src.name}` : `Ativar fonte ${src.name}`}
+                                    title={src.status === 'ACTIVE' ? 'Desativar fonte' : 'Ativar fonte'}
+                                    onClick={() => handleToggleSourceStatus(src)}
+                                  >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      {src.status === 'ACTIVE' ? (
+                                        <>
+                                          <circle cx="12" cy="12" r="9" />
+                                          <path d="M5.6 5.6l12.8 12.8" />
+                                        </>
+                                      ) : (
+                                        <path d="M20 6L9 17l-5-5" />
+                                      )}
+                                    </svg>
                                   </button>
                                 </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                              </td>
+                            </tr>
+
+                            {showDrawer && (
+                              <tr className="source-detail-row" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                                <td colSpan={6} style={{ padding: '0.35rem 0.75rem 1rem' }}>
+                                  <div style={{ backgroundColor: '#0c111e', padding: '1rem 1.15rem', borderRadius: '8px', border: `1px solid ${isEditingThis ? '#7c3aed' : 'rgba(56, 189, 248, 0.35)'}`, display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                                    {sourceCardFeedback && (
+                                      <div
+                                        style={{
+                                          padding: '0.5rem 0.75rem',
+                                          borderRadius: '4px',
+                                          fontSize: '0.8rem',
+                                          backgroundColor:
+                                            sourceCardFeedback.type === 'success'
+                                              ? 'rgba(5, 150, 105, 0.2)'
+                                              : sourceCardFeedback.type === 'error'
+                                                ? 'rgba(220, 38, 38, 0.2)'
+                                                : 'rgba(59, 130, 246, 0.2)',
+                                          color:
+                                            sourceCardFeedback.type === 'success'
+                                              ? '#34d399'
+                                              : sourceCardFeedback.type === 'error'
+                                                ? '#f87171'
+                                                : '#93c5fd',
+                                          border: `1px solid ${
+                                            sourceCardFeedback.type === 'success'
+                                              ? 'rgba(5, 150, 105, 0.4)'
+                                              : sourceCardFeedback.type === 'error'
+                                                ? 'rgba(220, 38, 38, 0.4)'
+                                                : 'rgba(59, 130, 246, 0.4)'
+                                          }`,
+                                        }}
+                                      >
+                                        {sourceCardFeedback.message}
+                                      </div>
+                                    )}
+
+                                    {isEditingThis && (
+                                      <div>
+                                        <h4 style={{ margin: '0 0 0.6rem 0', fontSize: '0.85rem', color: '#c084fc', fontWeight: 700 }}>
+                                          Editar Fonte (sobe versão e propaga para os aparelhos vinculados)
+                                        </h4>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                                          <div>
+                                            <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
+                                              Nome
+                                            </label>
+                                            <input
+                                              type="text"
+                                              className="focusable-item"
+                                              value={editName}
+                                              onChange={(e) => setEditName(e.target.value)}
+                                              style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                                            />
+                                          </div>
+                                          {src.sourceType === 'XTREAM' && (
+                                            <div>
+                                              <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
+                                                Host
+                                              </label>
+                                              <input
+                                                type="text"
+                                                className="focusable-item"
+                                                value={editHost}
+                                                onChange={(e) => setEditHost(e.target.value)}
+                                                placeholder="http://servidor:8080"
+                                                style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                                              />
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        {src.sourceType === 'XTREAM' && (
+                                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                                            <div>
+                                              <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
+                                                Novo Usuário (opcional)
+                                              </label>
+                                              <input
+                                                type="text"
+                                                className="focusable-item"
+                                                placeholder="Manter atual"
+                                                value={editUser}
+                                                onChange={(e) => setEditUser(e.target.value)}
+                                                style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                                              />
+                                            </div>
+                                            <div>
+                                              <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
+                                                Nova Senha (opcional)
+                                              </label>
+                                              <input
+                                                type="password"
+                                                className="focusable-item"
+                                                placeholder="•••••••• (Manter)"
+                                                value={editPass}
+                                                onChange={(e) => setEditPass(e.target.value)}
+                                                autoComplete="new-password"
+                                                style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                                              />
+                                            </div>
+                                          </div>
+                                        )}
+
+                                        {src.sourceType === 'M3U' && (
+                                          <div style={{ marginBottom: '0.75rem' }}>
+                                            <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'block', marginBottom: '0.2rem' }}>
+                                              Nova URL da Playlist (opcional)
+                                            </label>
+                                            <input
+                                              type="text"
+                                              className="focusable-item"
+                                              placeholder="Manter atual"
+                                              value={editPlaylistUrl}
+                                              onChange={(e) => setEditPlaylistUrl(e.target.value)}
+                                              style={{ width: '100%', padding: '0.4rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                                            />
+                                          </div>
+                                        )}
+
+                                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                          <button
+                                            type="button"
+                                            className="focusable-item"
+                                            disabled={isSavingThis}
+                                            onClick={() => handleSaveSourceEdit(src.sourceId)}
+                                            style={{
+                                              padding: '0.42rem 1rem',
+                                              backgroundColor: '#16a34a',
+                                              color: '#fff',
+                                              fontWeight: 700,
+                                              borderRadius: '6px',
+                                              border: 'none',
+                                              cursor: isSavingThis ? 'wait' : 'pointer',
+                                              fontSize: '0.8rem',
+                                            }}
+                                          >
+                                            {isSavingThis ? 'Gravando versão...' : 'Salvar Alterações'}
+                                          </button>
+
+                                          <button
+                                            type="button"
+                                            className="focusable-item"
+                                            disabled={isSavingThis}
+                                            onClick={handleCancelEdit}
+                                            style={{
+                                              padding: '0.42rem 0.85rem',
+                                              backgroundColor: '#475569',
+                                              color: '#fff',
+                                              borderRadius: '6px',
+                                              border: 'none',
+                                              cursor: isSavingThis ? 'wait' : 'pointer',
+                                              fontSize: '0.8rem',
+                                            }}
+                                          >
+                                            Cancelar
+                                          </button>
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {isExpandedThis && (
+                                      <div>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
+                                          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#cbd5e1' }}>
+                                            Aparelhos vinculados ({boundList.length})
+                                          </span>
+                                          <span style={{ fontSize: '0.73rem', color: '#64748b' }}>
+                                            ID: <code style={{ color: '#a78bfa' }}>{src.sourceId}</code>
+                                          </span>
+                                        </div>
+
+                                        {boundList.length === 0 ? (
+                                          <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>
+                                            Nenhum aparelho vinculado a esta fonte no momento.
+                                          </p>
+                                        ) : (
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                                            {boundList.map(({ device, customerName }) => (
+                                              <div
+                                                key={device.deviceId}
+                                                style={{
+                                                  display: 'flex',
+                                                  justifyContent: 'space-between',
+                                                  alignItems: 'center',
+                                                  flexWrap: 'wrap',
+                                                  gap: '0.5rem',
+                                                  padding: '0.45rem 0.75rem',
+                                                  backgroundColor: '#151d30',
+                                                  borderRadius: '5px',
+                                                }}
+                                              >
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                                                  <strong style={{ color: '#38bdf8', fontSize: '0.84rem' }}>
+                                                    {device.displayCode}
+                                                  </strong>
+                                                  {customerName && (
+                                                    <span style={{ fontSize: '0.82rem', color: '#f8fafc', fontWeight: 600 }}>
+                                                      {customerName}
+                                                    </span>
+                                                  )}
+                                                  <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+                                                    {device.deviceLabel} ({device.deviceType})
+                                                  </span>
+                                                  <span
+                                                    style={{
+                                                      fontSize: '0.68rem',
+                                                      padding: '0.1rem 0.4rem',
+                                                      borderRadius: '3px',
+                                                      backgroundColor: device.status === 'AUTHORIZED' ? '#064e3b' : '#7f1d1d',
+                                                      color: device.status === 'AUTHORIZED' ? '#34d399' : '#f87171',
+                                                      fontWeight: 600,
+                                                    }}
+                                                  >
+                                                    {device.status}
+                                                  </span>
+                                                </div>
+
+                                                <button
+                                                  type="button"
+                                                  className="focusable-item"
+                                                  onClick={() => handleUnbindDevice(device.deviceId, src.name)}
+                                                  style={{
+                                                    padding: '0.28rem 0.65rem',
+                                                    backgroundColor: '#b91c1c',
+                                                    color: '#fff',
+                                                    border: 'none',
+                                                    borderRadius: '5px',
+                                                    fontSize: '0.75rem',
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer',
+                                                  }}
+                                                >
+                                                  Desvincular
+                                                </button>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
-
-              {/* Cadastro de Nova Fonte */}
-              <div
-                style={{
-                  backgroundColor: '#0c111e',
-                  padding: '1.25rem',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                }}
-              >
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 0.75rem 0', color: '#f8fafc' }}>
-                  + Cadastrar Nova Fonte Gerenciada
-                </h3>
-                <p style={{ margin: '0 0 1rem 0', fontSize: '0.8rem', color: '#94a3b8' }}>
-                  {managerRemote
-                    ? 'O servidor gera o sourceId opaco, cifra a configuração e grava metadata + Vault atomicamente. Nenhum segredo é devolvido.'
-                    : 'Fluxo local de laboratório; a configuração remota permanece desabilitada sem a autoridade Supabase.'}
-                </p>
-                <div style={{ color: '#c084fc', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '0.5rem' }}>
-                  CONFIGURAÇÃO PROTEGIDA — SOMENTE MEMÓRIA / SERVER-SIDE
-                </div>
-                <UnifiedSourceForm
-                  areaLabel="Fontes gerenciadas"
-                  initialMode="XTREAM"
-                  showNameField={true}
-                  showTokenField={Boolean(managerRemote)}
-                  saveButtonLabel="Salvar Nova Fonte (Criptografar AES-256-GCM)"
-                  resetSignal={createSourceResetSignal}
-                  onSave={handleCreateUnifiedSource}
-                  onValidateConnection={
-                    managerRemote?.validateSourceConnection
-                      ? (probeInput, signal) => managerRemote.validateSourceConnection!(probeInput, signal)
-                      : undefined
-                  }
-                />
-                {false && <button type="button" onClick={handleCreateSource}>legacy</button>}
-              </div>
             </div>
 
             {/* Fontes Self-Service de Clientes (C6) */}

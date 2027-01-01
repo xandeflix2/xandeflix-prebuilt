@@ -551,6 +551,9 @@
 .manager-panel-page .mgr-cust-icon-btn--reactivate { background: #16a34a; }
 .manager-panel-page .mgr-cust-icon-btn--reactivate:hover:not(:disabled) { background: #15803d; }
 
+.manager-panel-page .mgr-cust-icon-btn--danger { background: #b91c1c; }
+.manager-panel-page .mgr-cust-icon-btn--danger:hover:not(:disabled) { background: #dc2626; }
+
 .manager-panel-page .mgr-sweep-btn {
   display: inline-flex;
   align-items: center;

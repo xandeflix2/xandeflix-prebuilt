@@ -94,28 +94,20 @@ export const AdminCustomerSourcesView: React.FC<AdminCustomerSourcesViewProps> =
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Nome da Fonte</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>ID Canônico</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Cliente Proprietário</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Tipo / Versão</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Cofre de Segredos</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Cadastrada em</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((src) => (
                 <tr key={src.sourceId} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                  <td style={{ padding: '0.75rem', fontWeight: 600, color: '#f8fafc' }}>
+                  <td style={{ padding: '0.75rem', fontWeight: 600, color: '#f8fafc' }} title={`ID: ${src.sourceId}`}>
                     {src.displayName}
                   </td>
-                  <td style={{ padding: '0.75rem', fontFamily: 'monospace', color: '#38bdf8', fontSize: '0.78rem' }}>
-                    {src.sourceId}
-                  </td>
-                  <td style={{ padding: '0.75rem' }}>
+                  <td style={{ padding: '0.75rem' }} title={`Cliente ID: ${src.customerId}`}>
                     <strong style={{ color: '#c084fc' }}>{src.customerNickname}</strong>
-                    <span style={{ display: 'block', fontSize: '0.7rem', color: '#64748b', fontFamily: 'monospace' }}>
-                      {src.customerId}
-                    </span>
                   </td>
                   <td style={{ padding: '0.75rem', color: '#cbd5e1' }}>
                     {src.sourceType} (v{src.version})
@@ -135,13 +127,7 @@ export const AdminCustomerSourcesView: React.FC<AdminCustomerSourcesViewProps> =
                       {src.status}
                     </span>
                   </td>
-                  <td style={{ padding: '0.75rem', fontSize: '0.78rem', color: '#34d399' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-                      AES-256-GCM (Cofre Privado)
-                    </span>
-                  </td>
-                  <td style={{ padding: '0.75rem', color: '#94a3b8', fontSize: '0.78rem' }}>
+                  <td style={{ padding: '0.75rem', color: '#94a3b8', fontSize: '0.78rem', fontVariantNumeric: 'tabular-nums' }}>
                     {new Date(src.createdAt).toLocaleDateString('pt-BR')}
                   </td>
                 </tr>
