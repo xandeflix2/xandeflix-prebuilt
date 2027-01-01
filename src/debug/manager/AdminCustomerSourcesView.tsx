@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from 'react';
+import { VirtualizedManagerTable } from './VirtualizedManagerTable.tsx';
 import type { ManagerCustomerSourceListItem } from '../../control-plane/control-plane.types.ts';
 
 interface AdminCustomerSourcesViewProps {
@@ -89,19 +90,23 @@ export const AdminCustomerSourcesView: React.FC<AdminCustomerSourcesViewProps> =
           Nenhuma fonte de cliente encontrada com os filtros informados.
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Nome da Fonte</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Cliente Proprietário</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Tipo / Versão</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Cadastrada em</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((src) => (
+        <VirtualizedManagerTable
+          items={filtered}
+          getRowKey={(src) => src.sourceId}
+          colCount={5}
+          estimatedRowHeight={54}
+          ariaLabel="Fontes de autoatendimento de clientes"
+          tableStyle={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}
+          header={
+            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Nome da Fonte</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Cliente Proprietário</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Tipo / Versão</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Cadastrada em</th>
+            </tr>
+          }
+          renderItem={(src) => (
                 <tr key={src.sourceId} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                   <td style={{ padding: '0.75rem', fontWeight: 600, color: '#f8fafc' }} title={`ID: ${src.sourceId}`}>
                     {src.displayName}
@@ -131,10 +136,8 @@ export const AdminCustomerSourcesView: React.FC<AdminCustomerSourcesViewProps> =
                     {new Date(src.createdAt).toLocaleDateString('pt-BR')}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          )}
+        />
       )}
     </div>
   );

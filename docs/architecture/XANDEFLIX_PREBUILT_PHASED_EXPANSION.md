@@ -1815,3 +1815,17 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "b1d0d432afde3b389171e2205d48e6b6ea5ed3e7"
 }
 ```
+
+## XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01 — 2027-01-01
+
+Virtualizacao vertical reutilizavel das tabelas e listas administrativas do Painel Gestor/Admin (zero dependencias externas, paridade visual/funcional/responsiva e benchmark sinteticamente medido de 100 a 10.000 registros). Evidencia em `docs/evidence/XANDEFLIX_MANAGER_TABLE_VIRTUALIZATION_01_REV01.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01.json",
+  "hash": "0598d8b467ab7016ed8f88177e67b3e10254b7cd"
+}
+```

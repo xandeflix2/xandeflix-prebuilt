@@ -9,6 +9,7 @@
  */
 
 import React, { useState } from 'react';
+import { VirtualizedManagerList } from './VirtualizedManagerTable.tsx';
 import type { ManagerAuditLogItem, ManagerDeviceActivationEvent } from '../../control-plane/control-plane.types.ts';
 
 interface AdminAuditViewProps {
@@ -73,9 +74,14 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
             Nenhuma ativação A1 registrada ainda.
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-            {deviceActivationEvents.map((event) => (
-              <div key={event.id} style={{ backgroundColor: '#0c111e', padding: '0.9rem 1rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <VirtualizedManagerList
+            items={deviceActivationEvents}
+            getItemKey={(event) => event.id}
+            estimatedItemHeight={84}
+            gapPx={10}
+            ariaLabel="Ativações de Dispositivos A1"
+            renderItem={(event) => (
+              <div style={{ backgroundColor: '#0c111e', padding: '0.9rem 1rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <strong style={{ color: event.result === 'SUCCESS' ? '#86efac' : '#fca5a5' }}>
                     {event.action} · {event.result}
@@ -91,8 +97,8 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
                   {event.sourceId && <span>Fonte: <code>{event.sourceId}</code></span>}
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          />
         )}
       </div>
       )}
@@ -148,12 +154,16 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
           Nenhum evento de auditoria registrado ainda.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {filtered.map((log) => {
+        <VirtualizedManagerList
+          items={filtered}
+          getItemKey={(log) => log.id}
+          estimatedItemHeight={152}
+          gapPx={12}
+          ariaLabel="Trilha de Auditoria Comercial"
+          renderItem={(log) => {
             const badge = actionColor(log.action);
             return (
               <div
-                key={log.id}
                 style={{
                   backgroundColor: '#0c111e',
                   padding: '1rem',
@@ -219,8 +229,8 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
                 )}
               </div>
             );
-          })}
-        </div>
+          }}
+        />
       )}
       </div>
       )}
