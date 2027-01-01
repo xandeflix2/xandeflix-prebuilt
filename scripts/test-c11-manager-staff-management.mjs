@@ -57,7 +57,7 @@ await test('MASTER_SEES_ALL_5_UNIFIED_SECTIONS_SUBSECTIONS_AND_PERMISSIONS', () 
   assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'DISPOSITIVOS', 'AUDITORIA', 'SISTEMA']);
   assert.deepEqual(managerSubsections(master, 'ATIVACAO').map((s) => s.id), ['ACTIVATE', 'LINK', 'REACTIVATIONS']);
   assert.deepEqual(managerSubsections(master, 'CLIENTES').map((s) => s.id), ['CONTAS', 'LICENCAS']);
-  assert.deepEqual(managerSubsections(master, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES', 'FONTES']);
+  assert.deepEqual(managerSubsections(master, 'DISPOSITIVOS').map((s) => s.id), ['FONTES', 'INSTALACOES']);
   assert.deepEqual(managerSubsections(master, 'AUDITORIA').map((s) => s.id), ['COMERCIAL', 'ATIVACOES']);
   assert.deepEqual(managerSubsections(master, 'SISTEMA').map((s) => s.id), ['GESTORES', 'ATUALIZACOES', 'CONFIGURACOES']);
   for (const def of MANAGER_PERMISSION_DEFINITIONS) {
@@ -72,7 +72,7 @@ await test('LEGACY_ADMIN_WITHOUT_PERMISSIONS_OBJECT_KEEPS_BACKWARD_COMPAT', () =
   assert.ok(!sections.includes('SISTEMA'));
   assert.deepEqual(managerSubsections(legacyAdmin, 'SISTEMA'), []);
   assert.deepEqual(managerSubsections(legacyAdmin, 'CLIENTES').map((s) => s.id), ['CONTAS', 'LICENCAS']);
-  assert.deepEqual(managerSubsections(legacyAdmin, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES', 'FONTES']);
+  assert.deepEqual(managerSubsections(legacyAdmin, 'DISPOSITIVOS').map((s) => s.id), ['FONTES', 'INSTALACOES']);
 });
 
 await test('GRANULAR_ADMIN_SEES_ONLY_PERMITTED_SECTIONS_AND_SUBSECTIONS', () => {
@@ -82,7 +82,7 @@ await test('GRANULAR_ADMIN_SEES_ONLY_PERMITTED_SECTIONS_AND_SUBSECTIONS', () => 
   const sections = managerSections(restricted).map((s) => s.id);
   assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'DISPOSITIVOS']);
   assert.deepEqual(managerSubsections(restricted, 'CLIENTES').map((s) => s.id), ['CONTAS']);
-  assert.deepEqual(managerSubsections(restricted, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES']);
+  assert.deepEqual(managerSubsections(restricted, 'DISPOSITIVOS').map((s) => s.id), ['INSTALACOES']);
   assert.deepEqual(managerSubsections(restricted, 'AUDITORIA'), []);
   assert.deepEqual(managerSubsections(restricted, 'SISTEMA'), []);
   assert.equal(hasManagerPermission(restricted, 'canManageLicenses'), false);
@@ -94,7 +94,7 @@ await test('GRANULAR_ADMIN_SEES_ONLY_PERMITTED_SECTIONS_AND_SUBSECTIONS', () => 
   assert.ok(supportPreset);
   const support = { userId: 'u-support', role: 'ADMIN', permissions: supportPreset.permissions };
   assert.deepEqual(managerSections(support).map((s) => s.id), ['DISPOSITIVOS', 'AUDITORIA']);
-  assert.deepEqual(managerSubsections(support, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES']);
+  assert.deepEqual(managerSubsections(support, 'DISPOSITIVOS').map((s) => s.id), ['INSTALACOES']);
   assert.deepEqual(managerSubsections(support, 'CLIENTES'), []);
 });
 

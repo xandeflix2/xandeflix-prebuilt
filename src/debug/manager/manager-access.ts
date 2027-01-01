@@ -143,7 +143,7 @@ export type ManagerSection = 'ATIVACAO' | 'CLIENTES' | 'DISPOSITIVOS' | 'AUDITOR
 
 export type ManagerActivationSubTab = 'ACTIVATE' | 'LINK' | 'REACTIVATIONS';
 export type ManagerCustomersSubTab = 'CONTAS' | 'LICENCAS';
-export type ManagerDevicesSubTab = 'APARELHOS' | 'INSTALACOES' | 'FONTES';
+export type ManagerDevicesSubTab = 'FONTES' | 'INSTALACOES';
 export type ManagerAuditSubTab = 'COMERCIAL' | 'ATIVACOES';
 export type ManagerSystemSubTab = 'GESTORES' | 'ATUALIZACOES' | 'CONFIGURACOES';
 
@@ -165,7 +165,7 @@ export interface ManagerSubsectionConfig<T extends string = string> {
 export const MANAGER_SECTIONS: ReadonlyArray<ManagerSectionConfig> = [
   { id: 'ATIVACAO', label: 'Ativação', permission: 'canActivateDevices' },
   { id: 'CLIENTES', label: 'Clientes e Licenças', anyPermissions: ['canManageCustomers', 'canManageLicenses'] },
-  { id: 'DISPOSITIVOS', label: 'Dispositivos e Fontes', anyPermissions: ['canViewDevicesInstallations', 'canManageSources'] },
+  { id: 'DISPOSITIVOS', label: 'Fontes e Instalações', anyPermissions: ['canManageSources', 'canViewDevicesInstallations'] },
   { id: 'AUDITORIA', label: 'Auditoria', permission: 'canViewAudit' },
   { id: 'SISTEMA', label: 'Sistema', masterOnly: true },
 ];
@@ -184,12 +184,11 @@ export const MANAGER_SUBSECTIONS: {
   ],
   CLIENTES: [
     { id: 'CONTAS', label: 'Clientes', permission: 'canManageCustomers' },
-    { id: 'LICENCAS', label: 'Licenças', permission: 'canManageLicenses' },
+    { id: 'LICENCAS', label: 'Licenças e Aparelhos', permission: 'canManageLicenses' },
   ],
   DISPOSITIVOS: [
-    { id: 'APARELHOS', label: 'Aparelhos', permission: 'canViewDevicesInstallations' },
-    { id: 'INSTALACOES', label: 'Instalações', permission: 'canViewDevicesInstallations' },
     { id: 'FONTES', label: 'Fontes', permission: 'canManageSources' },
+    { id: 'INSTALACOES', label: 'Instalações', permission: 'canViewDevicesInstallations' },
   ],
   AUDITORIA: [
     { id: 'COMERCIAL', label: 'Trilha Comercial', permission: 'canViewAudit' },

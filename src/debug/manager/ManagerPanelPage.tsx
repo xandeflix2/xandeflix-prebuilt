@@ -25,7 +25,6 @@ import {
   type ManagerAuditSubTab,
   type ManagerSystemSubTab,
 } from './manager-access.ts';
-import { ManagerDeviceDeletion } from './ManagerDeviceDeletion.tsx';
 import { ManagerWebPin } from './ManagerWebPin.tsx';
 import { ManagerUsersView } from './ManagerUsersView.tsx';
 import { ManagerMultiDeviceContact } from './ManagerMultiDeviceContact.tsx';
@@ -173,12 +172,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activationSection, setActivationSection] = useState<ManagerActivationSubTab>('ACTIVATE');
   const [customersSubTab, setCustomersSubTab] = useState<ManagerCustomersSubTab>('CONTAS');
-  const [devicesSubTab, setDevicesSubTab] = useState<ManagerDevicesSubTab>('APARELHOS');
+  const [devicesSubTab, setDevicesSubTab] = useState<ManagerDevicesSubTab>('FONTES');
   const [auditSubTab, setAuditSubTab] = useState<ManagerAuditSubTab>('COMERCIAL');
   const [systemSubTab, setSystemSubTab] = useState<ManagerSystemSubTab>('GESTORES');
   const [licenseSearchSeed, setLicenseSearchSeed] = useState<{ query: string; rev: number } | null>(null);
-  const [deviceSearchTerm, setDeviceSearchTerm] = useState('');
-  const [deviceStatusFilter, setDeviceStatusFilter] = useState<'ALL' | 'AUTHORIZED' | 'PENDING_MANAGER_APPROVAL' | 'REVOKED'>('ALL');
   const [sourceSearchTerm, setSourceSearchTerm] = useState('');
   const [sourceOriginFilter, setSourceOriginFilter] = useState<'ALL' | 'MANAGED' | 'SELF_SERVICE'>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE' | 'ORPHAN'>('ALL');
@@ -291,7 +288,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     );
     const allowedDeviceSubs = managerSubsections(profile, 'DISPOSITIVOS');
     setDevicesSubTab(current =>
-      allowedDeviceSubs.some(s => s.id === current) ? current : (allowedDeviceSubs[0]?.id || 'APARELHOS'),
+      allowedDeviceSubs.some(s => s.id === current) ? current : (allowedDeviceSubs[0]?.id || 'FONTES'),
     );
     const canPerm = (key: keyof NonNullable<ManagerAccessProfile['permissions']>) =>
       profile.role === 'MASTER' || !profile.permissions || profile.permissions[key] === true;
@@ -892,9 +889,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   };
 
   // Troca de Fonte do Dispositivo (R6C-R2)
-  const [switchingDeviceId, setSwitchingDeviceId] = useState<string | null>(null);
-  const [switchTargetSourceId, setSwitchTargetSourceId] = useState<string>('');
-
   const handleSwitchDeviceSource = async (deviceId: string, targetSourceId: string) => {
     if (!targetSourceId) {
       showFeedback('Selecione uma fonte ativa para vincular ao dispositivo.', 'error');
@@ -910,8 +904,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           `Fonte do dispositivo ${dev?.displayCode || deviceId} comutada com sucesso para "${newSrc?.name || targetSourceId}".`,
           'success'
         );
-        setSwitchingDeviceId(null);
-        setSwitchTargetSourceId('');
       } catch (error) {
         showFeedback(sanitizeManagerErrorMessage(error), 'error');
       }
@@ -926,8 +918,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
         `Fonte do dispositivo ${dev?.displayCode || deviceId} comutada com sucesso para "${newSrc?.name || targetSourceId}".`,
         'success'
       );
-      setSwitchingDeviceId(null);
-      setSwitchTargetSourceId('');
       await engine.saveSyncState();
       refreshData();
     } else {
@@ -1395,39 +1385,12 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     refreshData();
   };
 
-  const installationByCode = new Map<string, ManagerInstallationListItem>();
-  for (const inst of installations) {
-    const key = inst.displayCode.trim().toUpperCase();
-    const prev = installationByCode.get(key);
-    if (!prev || (inst.lastSeenAt || '') > (prev.lastSeenAt || '')) {
-      installationByCode.set(key, inst);
-    }
-  }
   const pendingReactivationsCount = deviceReactivationRequests.filter(
     (req) => req.status === 'PENDING' && !isReactivationRequestExpired(req),
   ).length;
   const unpairedInstallationsCount = installations.filter(
     (inst) => !inst.deviceCorrelation?.isKnownDevice && inst.status !== 'PAIRED',
   ).length;
-  const normalizedDeviceSearch = deviceSearchTerm.trim().toLowerCase();
-  const filteredDevices = devices.filter((d) => {
-    if (deviceStatusFilter !== 'ALL' && d.status !== deviceStatusFilter) return false;
-    if (!normalizedDeviceSearch) return true;
-    const inst = installationByCode.get(d.displayCode.trim().toUpperCase());
-    const haystack = [
-      d.displayCode,
-      d.deviceLabel,
-      d.deviceType,
-      inst?.manufacturer,
-      inst?.model,
-      inst?.platform,
-      inst?.appVersion,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(normalizedDeviceSearch);
-  });
 
   const licenseNicknameById = new Map<string, string>();
   const customerNameByDeviceId = new Map<string, string>();
@@ -1549,7 +1512,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const allowedDeviceSubs = managerSubsections(managerProfile, 'DISPOSITIVOS');
   const effectiveDeviceSub: ManagerDevicesSubTab = allowedDeviceSubs.some((s) => s.id === devicesSubTab)
     ? devicesSubTab
-    : (allowedDeviceSubs[0]?.id || 'APARELHOS');
+    : (allowedDeviceSubs[0]?.id || 'FONTES');
 
   const allowedAuditSubs = managerSubsections(managerProfile, 'AUDITORIA');
   const effectiveAuditSub: ManagerAuditSubTab = allowedAuditSubs.some((s) => s.id === auditSubTab)
@@ -1829,16 +1792,14 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           (id) => setCustomersSubTab(id),
         )}
         {activeTab === 'DISPOSITIVOS' && renderSubTabs(
-          'Dispositivos, instalações e fontes',
+          'Fontes e instalações',
           allowedDeviceSubs.map((sub) => ({
             id: sub.id,
             label: sub.label,
             count:
-              sub.id === 'APARELHOS'
-                ? devices.length
-                : sub.id === 'INSTALACOES'
-                  ? installations.length
-                  : managedSources.length + customerSources.length,
+              sub.id === 'INSTALACOES'
+                ? installations.length
+                : managedSources.length + customerSources.length,
           })),
           effectiveDeviceSub,
           (id) => setDevicesSubTab(id),
@@ -2384,6 +2345,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             licenses={managerLicenses.length > 0 ? managerLicenses : fallbackLocalLicenses}
             sourceBindings={sourceBindings}
             customerSources={customerSources}
+            installations={installations}
+            managedSources={managedSources}
+            revealedDeviceSensitive={revealedDeviceSensitive}
+            revealBusyDeviceId={revealBusyDeviceId}
             initialSearch={licenseSearchSeed}
             loading={dataLoading}
             onInspectLicense={handleInspectLicense}
@@ -2394,10 +2359,16 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             onReactivateCustomer={(customerId, reason) =>
               handleUpdateCustomerStatus(customerId, 'ACTIVE', reason || 'Reativação manual após inatividade >30 dias')
             }
+            onApproveDevice={handleApproveDevice}
+            onRevokeDevice={handleRevokeDevice}
+            onSwitchDeviceSource={handleSwitchDeviceSource}
+            onUnbindDeviceSource={handleUnbindDevice}
+            onRevealDeviceSensitive={managerProfile?.role === 'MASTER' && managerSession && managerRemote ? handleRevealDeviceSensitive : undefined}
+            renderDeviceWebPin={(deviceId) => <ManagerWebPin deviceId={deviceId} />}
           />
         )}
 
-        {/* ABA 2: DISPOSITIVOS E FONTES — INSTALAÇÕES */}
+        {/* ABA 2: FONTES E INSTALAÇÕES — INSTALAÇÕES */}
         {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'INSTALACOES' && (
           <AdminInstallationsView
             installations={installations}
@@ -2405,413 +2376,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           />
         )}
 
-        {/* ABA 2: DISPOSITIVOS E FONTES — APARELHOS REGISTRADOS (ENRIQUECIDOS COM HARDWARE/APP DE INSTALAÇÕES) */}
-        {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'APARELHOS' && (
-          <>
-            {/* Dispositivos Registrados */}
-            <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '2rem', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.85rem' }}>
-                <div>
-                  <h2 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 700 }}>
-                    Aparelhos Registrados ({filteredDevices.length}{filteredDevices.length !== devices.length ? ` de ${devices.length}` : ''})
-                  </h2>
-                  <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                    Código, hardware, versão do app, PIN web e fonte ativa reunidos em um único lugar.
-                  </p>
-                </div>
-
-                <div className="mgr-toolbar-filters">
-                  <input
-                    type="text"
-                    className="focusable-item"
-                    placeholder="Buscar código, apelido ou modelo..."
-                    value={deviceSearchTerm}
-                    onChange={(e) => setDeviceSearchTerm(e.target.value)}
-                    style={{
-                      padding: '0.45rem 0.85rem',
-                      backgroundColor: '#151d30',
-                      color: '#fff',
-                      border: '1px solid rgba(255,255,255,0.15)',
-                      borderRadius: '4px',
-                      fontSize: '0.85rem',
-                      minWidth: '220px',
-                    }}
-                  />
-                  <select
-                    className="focusable-item"
-                    value={deviceStatusFilter}
-                    onChange={(e) => setDeviceStatusFilter(e.target.value as 'ALL' | 'AUTHORIZED' | 'PENDING_MANAGER_APPROVAL' | 'REVOKED')}
-                    style={{
-                      padding: '0.45rem 0.75rem',
-                      backgroundColor: '#151d30',
-                      color: '#fff',
-                      border: '1px solid rgba(255,255,255,0.15)',
-                      borderRadius: '4px',
-                      fontSize: '0.85rem',
-                    }}
-                  >
-                    <option value="ALL">Todos os Status</option>
-                    <option value="AUTHORIZED">AUTHORIZED</option>
-                    <option value="PENDING_MANAGER_APPROVAL">PENDING_MANAGER_APPROVAL</option>
-                    <option value="REVOKED">REVOKED</option>
-                  </select>
-                </div>
-              </div>
-
-              {filteredDevices.length === 0 ? (
-                <p style={{ color: '#64748b', fontSize: '0.9rem', margin: 0 }}>
-                  {devices.length === 0 ? 'Nenhum dispositivo registrou ativação ainda.' : 'Nenhum aparelho encontrado com os filtros informados.'}
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                  {filteredDevices.map((d) => {
-                    const binding = sourceBindings.find((b) => b.deviceId === d.deviceId);
-                    const boundSource = binding ? managedSources.find((s) => s.sourceId === binding.sourceId) : null;
-                    const isSwitchingThis = switchingDeviceId === d.deviceId;
-                    const activeSources = managedSources.filter((s) => s.status === 'ACTIVE');
-                    const licBinding = licenseBindings.find((lb) => lb.deviceId === d.deviceId && lb.status === 'ACTIVE')
-                      || licenseBindings.find((lb) => lb.deviceId === d.deviceId);
-                    const licenseId = licBinding?.licenseId;
-                    const correlatedInst = installationByCode.get(d.displayCode.trim().toUpperCase());
-                    const hardwareLabel = correlatedInst && (correlatedInst.manufacturer || correlatedInst.model)
-                      ? `${correlatedInst.manufacturer || ''} ${correlatedInst.model || ''}`.trim()
-                      : null;
-
-                    return (
-                      <div
-                        key={d.deviceId}
-                        style={{
-                          backgroundColor: '#151d30',
-                          borderRadius: '6px',
-                          padding: '1rem',
-                          border: '1px solid rgba(255,255,255,0.06)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.75rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                            <strong style={{ fontSize: '1.05rem', color: '#38bdf8' }}>{d.displayCode}</strong>
-                            <span style={{ fontSize: '0.9rem', color: '#f8fafc', fontWeight: 600 }}>{d.deviceLabel}</span>
-                            <span style={{ fontSize: '0.75rem', padding: '0.15rem 0.5rem', borderRadius: '4px', backgroundColor: '#1e293b', color: '#94a3b8' }}>
-                              {correlatedInst?.platform ? `${correlatedInst.platform} / ${d.deviceType}` : d.deviceType}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '0.75rem',
-                                padding: '0.15rem 0.5rem',
-                                borderRadius: '4px',
-                                backgroundColor: d.status === 'AUTHORIZED' ? '#064e3b' : '#7f1d1d',
-                                color: d.status === 'AUTHORIZED' ? '#34d399' : '#f87171',
-                                fontWeight: 700,
-                              }}
-                            >
-                              {d.status}
-                            </span>
-                          </div>
-
-                          {d.status === 'AUTHORIZED' && <ManagerWebPin deviceId={d.deviceId} />}
-                          <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                            Licença:{' '}
-                            <code style={{ color: '#a78bfa', backgroundColor: '#0c111e', padding: '0.15rem 0.35rem', borderRadius: '3px' }}>
-                              {licenseId ? `...${licenseId.slice(-8)}` : 'N/A'}
-                            </code>
-                          </div>
-                        </div>
-
-                        {correlatedInst && (
-                          <div className="mgr-device-meta-row">
-                            <span className="mgr-device-meta-chip">
-                              Hardware: <strong>{hardwareLabel || 'Genérico'}</strong>
-                            </span>
-                            <span className="mgr-device-meta-chip">
-                              App: <strong>v{correlatedInst.appVersion}{correlatedInst.buildNumber ? ` (${correlatedInst.buildNumber})` : ''}</strong>
-                            </span>
-                            <span className="mgr-device-meta-chip">
-                              Visto por último: <strong>{correlatedInst.lastSeenAt ? new Date(correlatedInst.lastSeenAt).toLocaleString('pt-BR') : '—'}</strong>
-                            </span>
-                          </div>
-                        )}
-
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            backgroundColor: '#0c111e',
-                            padding: '0.6rem 0.85rem',
-                            borderRadius: '4px',
-                            border: '1px solid rgba(255,255,255,0.04)',
-                            flexWrap: 'wrap',
-                            gap: '0.5rem',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Fonte Ativa Vinculada:</span>
-                            {boundSource ? (
-                              <span style={{ color: '#34d399', fontWeight: 600, fontSize: '0.85rem' }}>
-                                {boundSource.name} (v{boundSource.version || 1})
-                              </span>
-                            ) : (
-                              <span style={{ color: '#fbbf24', fontSize: '0.82rem' }}>
-                                Nenhuma fonte vinculada (player desabilitado)
-                              </span>
-                            )}
-                          </div>
-
-                          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            {d.status === 'PENDING_MANAGER_APPROVAL' && (
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => handleApproveDevice(d.deviceId)}
-                                style={{
-                                  padding: '0.45rem 0.85rem',
-                                  backgroundColor: '#059669',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: '6px',
-                                  cursor: 'pointer',
-                                  fontWeight: 600,
-                                  fontSize: '0.8rem',
-                                }}
-                              >
-                                Aprovar Dispositivo
-                              </button>
-                            )}
-
-                            {d.status === 'AUTHORIZED' && (
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => {
-                                  if (isSwitchingThis) {
-                                    setSwitchingDeviceId(null);
-                                    setSwitchTargetSourceId('');
-                                  } else {
-                                    setSwitchingDeviceId(d.deviceId);
-                                    setSwitchTargetSourceId(boundSource ? boundSource.id : (activeSources[0]?.id || ''));
-                                  }
-                                }}
-                                style={{
-                                  padding: '0.45rem 0.85rem',
-                                  backgroundColor: isSwitchingThis ? '#475569' : '#0284c7',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: '6px',
-                                  cursor: 'pointer',
-                                  fontWeight: 600,
-                                  fontSize: '0.8rem',
-                                }}
-                              >
-                                {isSwitchingThis ? 'Fechar' : boundSource ? 'Trocar Fonte' : 'Definir Fonte Ativa'}
-                              </button>
-                            )}
-
-                            {d.status === 'AUTHORIZED' && boundSource && (
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => handleUnbindDevice(d.deviceId, boundSource.name)}
-                                style={{
-                                  padding: '0.45rem 0.85rem',
-                                  backgroundColor: '#9a3412',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: '6px',
-                                  fontSize: '0.8rem',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Desvincular Fonte
-                              </button>
-                            )}
-
-                            {managerProfile?.role === 'MASTER' && managerRemote?.deleteDevicePermanently && (
-                              <ManagerDeviceDeletion displayCode={d.displayCode} onDelete={async code => {
-                                await managerRemote.deleteDevicePermanently!(d.deviceId, code);
-                                await refreshData();
-                              }} />
-                            )}
-
-                            {d.status !== 'REVOKED' && (
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => handleRevokeDevice(d.deviceId)}
-                                style={{
-                                  padding: '0.45rem 0.85rem',
-                                  backgroundColor: '#dc2626',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: '6px',
-                                  cursor: 'pointer',
-                                  fontSize: '0.8rem',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Revogar Device
-                              </button>
-                            )}
-
-                            {managerProfile?.role === 'MASTER' && managerSession && managerRemote && (
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => void handleRevealDeviceSensitive(d.deviceId)}
-                                disabled={revealBusyDeviceId === d.deviceId}
-                                style={{
-                                  padding: '0.45rem 0.85rem',
-                                  backgroundColor: revealedDeviceSensitive[d.deviceId] ? '#475569' : '#7c3aed',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: '4px',
-                                  cursor: revealBusyDeviceId === d.deviceId ? 'wait' : 'pointer',
-                                  fontSize: '0.8rem',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {revealBusyDeviceId === d.deviceId
-                                  ? 'Consultando...'
-                                  : revealedDeviceSensitive[d.deviceId]
-                                    ? 'Ocultar dados Master'
-                                    : 'Revelar dados Master'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {revealedDeviceSensitive[d.deviceId] && (
-                          <div
-                            style={{
-                              backgroundColor: '#24183d',
-                              padding: '0.85rem 1rem',
-                              borderRadius: '6px',
-                              border: '1px solid #a855f7',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '0.55rem',
-                            }}
-                          >
-                            <strong style={{ color: '#e9d5ff', fontSize: '0.85rem' }}>
-                              Dados protegidos — visualização exclusiva do Gestor Master
-                            </strong>
-                            <div style={{ fontSize: '0.82rem', color: '#f8fafc' }}>
-                              Chave permanente:{' '}
-                              <code style={{ color: '#f0abfc', wordBreak: 'break-all' }}>
-                                {revealedDeviceSensitive[d.deviceId].permanentActivationKey || 'Não cadastrada'}
-                              </code>
-                            </div>
-                            {revealedDeviceSensitive[d.deviceId].source && (
-                              <div style={{ fontSize: '0.82rem', color: '#f8fafc' }}>
-                                <div>
-                                  Fonte: <strong>{revealedDeviceSensitive[d.deviceId].source?.displayName}</strong>{' '}
-                                  (v{revealedDeviceSensitive[d.deviceId].source?.sourceVersion} · {revealedDeviceSensitive[d.deviceId].source?.protocol})
-                                </div>
-                                {Object.entries(revealedDeviceSensitive[d.deviceId].source?.config || {}).map(([key, value]) => (
-                                  <div key={key} style={{ marginTop: '0.25rem' }}>
-                                    {key}:{' '}
-                                    <code style={{ color: '#f0abfc', wordBreak: 'break-all' }}>
-                                      {typeof value === 'string' ? value : JSON.stringify(value)}
-                                    </code>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            <span style={{ color: '#d8b4fe', fontSize: '0.75rem' }}>
-                              A revelação foi feita no servidor e registrada; ela não é enviada ao aplicativo Android.
-                            </span>
-                          </div>
-                        )}
-
-                        {isSwitchingThis && (
-                          <div
-                            style={{
-                              backgroundColor: '#0c111e',
-                              padding: '0.85rem 1rem',
-                              borderRadius: '6px',
-                              border: '1px solid #0284c7',
-                              marginTop: '0.25rem',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                              <span style={{ fontSize: '0.82rem', color: '#94a3b8', fontWeight: 600 }}>
-                                Selecionar Nova Fonte Ativa para {d.displayCode}:
-                              </span>
-
-                              <select
-                                className="focusable-item"
-                                value={switchTargetSourceId}
-                                onChange={(e) => setSwitchTargetSourceId(e.target.value)}
-                                style={{
-                                  padding: '0.45rem 0.75rem',
-                                  backgroundColor: '#151d30',
-                                  color: '#fff',
-                                  borderRadius: '4px',
-                                  border: '1px solid rgba(255,255,255,0.15)',
-                                  fontSize: '0.85rem',
-                                  minWidth: '260px',
-                                }}
-                              >
-                                {activeSources.map((s) => (
-                                  <option key={s.id} value={s.sourceId}>
-                                    {s.name} (v{s.version || 1} - {s.sourceType}) {s.id === boundSource?.id ? '(Atual)' : ''}
-                                  </option>
-                                ))}
-                              </select>
-
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => handleSwitchDeviceSource(d.deviceId, switchTargetSourceId)}
-                                style={{
-                                  padding: '0.45rem 1rem',
-                                  backgroundColor: '#16a34a',
-                                  color: '#fff',
-                                  fontWeight: 700,
-                                  borderRadius: '6px',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  fontSize: '0.82rem',
-                                }}
-                              >
-                                Confirmar Troca
-                              </button>
-
-                              <button
-                                type="button"
-                                className="focusable-item"
-                                onClick={() => {
-                                  setSwitchingDeviceId(null);
-                                  setSwitchTargetSourceId('');
-                                }}
-                                style={{
-                                  padding: '0.45rem 0.75rem',
-                                  backgroundColor: '#475569',
-                                  color: '#fff',
-                                  borderRadius: '4px',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  fontSize: '0.82rem',
-                                }}
-                              >
-                                Cancelar
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* ABA 2: DISPOSITIVOS E FONTES — FONTES (TABELA COMPACTA + VÍNCULO MULTI-DEVICE + SELF-SERVICE) */}
+        {/* ABA 2: FONTES E INSTALAÇÕES — FONTES (TABELA UNIFICADA + VÍNCULO MULTI-DEVICE) */}
         {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'FONTES' && (
           <>
             <div
