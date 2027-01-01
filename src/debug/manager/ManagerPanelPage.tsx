@@ -21,7 +21,6 @@ import {
   type ManagerSection,
   type ManagerActivationSubTab,
   type ManagerCustomersSubTab,
-  type ManagerDevicesSubTab,
   type ManagerAuditSubTab,
   type ManagerSystemSubTab,
 } from './manager-access.ts';
@@ -172,7 +171,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activationSection, setActivationSection] = useState<ManagerActivationSubTab>('ACTIVATE');
   const [customersSubTab, setCustomersSubTab] = useState<ManagerCustomersSubTab>('CONTAS');
-  const [devicesSubTab, setDevicesSubTab] = useState<ManagerDevicesSubTab>('FONTES');
   const [auditSubTab, setAuditSubTab] = useState<ManagerAuditSubTab>('COMERCIAL');
   const [systemSubTab, setSystemSubTab] = useState<ManagerSystemSubTab>('GESTORES');
   const [licenseSearchSeed, setLicenseSearchSeed] = useState<{ query: string; rev: number } | null>(null);
@@ -286,9 +284,9 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     setCustomersSubTab(current =>
       allowedCustomerSubs.some(s => s.id === current) ? current : (allowedCustomerSubs[0]?.id || 'CONTAS'),
     );
-    const allowedDeviceSubs = managerSubsections(profile, 'DISPOSITIVOS');
-    setDevicesSubTab(current =>
-      allowedDeviceSubs.some(s => s.id === current) ? current : (allowedDeviceSubs[0]?.id || 'FONTES'),
+    const allowedAuditSubs = managerSubsections(profile, 'AUDITORIA');
+    setAuditSubTab(current =>
+      allowedAuditSubs.some(s => s.id === current) ? current : (allowedAuditSubs[0]?.id || 'COMERCIAL'),
     );
     const canPerm = (key: keyof NonNullable<ManagerAccessProfile['permissions']>) =>
       profile.role === 'MASTER' || !profile.permissions || profile.permissions[key] === true;
@@ -1388,9 +1386,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const pendingReactivationsCount = deviceReactivationRequests.filter(
     (req) => req.status === 'PENDING' && !isReactivationRequestExpired(req),
   ).length;
-  const unpairedInstallationsCount = installations.filter(
-    (inst) => !inst.deviceCorrelation?.isKnownDevice && inst.status !== 'PAIRED',
-  ).length;
 
   const licenseNicknameById = new Map<string, string>();
   const customerNameByDeviceId = new Map<string, string>();
@@ -1508,11 +1503,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const effectiveCustomerSub: ManagerCustomersSubTab = allowedCustomerSubs.some((s) => s.id === customersSubTab)
     ? customersSubTab
     : (allowedCustomerSubs[0]?.id || 'CONTAS');
-
-  const allowedDeviceSubs = managerSubsections(managerProfile, 'DISPOSITIVOS');
-  const effectiveDeviceSub: ManagerDevicesSubTab = allowedDeviceSubs.some((s) => s.id === devicesSubTab)
-    ? devicesSubTab
-    : (allowedDeviceSubs[0]?.id || 'FONTES');
 
   const allowedAuditSubs = managerSubsections(managerProfile, 'AUDITORIA');
   const effectiveAuditSub: ManagerAuditSubTab = allowedAuditSubs.some((s) => s.id === auditSubTab)
@@ -1742,9 +1732,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
               {managerSections(managerProfile).map((section) => {
                 const badgeCount = section.id === 'ATIVACAO' && pendingReactivationsCount > 0
                   ? pendingReactivationsCount
-                  : section.id === 'DISPOSITIVOS' && unpairedInstallationsCount > 0
-                    ? unpairedInstallationsCount
-                    : 0;
+                  : 0;
                 return (
                   <button
                     key={section.id}
@@ -1759,8 +1747,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                     <span>{section.label}</span>
                     {badgeCount > 0 && (
                       <span
-                        className={`manager-navigation__badge${section.id === 'ATIVACAO' ? ' manager-navigation__badge--warn' : ''}`}
-                        title={section.id === 'ATIVACAO' ? `${badgeCount} reativação(ões) pendente(s)` : `${badgeCount} instalação(ões) não pareada(s)`}
+                        className="manager-navigation__badge manager-navigation__badge--warn"
+                        title={`${badgeCount} reativação(ões) pendente(s)`}
                       >
                         {badgeCount}
                       </span>
@@ -1791,25 +1779,17 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           effectiveCustomerSub,
           (id) => setCustomersSubTab(id),
         )}
-        {activeTab === 'DISPOSITIVOS' && renderSubTabs(
-          'Fontes e instalações',
-          allowedDeviceSubs.map((sub) => ({
-            id: sub.id,
-            label: sub.label,
-            count:
-              sub.id === 'INSTALACOES'
-                ? installations.length
-                : managedSources.length + customerSources.length,
-          })),
-          effectiveDeviceSub,
-          (id) => setDevicesSubTab(id),
-        )}
         {activeTab === 'AUDITORIA' && renderSubTabs(
           'Visões de auditoria',
           allowedAuditSubs.map((sub) => ({
             id: sub.id,
             label: sub.label,
-            count: sub.id === 'COMERCIAL' ? auditLogs.length : deviceActivationEvents.length,
+            count:
+              sub.id === 'COMERCIAL'
+                ? auditLogs.length
+                : sub.id === 'ATIVACOES'
+                  ? deviceActivationEvents.length
+                  : installations.length,
           })),
           effectiveAuditSub,
           (id) => setAuditSubTab(id),
@@ -2368,16 +2348,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           />
         )}
 
-        {/* ABA 2: FONTES E INSTALAÇÕES — INSTALAÇÕES */}
-        {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'INSTALACOES' && (
-          <AdminInstallationsView
-            installations={installations}
-            loading={dataLoading}
-          />
-        )}
-
-        {/* ABA 2: FONTES E INSTALAÇÕES — FONTES (TABELA UNIFICADA + VÍNCULO MULTI-DEVICE) */}
-        {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'FONTES' && (
+        {/* ABA 2: FONTES (TABELA UNIFICADA + VÍNCULO MULTI-DEVICE) */}
+        {activeTab === 'DISPOSITIVOS' && (
           <>
             <div
               style={{
@@ -3086,8 +3058,14 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </>
         )}
 
-        {/* ABA 3: AUDITORIA */}
-        {activeTab === 'AUDITORIA' && (
+        {/* ABA 3: AUDITORIA (TRILHA COMERCIAL + ATIVAÇÕES A1 + INSTALAÇÕES) */}
+        {activeTab === 'AUDITORIA' && effectiveAuditSub === 'INSTALACOES' && (
+          <AdminInstallationsView
+            installations={installations}
+            loading={dataLoading}
+          />
+        )}
+        {activeTab === 'AUDITORIA' && effectiveAuditSub !== 'INSTALACOES' && (
           <AdminAuditView
             auditLogs={auditLogs}
             deviceActivationEvents={deviceActivationEvents}

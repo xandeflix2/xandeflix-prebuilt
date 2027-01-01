@@ -143,8 +143,8 @@ export type ManagerSection = 'ATIVACAO' | 'CLIENTES' | 'DISPOSITIVOS' | 'AUDITOR
 
 export type ManagerActivationSubTab = 'ACTIVATE' | 'LINK' | 'REACTIVATIONS';
 export type ManagerCustomersSubTab = 'CONTAS' | 'LICENCAS';
-export type ManagerDevicesSubTab = 'FONTES' | 'INSTALACOES';
-export type ManagerAuditSubTab = 'COMERCIAL' | 'ATIVACOES';
+export type ManagerDevicesSubTab = 'FONTES';
+export type ManagerAuditSubTab = 'COMERCIAL' | 'ATIVACOES' | 'INSTALACOES';
 export type ManagerSystemSubTab = 'GESTORES' | 'ATUALIZACOES' | 'CONFIGURACOES';
 
 export interface ManagerSectionConfig {
@@ -165,8 +165,8 @@ export interface ManagerSubsectionConfig<T extends string = string> {
 export const MANAGER_SECTIONS: ReadonlyArray<ManagerSectionConfig> = [
   { id: 'ATIVACAO', label: 'Ativação', permission: 'canActivateDevices' },
   { id: 'CLIENTES', label: 'Clientes e Licenças', anyPermissions: ['canManageCustomers', 'canManageLicenses'] },
-  { id: 'DISPOSITIVOS', label: 'Fontes e Instalações', anyPermissions: ['canManageSources', 'canViewDevicesInstallations'] },
-  { id: 'AUDITORIA', label: 'Auditoria', permission: 'canViewAudit' },
+  { id: 'DISPOSITIVOS', label: 'Fontes', permission: 'canManageSources' },
+  { id: 'AUDITORIA', label: 'Auditoria', anyPermissions: ['canViewAudit', 'canViewDevicesInstallations'] },
   { id: 'SISTEMA', label: 'Sistema', masterOnly: true },
 ];
 
@@ -188,11 +188,11 @@ export const MANAGER_SUBSECTIONS: {
   ],
   DISPOSITIVOS: [
     { id: 'FONTES', label: 'Fontes', permission: 'canManageSources' },
-    { id: 'INSTALACOES', label: 'Instalações', permission: 'canViewDevicesInstallations' },
   ],
   AUDITORIA: [
     { id: 'COMERCIAL', label: 'Trilha Comercial', permission: 'canViewAudit' },
     { id: 'ATIVACOES', label: 'Ativações A1', permission: 'canViewAudit' },
+    { id: 'INSTALACOES', label: 'Instalações', permission: 'canViewDevicesInstallations' },
   ],
   SISTEMA: [
     { id: 'GESTORES', label: 'Gestores', masterOnly: true },
