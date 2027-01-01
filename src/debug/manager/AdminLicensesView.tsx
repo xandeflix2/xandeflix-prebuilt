@@ -43,6 +43,7 @@ function licenseDeviceRows(license: ManagerLicenseListItem) {
 interface AdminLicensesViewProps {
   authority?: RemoteManagerControlPlaneAuthority;
   isMaster?: boolean;
+  canSuspendRevoke?: boolean;
   onUpdated?: () => Promise<unknown>;
   licenses: ManagerLicenseListItem[];
   sourceBindings?: DeviceSourceBindingEntity[];
@@ -56,7 +57,7 @@ interface AdminLicensesViewProps {
 }
 
 export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
-  authority, isMaster = false, onUpdated,
+  authority, isMaster = false, canSuspendRevoke = true, onUpdated,
   licenses,
   sourceBindings, customerSources,
   onInspectLicense,
@@ -388,89 +389,49 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
                     </td>
                     <td data-label="Ações" style={{ padding: '0.75rem', textAlign: 'right' }}>
                       <div className="manager-license-actions">
-                        {index === 0 && authority && onUpdated && <button type="button" className="focusable-item" title="Editar licença" aria-label="Editar licença" onClick={() => setEditor({ license: l, mode: 'EDIT' })}>✎</button>}
-                        {authority?.deleteDevicePermanently && onUpdated && isMaster && d && <button type="button" className="focusable-item" title={`Excluir dispositivo ${d.displayCode}`} aria-label={`Excluir dispositivo ${d.displayCode}`} onClick={() => setDeviceDeletion({ license: l, device: d })}>🗑</button>}
-                        {index === 0 && !d && authority && onUpdated && isMaster && l.customerId && <button type="button" className="focusable-item" title="Excluir cliente e todos os dispositivos" aria-label="Excluir cliente e todos os dispositivos" onClick={() => setEditor({ license: l, mode: 'DELETE' })}>🗑</button>}
+                        {index === 0 && authority && onUpdated && <button type="button" className="focusable-item mgr-act--edit" title="Editar licença" aria-label="Editar licença" onClick={() => setEditor({ license: l, mode: 'EDIT' })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg></button>}
+                        {authority?.deleteDevicePermanently && onUpdated && isMaster && d && <button type="button" className="focusable-item mgr-act--delete" title={`Excluir dispositivo ${d.displayCode}`} aria-label={`Excluir dispositivo ${d.displayCode}`} onClick={() => setDeviceDeletion({ license: l, device: d })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg></button>}
+                        {index === 0 && !d && authority && onUpdated && isMaster && l.customerId && <button type="button" className="focusable-item mgr-act--delete" title="Excluir cliente e todos os dispositivos" aria-label="Excluir cliente e todos os dispositivos" onClick={() => setEditor({ license: l, mode: 'DELETE' })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg></button>}
                         {index === 0 && <>
                         <button
                           type="button"
-                          className="focusable-item"
+                          className="focusable-item mgr-act--inspect"
                           onClick={() => handleInspect(l.licenseId)}
                           aria-label="Inspecionar licença" title="Inspecionar licença"
-                          style={{
-                            padding: '0.3rem 0.65rem',
-                            backgroundColor: '#1e293b',
-                            color: '#38bdf8',
-                            border: '1px solid rgba(56, 189, 248, 0.4)',
-                            borderRadius: '4px',
-                            cursor: 'pointer',
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                          }}
                         >
-                          🔍
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
                         </button>
 
-{onActivateLicense && (l.status === 'TRIAL' || l.status === 'EXPIRED' || l.status === 'ACTIVE') && (
+{canSuspendRevoke && onActivateLicense && (l.status === 'TRIAL' || l.status === 'EXPIRED' || l.status === 'ACTIVE') && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className="focusable-item mgr-act--activate"
                             onClick={() => handleOpenActivationModal(l)}
                             aria-label={l.status === 'ACTIVE' ? 'Renovar licença' : 'Ativar licença'} title={l.status === 'ACTIVE' ? 'Renovar licença' : 'Ativar licença'}
-                            style={{
-                              padding: '0.3rem 0.65rem',
-                              backgroundColor: '#059669',
-                              color: '#fff',
-                              border: 'none',
-                              borderRadius: '4px',
-                              cursor: 'pointer',
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                            }}
                           >
-                            ⚡
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8Z" /></svg>
                           </button>
                         )}
 
-                        {l.status !== 'SUSPENDED' && l.status !== 'REVOKED' && (
+                        {canSuspendRevoke && l.status !== 'SUSPENDED' && l.status !== 'REVOKED' && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className="focusable-item mgr-act--suspend"
                             onClick={() => handleOpenActionModal(l, 'SUSPEND')}
                             aria-label="Suspender licença" title="Suspender licença"
-                            style={{
-                              padding: '0.3rem 0.65rem',
-                              backgroundColor: '#92400e',
-                              color: '#fff',
-                              border: 'none',
-                              borderRadius: '4px',
-                              cursor: 'pointer',
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                            }}
                           >
-                            ⏸️
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14" /></svg>
                           </button>
                         )}
 
-                        {l.status !== 'REVOKED' && (
+                        {canSuspendRevoke && l.status !== 'REVOKED' && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className="focusable-item mgr-act--revoke"
                             onClick={() => handleOpenActionModal(l, 'REVOKE')}
                             aria-label="Revogar licença" title="Revogar licença"
-                            style={{
-                              padding: '0.3rem 0.65rem',
-                              backgroundColor: '#dc2626',
-                              color: '#fff',
-                              border: 'none',
-                              borderRadius: '4px',
-                              cursor: 'pointer',
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                            }}
                           >
-                            🚫
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>
                           </button>
                         )}
                         </>}
@@ -503,9 +464,9 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
               type="button"
               className="focusable-item"
               onClick={() => setInspectedLicense(null)}
-              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1rem' }}
+              style={{ background: 'none', border: 'none', color: '#a8b7ce', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}
             >
-              ✕ Fechar
+              Fechar
             </button>
           </div>
 
@@ -571,7 +532,7 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
               {inspectedLicense.customerSources.map((cs) => (
                 <div key={cs.sourceId} style={{ padding: '0.4rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#38bdf8' }}>[CUSTOMER] {cs.displayName} ({cs.sourceType} v{cs.version})</span>
-                  <span style={{ color: cs.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>{cs.status} (🔒 Protegida)</span>
+                  <span style={{ color: cs.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>{cs.status} (Protegida)</span>
                 </div>
               ))}
               {inspectedLicense.managedSources.length === 0 && inspectedLicense.customerSources.length === 0 && (
@@ -607,11 +568,11 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
               Licença: <code style={{ color: '#c084fc' }}>{actionModal.license.licenseId}</code>
             </p>
 
-            <div style={{ backgroundColor: actionModal.action === 'REVOKE' ? '#7f1d1d' : '#78350f', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem' }}>
-              <span style={{ fontSize: '0.8rem', color: '#fff', display: 'block' }}>
+            <div style={{ backgroundColor: actionModal.action === 'REVOKE' ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)', border: `1px solid ${actionModal.action === 'REVOKE' ? 'rgba(248, 113, 113, 0.4)' : 'rgba(251, 191, 36, 0.4)'}`, padding: '0.75rem 0.9rem', borderRadius: '8px', marginBottom: '1rem' }}>
+              <span style={{ fontSize: '0.82rem', color: actionModal.action === 'REVOKE' ? '#fecaca' : '#fef3c7', display: 'block', lineHeight: 1.5 }}>
                 {actionModal.action === 'REVOKE'
-                  ? '⚠️ ATENÇÃO: A revogação é definitiva e irreversível. Todos os aparelhos vinculados terão a reprodução negada permanentemente.'
-                  : '⚠️ A suspensão bloqueará temporariamente a reprodução de todos os aparelhos vinculados até que seja reativada.'}
+                  ? 'A revogação é definitiva e irreversível. Todos os aparelhos vinculados terão a reprodução negada permanentemente.'
+                  : 'A suspensão bloqueará temporariamente a reprodução de todos os aparelhos vinculados até que seja reativada.'}
               </span>
             </div>
 
@@ -706,11 +667,9 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
               Status Atual: <strong style={{ color: '#f8fafc' }}>{activationModalLicense.status}</strong>
             </p>
 
-            <div style={{ backgroundColor: '#064e3b', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem' }}>
-              <span style={{ fontSize: '0.8rem', color: '#d1fae5', display: 'block', lineHeight: 1.4 }}>
-                🛡️ <strong>Autoridade Server-Side:</strong> Ação exclusiva do gestor autenticado. Converte licenças TRIAL ou EXPIRED para ACTIVE (ou renova licenças ACTIVE).
-                <br />
-                🔒 Não afeta aparelhos nem fontes. Histórico de trial é estritamente preservado.
+            <div style={{ backgroundColor: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(52, 211, 153, 0.35)', padding: '0.75rem 0.9rem', borderRadius: '8px', marginBottom: '1rem' }}>
+              <span style={{ fontSize: '0.8rem', color: '#d1fae5', display: 'block', lineHeight: 1.5 }}>
+                <strong>Autoridade Server-Side:</strong> Ação exclusiva do gestor autenticado. Converte licenças TRIAL ou EXPIRED para ACTIVE (ou renova licenças ACTIVE). Não afeta aparelhos nem fontes; o histórico de trial é preservado.
               </span>
             </div>
 

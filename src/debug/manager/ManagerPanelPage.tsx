@@ -36,7 +36,6 @@ import {
   type ManagerManagedSourceConfig,
   type ManagerSourceType,
   type ManagerControlPlaneSnapshot,
-  type ManagerVaultRuntimePreflight,
 } from '../../control-plane/client/manager-remote-control-plane-authority.ts';
 import type {
   LicenseEntity,
@@ -213,8 +212,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [managerAuthEmail, setManagerAuthEmail] = useState('');
   const [managerAuthPassword, setManagerAuthPassword] = useState('');
   const [managerAuthFeedback, setManagerAuthFeedback] = useState<string | null>(null);
-  const [vaultPreflight, setVaultPreflight] = useState<ManagerVaultRuntimePreflight | null>(null);
-  const [vaultPreflightBusy, setVaultPreflightBusy] = useState(false);
   const [revealedDeviceSensitive, setRevealedDeviceSensitive] = useState<Record<string, ManagerDeviceSensitiveReveal>>({});
   const [revealBusyDeviceId, setRevealBusyDeviceId] = useState<string | null>(null);
   const [deviceActivationCode, setDeviceActivationCode] = useState('');
@@ -262,7 +259,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     }
     if (epoch !== refreshEpochRef.current) return undefined;
     setManagerProfile(profile);
-    setActiveTab(current => profile.role === 'ADMIN' && (current === 'SISTEMA' || current === 'GESTORES' || current === 'ATUALIZACOES') ? 'CLIENTES' : current);
+    const allowedSections = managerSections(profile);
+    setActiveTab(current => {
+      if (allowedSections.some(s => s.id === current)) return current;
+      return allowedSections[0]?.id || 'CLIENTES';
+    });
+    const canPerm = (key: keyof NonNullable<ManagerAccessProfile['permissions']>) =>
+      profile.role === 'MASTER' || !profile.permissions || profile.permissions[key] === true;
     setDataLoading(true);
     if (managerRemote) {
       try {
@@ -274,13 +277,17 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
         setManagedSources(snapshot.managedSources);
         setSourceBindings(snapshot.sourceBindings);
         try {
-          { const result = await managerRemote.listDeviceReactivationRequests(); if (epoch !== refreshEpochRef.current) return undefined; setDeviceReactivationRequests(result); }
+          if (canPerm('canViewDevicesInstallations') || canPerm('canActivateDevices')) {
+            { const result = await managerRemote.listDeviceReactivationRequests(); if (epoch !== refreshEpochRef.current) return undefined; setDeviceReactivationRequests(result); }
+          } else {
+            setDeviceReactivationRequests([]);
+          }
         } catch {
           if (epoch !== refreshEpochRef.current) return undefined;
           setDeviceReactivationRequests([]);
         }
         try {
-          if (managerRemote.listInstallations) {
+          if (managerRemote.listInstallations && canPerm('canViewDevicesInstallations')) {
             { const result = await managerRemote.listInstallations(); if (epoch !== refreshEpochRef.current) return undefined; setInstallations(result); }
           } else {
             setInstallations([]);
@@ -290,7 +297,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           setInstallations([]);
         }
         try {
-          if (managerRemote.listCustomers) {
+          if (managerRemote.listCustomers && canPerm('canManageCustomers')) {
             { const result = await managerRemote.listCustomers(); if (epoch !== refreshEpochRef.current) return undefined; setCustomers(result); }
           } else {
             setCustomers([]);
@@ -300,7 +307,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           setCustomers([]);
         }
         try {
-          if (managerRemote.listLicenses) {
+          if (managerRemote.listLicenses && canPerm('canManageLicenses')) {
             { const result = await managerRemote.listLicenses(); if (epoch !== refreshEpochRef.current) return undefined; setManagerLicenses(result); }
           } else {
             setManagerLicenses([]);
@@ -310,7 +317,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           setManagerLicenses([]);
         }
         try {
-          if (managerRemote.listCustomerSources) {
+          if (managerRemote.listCustomerSources && canPerm('canManageCustomers')) {
             { const result = await managerRemote.listCustomerSources(); if (epoch !== refreshEpochRef.current) return undefined; setCustomerSources(result); }
           } else {
             setCustomerSources([]);
@@ -320,7 +327,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           setCustomerSources([]);
         }
         try {
-          if (managerRemote.listAuditLogs) {
+          if (managerRemote.listAuditLogs && canPerm('canViewAudit')) {
             { const result = await managerRemote.listAuditLogs(); if (epoch !== refreshEpochRef.current) return undefined; setAuditLogs(result); }
           } else {
             setAuditLogs([]);
@@ -330,7 +337,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           setAuditLogs([]);
         }
         try {
-          if (managerRemote.listDeviceActivationEvents) {
+          if (managerRemote.listDeviceActivationEvents && canPerm('canViewAudit')) {
             { const result = await managerRemote.listDeviceActivationEvents(); if (epoch !== refreshEpochRef.current) return undefined; setDeviceActivationEvents(result); }
           } else {
             setDeviceActivationEvents([]);
@@ -788,7 +795,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     setSourcePass(''); setSourceUser(''); setSourceToken(''); setSourcePlaylistUrl(''); setSourceHost('');
     setCreateSourceResetSignal((n) => n + 1); setAssistedSourceResetSignal((n) => n + 1);
     setEditPass(''); setEditUser(''); setEditToken(''); setEditPlaylistUrl(''); setEditHost('');
-    setRevealedDeviceSensitive({}); setVaultPreflight(null);
+    setRevealedDeviceSensitive({});
     if (!managerRemote?.auth) return;
     setManagerAuthBusy(true);
     try {
@@ -814,25 +821,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
       setManagerAuthFeedback(sanitizeManagerErrorMessage(error));
     } finally {
       setManagerAuthBusy(false);
-    }
-  };
-
-  const handleVaultRuntimePreflight = async () => {
-    if (!managerRemote || !managerSession) {
-      setManagerAuthFeedback('Sessao autenticada do gestor obrigatoria para o preflight do vault.');
-      return;
-    }
-
-    setVaultPreflightBusy(true);
-    setVaultPreflight(null);
-    try {
-      const result = await managerRemote.runVaultRuntimePreflight();
-      setVaultPreflight(result);
-      setManagerAuthFeedback('Preflight sanitizado do runtime do vault concluido.');
-    } catch (error) {
-      setManagerAuthFeedback(sanitizeManagerErrorMessage(error));
-    } finally {
-      setVaultPreflightBusy(false);
     }
   };
 
@@ -1375,78 +1363,70 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   };
 
   return (
-    <div
-      className="manager-panel-page"
-      style={{
-        minHeight: '100vh',
-        backgroundColor: '#0a0f1d',
-        color: '#f8fafc',
-        padding: '2rem',
-        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-      }}
-    >
-      <div style={{ width: '100%', minWidth: 0 }}>
+    <div className="manager-panel-page">
+      <div className="mgr-container">
         {/* Top Header */}
-        <div
-          className="manager-header"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '1.5rem',
-            paddingBottom: '1rem',
-            borderBottom: '1px solid rgba(255,255,255,0.08)',
-          }}
-        >
-          <button type="button" className="manager-hamburger focusable-item" aria-label="Abrir menu"
-            aria-expanded={mobileNavOpen} aria-controls="manager-navigation"
-            onClick={() => setMobileNavOpen(open => !open)}>☰</button>
+        <header className="manager-header">
+          <button
+            type="button"
+            className="manager-hamburger focusable-item"
+            aria-label={mobileNavOpen ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={mobileNavOpen}
+            aria-controls="manager-navigation"
+            onClick={() => setMobileNavOpen(open => !open)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {mobileNavOpen
+                ? <path d="M6 6l12 12M18 6L6 18" />
+                : <path d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+          </button>
           <div className="manager-header-title">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                Ciclo de Vida de Fontes & Multi-Device
-              </span>
+            <h1>Painel do Gestor de Licenças & Fontes</h1>
+            <div className="mgr-header-meta">
+              <span>Ciclo de Vida de Fontes & Multi-Device</span>
+              {managerRemote && (managerAuthChecking ? (
+                <span role="status">Verificando sessao do gestor...</span>
+              ) : managerSession && managerProfile ? (
+                <span className="mgr-status-pill">Sessão {managerProfile.role} autenticada.</span>
+              ) : null)}
             </div>
-            <h1 style={{ fontSize: '1.75rem', marginTop: '0.4rem', marginBottom: 0, fontWeight: 800, letterSpacing: '-0.5px' }}>
-              Painel do Gestor de Licenças & Fontes
-            </h1>
-            {managerRemote && (managerAuthChecking ? (
-              <span style={{ color: '#cbd5e1', fontSize: '0.85rem' }}>Verificando sessao do gestor...</span>
-            ) : managerSession && managerProfile ? (
-              <span style={{ color: '#34d399', fontSize: '0.85rem' }}>Sessão {managerProfile.role} autenticada.</span>
-            ) : null)}
           </div>
 
-          <div className="manager-header-actions" style={{ display: 'flex', gap: '0.75rem' }}>
-            <ManagerPlaybackErrors userId={managerProfile ? managerSession?.userId : undefined} />
-            <ManagerActivationRequests userId={managerProfile ? managerSession?.userId : undefined} onOpenClaim={claim => {
-              if (!managerSession || !managerProfile) return;
-              setActiveTab('ATIVACAO'); setActivationSection('ACTIVATE'); setDeviceActivationSession(null); setActivationNotificationClaim(claim);
-              setDeviceActivationCode(claim.displayCode); setDeviceActivationKey('');
-              setAssistedDeviceCode(claim.displayCode); setAssistedDeviceKey(''); setAssistedNewCustomerName(claim.nickname);
-              setAssistedDeviceRole(''); setAssistedDeviceLabel(''); setAssistedMaxDevices('1'); setAssistedMaxSessions('1');
-              setActivationFlowMode('NEW_CUSTOMER'); setAssistedCustomerId(''); setAssistedExistingDeviceCode(''); setAssistedLicenseId('');
-              setAssistedSourceName(''); setAssistedPlaylistUrl(''); setAssistedSourceHost(''); setAssistedSourceUser(''); setAssistedSourcePass(''); setAssistedSourceToken('');
-              showFeedback('Solicitação validada. Informe a fonte e confirme a ativação.', 'success');
-            }} />
-            {managerSession && managerProfile && managerProfile.role === 'MASTER' && (
-              <button type="button" className="focusable-item" disabled={vaultPreflightBusy}
-                onClick={() => void handleVaultRuntimePreflight()}
-                style={{ padding: '0.6rem 1.2rem', backgroundColor: '#0f766e', color: '#fff', border: 'none', borderRadius: '6px', cursor: vaultPreflightBusy ? 'wait' : 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>
-                {vaultPreflightBusy ? 'Verificando vault...' : 'Preflight do vault'}
-              </button>
+          <div className="manager-header-actions">
+            {(!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || managerProfile.permissions.canViewDevicesInstallations) && (
+              <ManagerPlaybackErrors userId={managerProfile ? managerSession?.userId : undefined} />
+            )}
+            {(!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || managerProfile.permissions.canActivateDevices) && (
+              <ManagerActivationRequests userId={managerProfile ? managerSession?.userId : undefined} onOpenClaim={claim => {
+                if (!managerSession || !managerProfile) return;
+                setActiveTab('ATIVACAO'); setActivationSection('ACTIVATE'); setDeviceActivationSession(null); setActivationNotificationClaim(claim);
+                setDeviceActivationCode(claim.displayCode); setDeviceActivationKey('');
+                setAssistedDeviceCode(claim.displayCode); setAssistedDeviceKey(''); setAssistedNewCustomerName(claim.nickname);
+                setAssistedDeviceRole(''); setAssistedDeviceLabel(''); setAssistedMaxDevices('1'); setAssistedMaxSessions('1');
+                setActivationFlowMode('NEW_CUSTOMER'); setAssistedCustomerId(''); setAssistedExistingDeviceCode(''); setAssistedLicenseId('');
+                setAssistedSourceName(''); setAssistedPlaylistUrl(''); setAssistedSourceHost(''); setAssistedSourceUser(''); setAssistedSourcePass(''); setAssistedSourceToken('');
+                showFeedback('Solicitação validada. Informe a fonte e confirme a ativação.', 'success');
+              }} />
             )}
             {managerSession && managerProfile && (
-              <button type="button" className="focusable-item" disabled={managerAuthBusy}
+              <button
+                type="button"
+                className="mgr-btn mgr-btn--icon mgr-btn--muted focusable-item"
+                disabled={managerAuthBusy}
+                title="Encerrar sessão"
+                aria-label="Encerrar sessão"
                 onClick={() => void handleManagerSignOut()}
-                style={{ padding: '0.6rem 1.2rem', backgroundColor: '#475569', color: '#fff', border: 'none', borderRadius: '6px', cursor: managerAuthBusy ? 'wait' : 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>
-                Encerrar sessao
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>
               </button>
             )}
             <button
               type="button"
-              className="focusable-item"
+              className="mgr-btn mgr-btn--icon focusable-item"
               disabled={!managerSession || !managerProfile || dataLoading}
+              title="Atualizar dispositivos"
+              aria-label="Atualizar dispositivos"
               onClick={() => {
                 if (managerRemote) {
                   void refreshData().then((snapshot) => {
@@ -1464,41 +1444,23 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                   showFeedback('Dados do Plano de Controle recarregados com sucesso.', 'info');
                 });
               }}
-              style={{
-                padding: '0.6rem 1.2rem',
-                backgroundColor: '#1e293b',
-                border: '1px solid rgba(255,255,255,0.1)',
-                color: '#f8fafc',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontSize: '0.85rem',
-              }}
             >
-              🔄 Atualizar Dispositivos
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" /></svg>
             </button>
 
             <button
               type="button"
-              className="focusable-item"
+              className="mgr-btn mgr-btn--icon focusable-item"
+              title="Voltar"
+              aria-label="Voltar"
               onClick={onBack}
-              style={{
-                padding: '0.6rem 1.2rem',
-                backgroundColor: '#1e293b',
-                border: '1px solid rgba(255,255,255,0.1)',
-                color: '#f8fafc',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontSize: '0.85rem',
-              }}
             >
-              ← Voltar
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
             </button>
           </div>
-        </div>
+        </header>
 
-        {managerRemote ? ((managerSession && managerProfile && !managerAuthFeedback && !vaultPreflight) ? null : (
+        {managerRemote ? ((managerSession && managerProfile && !managerAuthFeedback) ? null : (
           <div
             style={{
               backgroundColor: '#101624',
@@ -1552,16 +1514,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             {managerAuthFeedback && (
               <div style={{ marginTop: '0.6rem', color: managerSession ? '#34d399' : '#f87171', fontSize: '0.8rem' }}>
                 {managerAuthFeedback}
-              </div>
-            )}
-            {vaultPreflight && (
-              <div style={{ marginTop: '0.75rem', color: '#cbd5e1', fontSize: '0.78rem', lineHeight: 1.6 }}>
-                <div>VAULT_KEY_ENV_PRESENT: {vaultPreflight.vaultKeyEnvPresent ? 'SIM' : 'NAO'}</div>
-                <div>VAULT_KEY_FORMAT_VALID: {vaultPreflight.vaultKeyFormatValid ? 'SIM' : 'NAO'}</div>
-                <div>VAULT_CRYPTO_INITIALIZATION: {vaultPreflight.vaultCryptoInitialization}</div>
-                <div>MANAGER_AUTHORIZATION: {vaultPreflight.managerAuthorization}</div>
-                <div>RPC_PRESENT: {vaultPreflight.rpcPresent ? 'SIM' : 'NAO'}</div>
-                <div>RPC_EXECUTE_AUTHENTICATED: {vaultPreflight.rpcExecuteAuthenticated ? 'SIM' : 'NAO'}</div>
               </div>
             )}
           </div>
@@ -1692,8 +1644,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                   padding: '0.45rem 1rem',
                   backgroundColor: activationFlowMode === 'NEW_CUSTOMER' ? '#059669' : '#1e293b',
                   color: '#fff',
-                  border: activationFlowMode === 'NEW_CUSTOMER' ? '1px solid #34d399' : '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '4px',
+                  border: 'none',
+                  borderRadius: '6px',
                   cursor: 'pointer',
                   fontWeight: activationFlowMode === 'NEW_CUSTOMER' ? 700 : 500,
                   fontSize: '0.85rem',
@@ -1709,8 +1661,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                   padding: '0.45rem 1rem',
                   backgroundColor: activationFlowMode === 'EXISTING_CUSTOMER' ? '#059669' : '#1e293b',
                   color: '#fff',
-                  border: activationFlowMode === 'EXISTING_CUSTOMER' ? '1px solid #34d399' : '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '4px',
+                  border: 'none',
+                  borderRadius: '6px',
                   cursor: 'pointer',
                   fontWeight: activationFlowMode === 'EXISTING_CUSTOMER' ? 700 : 500,
                   fontSize: '0.85rem',
@@ -1930,34 +1882,52 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
         {/* Feedback Alert */}
         {feedback && (
           <div
+            role="status"
             style={{
-              padding: '0.85rem 1.2rem',
+              padding: '0.85rem 1.15rem',
               backgroundColor:
-                feedbackType === 'success' ? '#064e3b' : feedbackType === 'error' ? '#7f1d1d' : '#1e293b',
-              borderLeft: `4px solid ${
-                feedbackType === 'success' ? '#10b981' : feedbackType === 'error' ? '#ef4444' : '#a855f7'
+                feedbackType === 'success'
+                  ? 'rgba(16, 185, 129, 0.14)'
+                  : feedbackType === 'error'
+                    ? 'rgba(239, 68, 68, 0.14)'
+                    : 'rgba(124, 58, 237, 0.14)',
+              border: `1px solid ${
+                feedbackType === 'success'
+                  ? 'rgba(52, 211, 153, 0.42)'
+                  : feedbackType === 'error'
+                    ? 'rgba(248, 113, 113, 0.42)'
+                    : 'rgba(167, 139, 250, 0.42)'
               }`,
-              borderRadius: '6px',
+              color:
+                feedbackType === 'success'
+                  ? '#d1fae5'
+                  : feedbackType === 'error'
+                    ? '#fecaca'
+                    : '#ede9fe',
+              borderRadius: '8px',
               marginBottom: '1.5rem',
-              fontSize: '0.9rem',
+              fontSize: '0.88rem',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              gap: '0.75rem',
             }}
           >
             <span>{feedback}</span>
             <button
               type="button"
+              aria-label="Fechar aviso"
               onClick={() => setFeedback(null)}
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#94a3b8',
+                color: 'currentColor',
                 cursor: 'pointer',
-                fontSize: '1rem',
+                padding: '4px',
+                display: 'inline-flex',
               }}
             >
-              ✕
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           </div>
         )}
@@ -1979,6 +1949,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           <AdminLicensesView
             authority={managerRemote ?? undefined}
             isMaster={managerProfile?.role === 'MASTER'}
+            canSuspendRevoke={!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || (managerProfile.permissions.canSuspendRevokeLicenses && managerProfile.permissions.canManageLicenses)}
             onUpdated={refreshData}
             licenses={managerLicenses.length > 0 ? managerLicenses : fallbackLocalLicenses}
             sourceBindings={sourceBindings}
@@ -2095,10 +2066,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                               onClick={() => void handleCancelDeviceReactivation(request)}
                               style={{
                                 padding: '0.45rem 0.85rem',
-                                backgroundColor: 'transparent',
-                                color: '#fca5a5',
-                                border: '1px solid #ef4444',
-                                borderRadius: '4px',
+                                backgroundColor: '#b91c1c',
+                                color: '#ffffff',
+                                border: 'none',
+                                borderRadius: '6px',
                                 cursor: isBusy ? 'wait' : 'pointer',
                                 fontWeight: 700,
                                 fontSize: '0.8rem',
@@ -2275,16 +2246,16 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                             <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Fonte Ativa Vinculada:</span>
                             {boundSource ? (
                               <span style={{ color: '#34d399', fontWeight: 600, fontSize: '0.85rem' }}>
-                                ★ {boundSource.name} (v{boundSource.version || 1})
+                                {boundSource.name} (v{boundSource.version || 1})
                               </span>
                             ) : (
-                              <span style={{ color: '#f59e0b', fontSize: '0.82rem', fontStyle: 'italic' }}>
-                                ⚠ Nenhuma fonte vinculada (player desabilitado)
+                              <span style={{ color: '#fbbf24', fontSize: '0.82rem' }}>
+                                Nenhuma fonte vinculada (player desabilitado)
                               </span>
                             )}
                           </div>
 
-                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                             {d.status === 'PENDING_MANAGER_APPROVAL' && (
                               <button
                                 type="button"
@@ -2295,13 +2266,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                   backgroundColor: '#059669',
                                   color: '#fff',
                                   border: 'none',
-                                  borderRadius: '4px',
+                                  borderRadius: '6px',
                                   cursor: 'pointer',
                                   fontWeight: 600,
                                   fontSize: '0.8rem',
                                 }}
                               >
-                                ✓ Aprovar Dispositivo
+                                Aprovar Dispositivo
                               </button>
                             )}
 
@@ -2323,13 +2294,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                   backgroundColor: isSwitchingThis ? '#475569' : '#0284c7',
                                   color: '#fff',
                                   border: 'none',
-                                  borderRadius: '4px',
+                                  borderRadius: '6px',
                                   cursor: 'pointer',
                                   fontWeight: 600,
                                   fontSize: '0.8rem',
                                 }}
                               >
-                                {isSwitchingThis ? '✕ Fechar' : boundSource ? '🔀 Trocar Fonte' : '➕ Definir Fonte Ativa'}
+                                {isSwitchingThis ? 'Fechar' : boundSource ? 'Trocar Fonte' : 'Definir Fonte Ativa'}
                               </button>
                             )}
 
@@ -2343,13 +2314,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                   backgroundColor: '#9a3412',
                                   color: '#fff',
                                   border: 'none',
-                                  borderRadius: '4px',
+                                  borderRadius: '6px',
                                   fontSize: '0.8rem',
                                   fontWeight: 600,
                                   cursor: 'pointer',
                                 }}
                               >
-                                ⛓️ Desvincular Fonte
+                                Desvincular Fonte
                               </button>
                             )}
 
@@ -2370,13 +2341,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                   backgroundColor: '#dc2626',
                                   color: '#fff',
                                   border: 'none',
-                                  borderRadius: '4px',
+                                  borderRadius: '6px',
                                   cursor: 'pointer',
                                   fontSize: '0.8rem',
                                   fontWeight: 600,
                                 }}
                               >
-                                🚫 Revogar Device
+                                Revogar Device
                               </button>
                             )}
 
@@ -2481,7 +2452,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                               >
                                 {activeSources.map((s) => (
                                   <option key={s.id} value={s.sourceId}>
-                                    {s.name} (v{s.version || 1} - {s.sourceType}) {s.id === boundSource?.id ? '★ [Atual]' : ''}
+                                    {s.name} (v{s.version || 1} - {s.sourceType}) {s.id === boundSource?.id ? '(Atual)' : ''}
                                   </option>
                                 ))}
                               </select>
@@ -2495,13 +2466,13 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                   backgroundColor: '#16a34a',
                                   color: '#fff',
                                   fontWeight: 700,
-                                  borderRadius: '4px',
+                                  borderRadius: '6px',
                                   border: 'none',
                                   cursor: 'pointer',
                                   fontSize: '0.82rem',
                                 }}
                               >
-                                💾 Confirmar Troca
+                                Confirmar Troca
                               </button>
 
                               <button
@@ -2541,12 +2512,11 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             {/* Fontes Gerenciadas (R6C) */}
             <div
               style={{
-                backgroundColor: '#101624',
+                backgroundColor: '#0f1625',
                 padding: '1.5rem',
                 borderRadius: '10px',
                 marginBottom: '2rem',
-                border: '1px solid rgba(124, 58, 237, 0.3)',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.25)',
+                border: '1px solid rgba(148, 163, 184, 0.18)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -2661,7 +2631,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                 cursor: 'pointer',
                               }}
                             >
-                              {isEditingThis ? '✕ Cancelar' : '✏️ Editar'}
+                              {isEditingThis ? 'Cancelar' : 'Editar'}
                             </button>
 
                             <button
@@ -2872,8 +2842,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                         {/* Dispositivos Vinculados */}
                         <div style={{ marginTop: '0.75rem' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#94a3b8' }}>
-                              📱 Dispositivos Vinculados a esta Fonte ({boundList.length}):
+                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#a8b7ce' }}>
+                              Dispositivos vinculados a esta fonte ({boundList.length}):
                             </span>
                           </div>
 

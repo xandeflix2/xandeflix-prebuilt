@@ -213,17 +213,17 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                           onClick={() => handleInspect(c.customerId)}
                           disabled={sourceBusy || inspectLoading}
                           style={{
-                            padding: '0.35rem 0.75rem',
-                            backgroundColor: '#1e293b',
-                            color: '#38bdf8',
-                            border: '1px solid rgba(56, 189, 248, 0.4)',
-                            borderRadius: '4px',
+                            padding: '0.4rem 0.8rem',
+                            backgroundColor: '#0284c7',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: '6px',
                             cursor: 'pointer',
                             fontSize: '0.78rem',
                             fontWeight: 600,
                           }}
                         >
-                          🔍 Inspecionar
+                          Inspecionar
                         </button>
 
                         <button
@@ -232,17 +232,17 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                           onClick={() => handleOpenStatusModal(c)}
                           disabled={sourceBusy}
                           style={{
-                            padding: '0.35rem 0.75rem',
+                            padding: '0.4rem 0.8rem',
                             backgroundColor: '#334155',
-                            color: '#f8fafc',
+                            color: '#ffffff',
                             border: 'none',
-                            borderRadius: '4px',
+                            borderRadius: '6px',
                             cursor: 'pointer',
                             fontSize: '0.78rem',
                             fontWeight: 600,
                           }}
                         >
-                          🛡️ Alterar Status
+                          Alterar Status
                         </button>
                       </div>
                     </td>
@@ -272,9 +272,9 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
               className="focusable-item"
               disabled={sourceBusy}
               onClick={() => { setInspectedCustomer(null); setSourceTarget(null); }}
-              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1rem' }}
+              style={{ background: 'none', border: 'none', color: '#a8b7ce', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}
             >
-              ✕ Fechar
+              Fechar
             </button>
           </div>
 
@@ -314,7 +314,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                       <code style={{ color: '#c084fc' }}>{lic.licenseId}</code>
                       <span style={{ marginLeft: '0.5rem', color: '#94a3b8' }}>[{lic.mode}]</span>
                       {lic.trialEligible && (
-                        <span style={{ marginLeft: '0.5rem', color: '#fbbf24', fontSize: '0.75rem' }}>★ Trial</span>
+                        <span style={{ marginLeft: '0.5rem', color: '#fbbf24', fontSize: '0.75rem', fontWeight: 600 }}>Trial</span>
                       )}
                     </div>
                     <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
@@ -390,7 +390,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                     </div>
                     <div>
                       <span style={{ color: src.status === 'ACTIVE' ? '#34d399' : '#f87171', fontWeight: 600 }}>{src.status}</span>
-                      <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: '#94a3b8' }}>🔒 Credencial Cifrada</span>
+                      <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: '#a8b7ce' }}>Credencial cifrada</span>
                     </div>
                   </div>
                 ))}
@@ -471,9 +471,9 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
               />
             </div>
 
-            <div style={{ backgroundColor: '#1e1b4b', padding: '0.75rem', borderRadius: '4px', marginBottom: '1.25rem', border: '1px solid #7c3aed' }}>
-              <span style={{ fontSize: '0.75rem', color: '#c084fc', display: 'block' }}>
-                ⚠️ <strong>Ação de Impacto:</strong> A alteração será gravada em <code>public.commercial_audit_logs</code> com o ID do gestor autenticado. Nenhuma credencial do cliente será exposta ou alterada.
+            <div style={{ backgroundColor: 'rgba(124, 58, 237, 0.12)', padding: '0.75rem 0.9rem', borderRadius: '8px', marginBottom: '1.25rem', border: '1px solid rgba(167, 139, 250, 0.35)' }}>
+              <span style={{ fontSize: '0.78rem', color: '#ddd6fe', display: 'block', lineHeight: 1.5 }}>
+                <strong>Ação auditável:</strong> A alteração será gravada em <code>public.commercial_audit_logs</code> com o ID do gestor autenticado. Nenhuma credencial do cliente será exposta ou alterada.
               </span>
             </div>
 

@@ -59,7 +59,7 @@ function PrincipalChangeDialog({ device, children, licenses, currentLicenseId, o
   return <dialog ref={dialog} className="license-editor license-role-change" aria-labelledby="license-role-change-title"
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); } }}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onCancel(); }}>
-    <div className="license-editor__header"><h2 id="license-role-change-title">Mudar principal para secundário</h2><button type="button" className="focusable-item" aria-label="Cancelar mudança de principal" onClick={onCancel}>✕</button></div>
+    <div className="license-editor__header"><h2 id="license-role-change-title">Mudar principal para secundário</h2><button type="button" className="focusable-item" aria-label="Cancelar mudança de principal" onClick={onCancel}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
     <p><strong>{device.displayCode}</strong> — {device.deviceLabel}. Selecione o novo principal e confira o destino dos aparelhos vinculados.</p>
     <form onSubmit={event => {
       event.preventDefault(); event.stopPropagation();
@@ -288,7 +288,7 @@ export function ManagerLicenseEditor({ license, availableLicenses = [], authorit
   }}>
     <div className="license-editor__header">
       <h2 id="license-editor-title">{mode === 'DELETE' ? 'Excluir cliente permanentemente' : mode === 'LINK' ? 'Vincular dispositivo cadastrado' : 'Editar licença'}</h2>
-      <button type="button" className="focusable-item" aria-label="Fechar" title="Fechar" disabled={busy} onClick={onClose}>✕</button>
+      <button type="button" className="focusable-item" aria-label="Fechar" title="Fechar" disabled={busy} onClick={onClose}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </div>
     <p>Cliente: <strong>{preview?.nickname || detail?.customer?.nickname || license.customerNickname || 'Legado'}</strong></p>
     {loading && <p role="status">Consultando vínculos…</p>}
@@ -567,7 +567,7 @@ export function ManagerDeviceDeleteDialog({ license, device, authority, isMaster
   }
   if (!isMaster) return null;
   return <dialog ref={dialog} className="license-editor" aria-labelledby={heading} onCancel={event => { event.preventDefault(); if (!guard.current) onClose(); }}>
-    <div className="license-editor__header"><h2 id={heading}>Excluir dispositivo permanentemente</h2><button type="button" className="focusable-item" aria-label="Fechar exclusão do dispositivo" disabled={busy} onClick={onClose}>✕</button></div>
+    <div className="license-editor__header"><h2 id={heading}>Excluir dispositivo permanentemente</h2><button type="button" className="focusable-item" aria-label="Fechar exclusão do dispositivo" disabled={busy} onClick={onClose}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
     <p><strong>{device.displayCode}</strong> — {device.deviceLabel || 'Sem apelido'}</p>
     {error && <p role="alert" className="license-editor__error">{error}</p>}
     {message && <p role="status">{message}</p>}

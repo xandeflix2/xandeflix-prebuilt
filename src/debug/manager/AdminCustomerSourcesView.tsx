@@ -136,7 +136,10 @@ export const AdminCustomerSourcesView: React.FC<AdminCustomerSourcesViewProps> =
                     </span>
                   </td>
                   <td style={{ padding: '0.75rem', fontSize: '0.78rem', color: '#34d399' }}>
-                    🔒 AES-256-GCM (Cofre Privado)
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                      AES-256-GCM (Cofre Privado)
+                    </span>
                   </td>
                   <td style={{ padding: '0.75rem', color: '#94a3b8', fontSize: '0.78rem' }}>
                     {new Date(src.createdAt).toLocaleDateString('pt-BR')}

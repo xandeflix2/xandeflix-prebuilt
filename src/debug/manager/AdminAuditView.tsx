@@ -124,20 +124,11 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
 
           <button
             type="button"
-            className="focusable-item"
+            className="mgr-btn focusable-item"
             onClick={() => void onRefresh()}
-            style={{
-              padding: '0.45rem 0.85rem',
-              backgroundColor: '#1e293b',
-              color: '#f8fafc',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-            }}
           >
-            🔄 Atualizar
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" /></svg>
+            Atualizar
           </button>
         </div>
       </div>

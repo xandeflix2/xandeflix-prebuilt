@@ -327,10 +327,17 @@ Deno.serve(async (req: Request) => {
   // rpc_manager_access_profile() enforces private.require_active_manager() and
   // WHERE status='ACTIVE', returning { userId: uuid, role: 'MASTER' | 'ADMIN' }.
   const { data: profile, error: profErr } = await userClient.rpc("rpc_manager_access_profile");
-  const profileUserId = profile && typeof profile === "object" ? String((profile as Record<string, unknown>).userId || "") : "";
-  const role = profile && typeof profile === "object" ? String((profile as Record<string, unknown>).role || "") : "";
+  const profileObj = profile && typeof profile === "object" ? (profile as Record<string, unknown>) : null;
+  const profileUserId = profileObj ? String(profileObj.userId || "") : "";
+  const role = profileObj ? String(profileObj.role || "") : "";
   if (profErr || profileUserId !== userData.user.id || !["OWNER", "MASTER", "ADMIN"].includes(role)) {
     return new Response(JSON.stringify({ success: false, code: "MANAGER_FORBIDDEN", message: "Apenas gestores autorizados podem executar o teste de conexão." }), { status: 403, headers });
+  }
+  if (role === "ADMIN" && profileObj?.permissions && typeof profileObj.permissions === "object") {
+    const perms = profileObj.permissions as Record<string, unknown>;
+    if (perms.canManageSources !== true && perms.canActivateDevices !== true) {
+      return new Response(JSON.stringify({ success: false, code: "MANAGER_PERMISSION_DENIED", message: "Seu perfil não tem permissão para validar fontes." }), { status: 403, headers });
+    }
   }
 
   if (!checkRateLimit(`mgr:${userData.user.id}`, MAX_REQ_PER_MANAGER_MIN)) {

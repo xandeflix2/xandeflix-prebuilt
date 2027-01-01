@@ -476,7 +476,7 @@ export const UnifiedSourceForm: React.FC<UnifiedSourceFormProps> = ({
   return (
     <div className="unified-source-form" data-unified-source-area={areaLabel}>
       <div className="unified-source-form__header">
-        <span className="unified-source-form__eyebrow">Configuração da fonte · {areaLabel}</span>
+        <h3 className="unified-source-form__title">Configuração da fonte · {areaLabel}</h3>
         <span className="unified-source-form__subtitle">Testar a conexão não altera os dispositivos ativos.</span>
       </div>
 

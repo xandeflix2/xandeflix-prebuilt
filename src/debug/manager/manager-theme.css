@@ -1,0 +1,98 @@
+/* Xandeflix Manager — Shared Operate-Mode Design Tokens & Browser Surface Theme */
+:root {
+  --mgr-bg: #080c15;
+  --mgr-surface: #0f1625;
+  --mgr-surface-2: #151e32;
+  --mgr-surface-hover: #1b2740;
+  --mgr-surface-inset: #0b111e;
+
+  --mgr-border: rgba(148, 163, 184, 0.16);
+  --mgr-border-strong: rgba(148, 163, 184, 0.3);
+  --mgr-border-accent: rgba(139, 92, 246, 0.44);
+
+  --mgr-text: #f1f5f9;
+  --mgr-text-secondary: #a8b7ce;
+  --mgr-text-muted: #8899b2;
+
+  --mgr-accent: #7c3aed;
+  --mgr-accent-hover: #6d28d9;
+  --mgr-accent-active: #5b21b6;
+  --mgr-accent-soft: rgba(124, 58, 237, 0.18);
+  --mgr-accent-text: #c4b5fd;
+
+  --mgr-teal: #0f766e;
+  --mgr-teal-hover: #0d9488;
+  --mgr-success: #34d399;
+  --mgr-success-soft: rgba(16, 185, 129, 0.14);
+  --mgr-warn: #fbbf24;
+  --mgr-danger: #f87171;
+  --mgr-danger-bg: #b91c1c;
+  --mgr-danger-hover: #dc2626;
+
+  --mgr-radius-sm: 6px;
+  --mgr-radius-md: 10px;
+  --mgr-radius-lg: 14px;
+  --mgr-shadow-card: 0 18px 40px -14px rgba(0, 0, 0, 0.55);
+  --mgr-shadow-dialog: 0 24px 56px -12px rgba(0, 0, 0, 0.72);
+  --mgr-transition: 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Browser surfaces: selection, caret, scrollbars, focus ring, tabular numerals */
+.manager-panel-page,
+.mlogin,
+.manager-recovery {
+  color-scheme: dark;
+  caret-color: var(--mgr-accent-text);
+  scrollbar-color: #334155 var(--mgr-surface-inset);
+  scrollbar-width: thin;
+}
+
+.manager-panel-page ::selection,
+.mlogin ::selection,
+.manager-recovery ::selection {
+  background: rgba(124, 58, 237, 0.38);
+  color: #ffffff;
+}
+
+.manager-panel-page a,
+.mlogin a,
+.manager-recovery a {
+  text-underline-offset: 3px;
+}
+
+.manager-panel-page table,
+.manager-panel-page dl,
+.manager-panel-page code,
+.manager-panel-page pre,
+.manager-panel-page .manager-error-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Isolate desktop/mobile admin focus rings from TV D-pad red glow in index.css */
+.manager-panel-page .focusable-item:focus:not(:focus-visible),
+.mlogin .focusable-item:focus:not(:focus-visible),
+.manager-recovery .focusable-item:focus:not(:focus-visible) {
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.manager-panel-page .focusable-item:focus-visible,
+.manager-panel-page button:focus-visible,
+.manager-panel-page a:focus-visible,
+.manager-panel-page input:focus-visible,
+.manager-panel-page select:focus-visible,
+.manager-panel-page textarea:focus-visible,
+.mlogin :focus-visible,
+.manager-recovery :focus-visible {
+  box-shadow: none !important;
+  outline: 2px solid var(--mgr-accent-text) !important;
+  outline-offset: 2px !important;
+}
+
+.manager-panel-page input::placeholder,
+.manager-panel-page textarea::placeholder,
+.mlogin input::placeholder,
+.manager-recovery input::placeholder {
+  color: var(--mgr-text-muted);
+  opacity: 1;
+}

@@ -86,14 +86,86 @@ export interface ManagerAuthSession {
   userId: string;
 }
 
+export interface ManagerPermissions {
+  canActivateDevices: boolean;
+  canManageCustomers: boolean;
+  canManageLicenses: boolean;
+  canSuspendRevokeLicenses: boolean;
+  canManageSources: boolean;
+  canViewDevicesInstallations: boolean;
+  canViewAudit: boolean;
+}
+
+export const FULL_MANAGER_PERMISSIONS: ManagerPermissions = {
+  canActivateDevices: true,
+  canManageCustomers: true,
+  canManageLicenses: true,
+  canSuspendRevokeLicenses: true,
+  canManageSources: true,
+  canViewDevicesInstallations: true,
+  canViewAudit: true,
+};
+
 export interface ManagerAccessProfile extends ManagerAuthSession {
   role: 'MASTER' | 'ADMIN';
+  displayName?: string | null;
+  permissions?: ManagerPermissions;
 }
 export interface ManagerConsumer {
   userId: string; name: string; status: string; kind: 'MANAGED' | 'SELF_SERVICE'; adminId: string | null;
   licenses: Array<{ licenseId: string; mode: string; status: string; maxDevices: number }>;
 }
-export interface ManagerStaff { userId: string; username: string; role: 'MASTER' | 'ADMIN'; status: string; }
+export interface ManagerStaff {
+  userId: string;
+  username: string;
+  displayName?: string | null;
+  role: 'MASTER' | 'ADMIN';
+  status: 'ACTIVE' | 'DISABLED' | string;
+  permissions?: ManagerPermissions;
+  customerCount?: number;
+  sourceCount?: number;
+  hasAuditHistory?: boolean;
+}
+
+export interface CreateManagerStaffInput {
+  email: string;
+  displayName?: string;
+  passwordMode: 'INITIAL_PASSWORD' | 'RECOVERY_LINK';
+  password?: string;
+  permissions: ManagerPermissions;
+}
+
+export interface CreateManagerStaffResult {
+  success: true;
+  userId: string;
+  username: string;
+  displayName: string | null;
+  role: 'ADMIN';
+  status: 'ACTIVE';
+  permissions: ManagerPermissions;
+  recoveryEmailSent: boolean;
+}
+
+export interface UpdateManagerStaffInput {
+  targetUserId: string;
+  displayName?: string;
+  status?: 'ACTIVE' | 'DISABLED';
+  permissions?: ManagerPermissions;
+}
+
+export interface TransferStaffPortfolioResult {
+  success: true;
+  transferredCustomers: number;
+  transferredSources: number;
+  transferredApprovals: number;
+}
+
+export interface DeleteManagerStaffResult {
+  success: true;
+  userId: string;
+  hasAuditHistory: boolean;
+  authUserDeleted: boolean;
+}
 
 export interface ManagerAuthController {
   getSession(): Promise<ManagerAuthSession | null>;
@@ -289,6 +361,11 @@ export interface RemoteManagerControlPlaneAuthority {
   deleteDevicePermanently?(deviceId: string, confirmationCode: string): Promise<void>;
   listUsers?(): Promise<ManagerConsumer[]>;
   listStaff?(): Promise<ManagerStaff[]>;
+  createStaff?(input: CreateManagerStaffInput): Promise<CreateManagerStaffResult>;
+  updateStaff?(input: UpdateManagerStaffInput): Promise<{ success: true; userId: string; status: string; displayName: string | null; permissions: ManagerPermissions }>;
+  transferStaffPortfolio?(fromManagerId: string, toManagerId: string, reason?: string): Promise<TransferStaffPortfolioResult>;
+  deleteStaff?(targetUserId: string, confirmationEmail: string): Promise<DeleteManagerStaffResult>;
+  sendStaffPasswordReset?(email: string): Promise<{ success: true }>;
   assignUser?(customerId: string, adminId: string): Promise<void>;
   allowAdditionalSignalDevice?(licenseId: string, displayCode: string): Promise<void>;
   listLicenses?(): Promise<ManagerLicenseListItem[]>;
@@ -321,8 +398,23 @@ const SAFE_REMOTE_ERRORS = new Set([
   'PRIMARY_HAS_SECONDARIES', 'REGISTERED_DEVICE_REQUIRED', 'LICENSE_DEVICE_LIMIT_REACHED',
   'INVALID_DEVICE_ROLE', 'PRIMARY_DEVICE_REQUIRED', 'PRIMARY_DEVICE_INVALID', 'DEVICE_ROLE_CONFLICT',
   'CUSTOMER_DELETE_CONFIRMATION_REQUIRED', 'CUSTOMER_SHARED_IDENTITY', 'INVALID_DEVICE_LABEL',
+  'LOCAL_HOMOLOGATION_WRITE_LOCK',
   'MASTER_REQUIRED',
   'MANAGER_SCOPE_DENIED',
+  'MANAGER_PERMISSION_DENIED',
+  'MASTER_TARGET_PROTECTED',
+  'STAFF_NOT_FOUND',
+  'STAFF_ALREADY_EXISTS',
+  'STAFF_HAS_OWNED_RESOURCES',
+  'STAFF_DELETE_CONFIRMATION_REQUIRED',
+  'INVALID_EMAIL',
+  'INVALID_PASSWORD',
+  'INVALID_DISPLAY_NAME',
+  'INVALID_STATUS',
+  'INVALID_PERMISSIONS',
+  'INVALID_TRANSFER_TARGET',
+  'AUTH_USER_CREATE_FAILED',
+  'PASSWORD_RESET_FAILED',
   'DEVICE_DELETE_CONFIRMATION_REQUIRED',
   'MANAGER_AUTH_REQUIRED',
   'MANAGER_NOT_AUTHORIZED',
@@ -1270,7 +1362,26 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
     if (!isRecord(data) || typeof data.userId !== 'string' || !['MASTER', 'ADMIN'].includes(String(data.role))) {
       throw new Error('MANAGER_NOT_AUTHORIZED');
     }
-    return { userId: data.userId, role: data.role as ManagerAccessProfile['role'] };
+    const role = data.role as ManagerAccessProfile['role'];
+    const permissions = isRecord(data.permissions)
+      ? {
+          canActivateDevices: Boolean(data.permissions.canActivateDevices),
+          canManageCustomers: Boolean(data.permissions.canManageCustomers),
+          canManageLicenses: Boolean(data.permissions.canManageLicenses),
+          canSuspendRevokeLicenses: Boolean(data.permissions.canSuspendRevokeLicenses) && Boolean(data.permissions.canManageLicenses),
+          canManageSources: Boolean(data.permissions.canManageSources),
+          canViewDevicesInstallations: Boolean(data.permissions.canViewDevicesInstallations),
+          canViewAudit: Boolean(data.permissions.canViewAudit),
+        }
+      : role === 'MASTER'
+        ? { ...FULL_MANAGER_PERMISSIONS }
+        : undefined;
+    return {
+      userId: data.userId,
+      role,
+      displayName: typeof data.displayName === 'string' ? data.displayName : null,
+      ...(permissions ? { permissions } : {}),
+    };
   }
 
   async deleteDevicePermanently(deviceId: string, confirmationCode: string): Promise<void> {
@@ -1288,7 +1399,136 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   async listStaff(): Promise<ManagerStaff[]> {
     const data = await this.call('rpc_manager_list_staff', {});
     if (!Array.isArray(data)) throw new Error('REMOTE_MANAGER_METADATA_ONLY');
-    return data as ManagerStaff[];
+    return data.map((row) => {
+      const item = isRecord(row) ? row : {};
+      const role = item.role === 'MASTER' ? 'MASTER' : 'ADMIN';
+      const rawPerms = isRecord(item.permissions) ? item.permissions : null;
+      const permissions: ManagerPermissions = role === 'MASTER'
+        ? { ...FULL_MANAGER_PERMISSIONS }
+        : rawPerms
+          ? {
+              canActivateDevices: Boolean(rawPerms.canActivateDevices),
+              canManageCustomers: Boolean(rawPerms.canManageCustomers),
+              canManageLicenses: Boolean(rawPerms.canManageLicenses),
+              canSuspendRevokeLicenses: Boolean(rawPerms.canSuspendRevokeLicenses) && Boolean(rawPerms.canManageLicenses),
+              canManageSources: Boolean(rawPerms.canManageSources),
+              canViewDevicesInstallations: Boolean(rawPerms.canViewDevicesInstallations),
+              canViewAudit: Boolean(rawPerms.canViewAudit),
+            }
+          : { ...FULL_MANAGER_PERMISSIONS };
+      return {
+        userId: String(item.userId || ''),
+        username: String(item.username || ''),
+        displayName: typeof item.displayName === 'string' ? item.displayName : null,
+        role,
+        status: String(item.status || 'ACTIVE'),
+        permissions,
+        customerCount: typeof item.customerCount === 'number' ? item.customerCount : 0,
+        sourceCount: typeof item.sourceCount === 'number' ? item.sourceCount : 0,
+        hasAuditHistory: Boolean(item.hasAuditHistory),
+      };
+    });
+  }
+
+  private async callStaffAdminBoundary(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    assertRemoteWriteAllowed();
+    await this.requireAuthenticatedSession();
+    if (!this.client.functions) {
+      throw new Error('REMOTE_VAULT_BOUNDARY_UNAVAILABLE');
+    }
+    try {
+      const { data, error } = await this.client.functions.invoke('manager-staff-admin', { body });
+      if (error) {
+        throw new SanitizedManagerRemoteError(safeErrorCode(error), safeErrorStage(error), error.status);
+      }
+      if (!isRecord(data) || data.success !== true) {
+        const code = isRecord(data) && typeof data.code === 'string' ? safeErrorCode(new Error(data.code)) : 'REMOTE_MANAGER_MUTATION_FAILED';
+        throw new SanitizedManagerRemoteError(code, 'POST_WRITE_RESPONSE');
+      }
+      return data;
+    } catch (error) {
+      if (error instanceof SanitizedManagerRemoteError) throw error;
+      throw new SanitizedManagerRemoteError(safeErrorCode(error), safeErrorStage(error));
+    }
+  }
+
+  async createStaff(input: CreateManagerStaffInput): Promise<CreateManagerStaffResult> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'CREATE_STAFF',
+      email: input.email,
+      displayName: input.displayName,
+      passwordMode: input.passwordMode,
+      ...(input.passwordMode === 'INITIAL_PASSWORD' ? { password: input.password } : {}),
+      permissions: input.permissions,
+    });
+    return {
+      success: true,
+      userId: String(data.userId || ''),
+      username: String(data.username || input.email),
+      displayName: typeof data.displayName === 'string' ? data.displayName : null,
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      permissions: isRecord(data.permissions)
+        ? (data.permissions as unknown as ManagerPermissions)
+        : input.permissions,
+      recoveryEmailSent: Boolean(data.recoveryEmailSent),
+    };
+  }
+
+  async updateStaff(input: UpdateManagerStaffInput): Promise<{ success: true; userId: string; status: string; displayName: string | null; permissions: ManagerPermissions }> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'UPDATE_STAFF',
+      targetUserId: input.targetUserId,
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.permissions !== undefined ? { permissions: input.permissions } : {}),
+    });
+    return {
+      success: true,
+      userId: String(data.userId || input.targetUserId),
+      status: String(data.status || input.status || 'ACTIVE'),
+      displayName: typeof data.displayName === 'string' ? data.displayName : null,
+      permissions: isRecord(data.permissions)
+        ? (data.permissions as unknown as ManagerPermissions)
+        : input.permissions || { ...FULL_MANAGER_PERMISSIONS },
+    };
+  }
+
+  async transferStaffPortfolio(fromManagerId: string, toManagerId: string, reason?: string): Promise<TransferStaffPortfolioResult> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'TRANSFER_PORTFOLIO',
+      fromManagerId,
+      toManagerId,
+      ...(reason ? { reason } : {}),
+    });
+    return {
+      success: true,
+      transferredCustomers: Number(data.transferredCustomers || 0),
+      transferredSources: Number(data.transferredSources || 0),
+      transferredApprovals: Number(data.transferredApprovals || 0),
+    };
+  }
+
+  async deleteStaff(targetUserId: string, confirmationEmail: string): Promise<DeleteManagerStaffResult> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'DELETE_STAFF',
+      targetUserId,
+      confirmationEmail,
+    });
+    return {
+      success: true,
+      userId: String(data.userId || targetUserId),
+      hasAuditHistory: Boolean(data.hasAuditHistory),
+      authUserDeleted: Boolean(data.authUserDeleted),
+    };
+  }
+
+  async sendStaffPasswordReset(email: string): Promise<{ success: true }> {
+    await this.callStaffAdminBoundary({
+      action: 'SEND_PASSWORD_RESET',
+      email,
+    });
+    return { success: true };
   }
   async assignUser(customerId: string, adminId: string): Promise<void> {
     const data = await this.call('rpc_manager_assign_user', { p_customer_id: customerId, p_admin_id: adminId });
@@ -2179,6 +2419,34 @@ export function sanitizeManagerErrorMessage(error: unknown): string {
       return 'Esta funcao exige acesso MASTER.';
     case 'MANAGER_SCOPE_DENIED':
       return 'Este registro nao pertence aos clientes autorizados para seu acesso.';
+    case 'MANAGER_PERMISSION_DENIED':
+      return 'Seu perfil de revendedor nao possui permissao para executar esta operacao.';
+    case 'MASTER_TARGET_PROTECTED':
+      return 'Contas MASTER sao protegidas e nao podem ser alteradas ou excluidas por esta operacao.';
+    case 'STAFF_NOT_FOUND':
+      return 'Gestor nao encontrado.';
+    case 'STAFF_ALREADY_EXISTS':
+      return 'Ja existe um gestor cadastrado com este e-mail.';
+    case 'STAFF_HAS_OWNED_RESOURCES':
+      return 'Transfira todos os clientes e fontes deste revendedor antes de excluir a conta.';
+    case 'STAFF_DELETE_CONFIRMATION_REQUIRED':
+      return 'Digite o e-mail exato do revendedor para confirmar a exclusao.';
+    case 'INVALID_EMAIL':
+      return 'Informe um e-mail valido para o revendedor.';
+    case 'INVALID_PASSWORD':
+      return 'A senha inicial deve ter entre 8 e 128 caracteres.';
+    case 'INVALID_DISPLAY_NAME':
+      return 'O nome do revendedor deve ter ate 80 caracteres.';
+    case 'INVALID_STATUS':
+      return 'Status de gestor invalido.';
+    case 'INVALID_PERMISSIONS':
+      return 'Combinacao de privilegios invalida (suspender/revogar exige gerenciar licencas).';
+    case 'INVALID_TRANSFER_TARGET':
+      return 'Selecione um gestor ativo diferente como destino da carteira.';
+    case 'AUTH_USER_CREATE_FAILED':
+      return 'Nao foi possivel criar o usuario de autenticacao (verifique se o e-mail ja esta em uso).';
+    case 'PASSWORD_RESET_FAILED':
+      return 'Nao foi possivel enviar o link de redefinicao de senha.';
     case 'DEVICE_DELETE_CONFIRMATION_REQUIRED':
       return 'Confirme o Codigo ID exato do dispositivo para excluir permanentemente.';
     case 'MASTER_MANAGER_NOT_AUTHORIZED':
