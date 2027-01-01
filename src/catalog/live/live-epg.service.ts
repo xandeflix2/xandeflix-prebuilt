@@ -1,6 +1,10 @@
 import type { LiveChannel } from './live-tv.types.ts';
-import { AuthorizedRuntimeSourceContextProvider, type RuntimeSourceContextProvider } from '../../playback/runtime-source-context-provider.ts';
+import {
+  AuthorizedRuntimeSourceContextProvider,
+  type RuntimeSourceContextProvider,
+} from '../../playback/runtime-source-context-provider.ts';
 import type { RuntimeSourceContext } from '../../playback/source-runtime-context.ts';
+import { formatPlaybackFailureDiagnostic } from '../../playback/live-playback-diagnostic.ts';
 import { LocalSecureSourceStore, validateLocalSecureSourceRecord } from '../../security/local-secure-source-store.ts';
 
 export interface LiveEpgProgram {
@@ -10,10 +14,54 @@ export interface LiveEpgProgram {
   start: number;
   end: number;
 }
+export type LiveEpgDiagnosticCode =
+  | 'LOCAL_CONTEXT_UNAVAILABLE'
+  | 'DEVICE_NOT_AUTHORIZED'
+  | 'LICENSE_INVALID'
+  | 'SOURCE_UNAVAILABLE'
+  | 'REMOTE_AUTHORIZATION_DENIED'
+  | 'EPG_UNSUPPORTED'
+  | 'EPG_EMPTY'
+  | 'EPG_NETWORK_ERROR';
+
+export type LiveEpgUnavailableReason =
+  | 'empty'
+  | 'unsupported'
+  | 'local_context'
+  | 'device_unauthorized'
+  | 'license_invalid'
+  | 'source_unavailable'
+  | 'unauthorized';
+
 export type LiveEpgResult =
   | { status: 'ready'; programs: LiveEpgProgram[] }
-  | { status: 'unavailable'; reason: 'empty' | 'unsupported' | 'unauthorized' }
-  | { status: 'error' };
+  | { status: 'unavailable'; reason: LiveEpgUnavailableReason; code: LiveEpgDiagnosticCode; diagnostic?: string }
+  | { status: 'error'; code: 'EPG_NETWORK_ERROR'; diagnostic?: string };
+
+export function formatLiveEpgUnavailableMessage(result: LiveEpgResult | null | undefined): string {
+  if (!result) return 'Carregando programação…';
+  if (result.status === 'error') {
+    return 'Não foi possível carregar a programação por falha de rede.';
+  }
+  if (result.status === 'ready') return '';
+  switch (result.reason) {
+    case 'local_context':
+      return 'Contexto local da fonte indisponível para consultar a programação. Atualize o catálogo nas configurações.';
+    case 'device_unauthorized':
+      return 'Dispositivo não autorizado para consultar a programação.';
+    case 'license_invalid':
+      return 'Licença inválida ou revogada. Verifique o status da licença.';
+    case 'source_unavailable':
+      return 'Fonte indisponível ou desativada no momento.';
+    case 'unauthorized':
+      return 'Acesso à programação indisponível. Verifique a autorização da fonte.';
+    case 'unsupported':
+      return 'Programação indisponível para este canal. Protocolo ou formato não suportado pela fonte.';
+    case 'empty':
+    default:
+      return 'Programação indisponível para este canal. A fonte não forneceu uma grade compatível.';
+  }
+}
 
 const MAX_BYTES = 256 * 1024;
 const MAX_PROGRAMS = 12;
@@ -65,9 +113,10 @@ function sourceStreamId(channel: LiveChannel, api: URL, username: string, passwo
       const id = parts.at(-1)?.match(/^(\d+)(?:\.(?:ts|m3u8))?$/i)?.[1];
       // get.php pode entregar CDN e IDs sem extensão; a conta deve coincidir.
       // A API continua exclusivamente no endpoint seguro provisionado.
-      if (!/^https?:$/.test(stream.protocol) || (!requireDirect && stream.origin !== api.origin) || !id || parts.at(-3) !== username || parts.at(-2) !== password) return undefined;
-      return id;
-    } catch { return undefined; }
+      if (/^https?:$/.test(stream.protocol) && (requireDirect || stream.origin === api.origin) && id && parts.at(-3) === username && parts.at(-2) === password) {
+        return id;
+      }
+    } catch { /* fallback below when Xtream sourceItemId is authoritative */ }
   }
   const id = channel.streamRef.sourceItemId;
   return !requireDirect && /^\d+$/.test(id) ? id : undefined;
@@ -120,26 +169,188 @@ export class LiveEpgService {
     const provider = this.dependencies.provider ?? new AuthorizedRuntimeSourceContextProvider();
     try {
       return await Promise.race([stopped, this.loadAuthorized(channel, controller.signal, provider)]);
-    } catch { return { status: 'error' }; }
+    } catch {
+      return {
+        status: 'error',
+        code: 'EPG_NETWORK_ERROR',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'EPG_NETWORK_ERROR',
+          errorCategory: 'EPG_NETWORK_ERROR',
+        }),
+      };
+    }
     finally { clearTimeout(timer); signal.removeEventListener('abort', rejectAbort); provider.invalidate(); }
   }
 
   private async loadAuthorized(channel: LiveChannel, signal: AbortSignal, provider: RuntimeSourceContextProvider): Promise<LiveEpgResult> {
     const context = await provider.resolve({ forceRefresh: true });
-    if (signal.aborted) return { status: 'error' };
-    if (!context || context.sourceStatus !== 'ACTIVE' || !context.sourceVersion || (context.expiresAt && context.expiresAt <= Date.now())) return { status: 'unavailable', reason: 'unauthorized' };
+    if (signal.aborted) {
+      return {
+        status: 'error',
+        code: 'EPG_NETWORK_ERROR',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'EPG_ABORTED',
+          errorCategory: 'EPG_NETWORK_ERROR',
+        }),
+      };
+    }
+    if (!context) {
+      const failureCategory = provider.getLastFailure?.()?.category;
+      const diag = provider.getLastDiagnostic?.();
+      const buildDiag = (causeCode: string, errorCategory: string) => formatPlaybackFailureDiagnostic({
+        failureStage: 'EPG_LOAD',
+        causeCode,
+        errorCategory,
+        localSourceVersion: diag?.localSourceVersion,
+        remoteSourceVersion: diag?.remoteSourceVersion,
+      });
+
+      // Nunca classificar automaticamente SOURCE_ACTION_REQUIRED como falha local:
+      // usar a origem efetiva reportada pelo provider.
+      if (diag?.origin === 'REMOTE_AUTHORIZATION') {
+        if (diag.reason === 'DEVICE_REVOKED' || diag.reason === 'LICENSE_INVALID') {
+          return {
+            status: 'unavailable',
+            reason: 'license_invalid',
+            code: 'LICENSE_INVALID',
+            diagnostic: buildDiag(diag.reason, failureCategory || 'LICENSE_ACCESS_DENIED'),
+          };
+        }
+        if (diag.reason === 'DEVICE_NOT_AUTHORIZED') {
+          return {
+            status: 'unavailable',
+            reason: 'device_unauthorized',
+            code: 'DEVICE_NOT_AUTHORIZED',
+            diagnostic: buildDiag(diag.reason, failureCategory || 'SOURCE_ACTION_REQUIRED'),
+          };
+        }
+        if (diag.reason === 'SOURCE_NOT_BOUND' || diag.reason === 'SOURCE_DISABLED') {
+          return {
+            status: 'unavailable',
+            reason: 'source_unavailable',
+            code: 'SOURCE_UNAVAILABLE',
+            diagnostic: buildDiag(diag.reason, failureCategory || 'SOURCE_CONTEXT_UNAVAILABLE'),
+          };
+        }
+      }
+
+      const explicitLocalFailure =
+        diag?.origin === 'LOCAL_STORE'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_UNAVAILABLE'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_NOT_FOUND'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_VERSION_MISMATCH'
+        || failureCategory === 'LOCAL_SOURCE_CONFIG_PROTOCOL_MISMATCH';
+
+      if (explicitLocalFailure) {
+        return {
+          status: 'unavailable',
+          reason: 'local_context',
+          code: 'LOCAL_CONTEXT_UNAVAILABLE',
+          diagnostic: buildDiag(diag?.reason || 'LOCAL_CONTEXT_UNAVAILABLE', failureCategory || 'LOCAL_SOURCE_CONFIG_UNAVAILABLE'),
+        };
+      }
+
+      if (failureCategory === 'LICENSE_ACCESS_DENIED') {
+        return {
+          status: 'unavailable',
+          reason: 'license_invalid',
+          code: 'LICENSE_INVALID',
+          diagnostic: buildDiag('LICENSE_INVALID', failureCategory),
+        };
+      }
+
+      return {
+        status: 'unavailable',
+        reason: 'unauthorized',
+        code: 'REMOTE_AUTHORIZATION_DENIED',
+        diagnostic: buildDiag(diag?.reason || 'REMOTE_AUTHORIZATION_DENIED', failureCategory || 'SOURCE_ACTION_REQUIRED'),
+      };
+    }
+    if (context.sourceStatus !== 'ACTIVE' || !context.sourceVersion || (context.expiresAt && context.expiresAt <= Date.now())) {
+      return {
+        status: 'unavailable',
+        reason: 'source_unavailable',
+        code: 'SOURCE_UNAVAILABLE',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'SOURCE_INACTIVE_OR_EXPIRED',
+          errorCategory: 'SOURCE_CONTEXT_EXPIRED',
+          remoteSourceVersion: context.sourceVersion,
+        }),
+      };
+    }
     const account = await this.resolveAccount(context);
-    if (signal.aborted) return { status: 'error' };
-    if (!account) return { status: 'unavailable', reason: 'unsupported' };
+    if (signal.aborted) {
+      return {
+        status: 'error',
+        code: 'EPG_NETWORK_ERROR',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'EPG_ABORTED',
+          errorCategory: 'EPG_NETWORK_ERROR',
+          remoteSourceVersion: context.sourceVersion,
+        }),
+      };
+    }
+    if (!account) {
+      return {
+        status: 'unavailable',
+        reason: 'unsupported',
+        code: 'EPG_UNSUPPORTED',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'EPG_ACCOUNT_UNSUPPORTED',
+          errorCategory: 'EPG_UNSUPPORTED',
+          remoteSourceVersion: context.sourceVersion,
+        }),
+      };
+    }
     const { api, username, password, requireDirect } = account;
     const id = sourceStreamId(channel, api, username, password, requireDirect);
-    if (!id) return { status: 'unavailable', reason: 'unsupported' };
+    if (!id) {
+      return {
+        status: 'unavailable',
+        reason: 'unsupported',
+        code: 'EPG_UNSUPPORTED',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'EPG_STREAM_ID_UNSUPPORTED',
+          errorCategory: 'EPG_UNSUPPORTED',
+          remoteSourceVersion: context.sourceVersion,
+        }),
+      };
+    }
     api.searchParams.set('username', username); api.searchParams.set('password', password);
     api.searchParams.set('action', 'get_short_epg'); api.searchParams.set('stream_id', id); api.searchParams.set('limit', String(MAX_PROGRAMS));
     const payload = await boundedJson(api, context.headers, signal, this.dependencies.fetchImpl ?? fetch);
-    if (signal.aborted) return { status: 'error' };
+    if (signal.aborted) {
+      return {
+        status: 'error',
+        code: 'EPG_NETWORK_ERROR',
+        diagnostic: formatPlaybackFailureDiagnostic({
+          failureStage: 'EPG_LOAD',
+          causeCode: 'EPG_ABORTED',
+          errorCategory: 'EPG_NETWORK_ERROR',
+          remoteSourceVersion: context.sourceVersion,
+        }),
+      };
+    }
     const programs = normalizeLiveEpg(payload);
-    return programs.length ? { status: 'ready', programs } : { status: 'unavailable', reason: 'empty' };
+    return programs.length
+      ? { status: 'ready', programs }
+      : {
+          status: 'unavailable',
+          reason: 'empty',
+          code: 'EPG_EMPTY',
+          diagnostic: formatPlaybackFailureDiagnostic({
+            failureStage: 'EPG_LOAD',
+            causeCode: 'EPG_EMPTY',
+            errorCategory: 'EPG_EMPTY',
+            remoteSourceVersion: context.sourceVersion,
+          }),
+        };
   }
 
   private async resolveAccount(context: RuntimeSourceContext): Promise<{ api: URL; username: string; password: string; requireDirect: boolean } | undefined> {

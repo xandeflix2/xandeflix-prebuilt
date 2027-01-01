@@ -261,6 +261,12 @@ export interface ManagerCustomerListItem {
   createdAt: string;
   updatedAt: string;
   licensesCount: number;
+  lastSeenAt?: string | null;
+  inactivationReason?: string | null;
+  inactivatedAt?: string | null;
+  reactivatedAt?: string | null;
+  inactiveDays?: number;
+  inactiveOver30Days?: boolean;
 }
 
 // =============================================================================
@@ -559,6 +565,14 @@ export interface ManagerLicenseListItem {
   licenseId: string;
   customerId: string | null;
   customerNickname: string | null;
+  customerStatus?: CustomerStatus | string | null;
+  customerInactivationReason?: string | null;
+  customerLastSeenAt?: string | null;
+  customerReactivatedAt?: string | null;
+  inactivationReason?: string | null;
+  inactivatedAt?: string | null;
+  inactiveDays?: number;
+  inactiveOver30Days?: boolean;
   mode: LicenseMode;
   status: LicenseStatus;
   trialEligible: boolean;
@@ -652,6 +666,10 @@ export interface ManagerCustomerDetail {
     nickname: string;
     status: CustomerStatus;
     trialUsedAt: string | null;
+    lastSeenAt?: string | null;
+    inactivationReason?: string | null;
+    inactivatedAt?: string | null;
+    reactivatedAt?: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -659,6 +677,8 @@ export interface ManagerCustomerDetail {
     licenseId: string;
     mode: LicenseMode;
     status: LicenseStatus;
+    inactivationReason?: string | null;
+    inactivatedAt?: string | null;
     trialEligible: boolean;
     trialStartedAt: string | null;
     trialExpiresAt: string | null;
@@ -764,7 +784,17 @@ export interface UpdateCustomerStatusResult {
   customerId: string;
   status: CustomerStatus;
   previousStatus?: CustomerStatus;
+  restoredLicenses?: number;
   updatedAt?: string;
+}
+
+export interface InactivitySweepResult {
+  success: true;
+  inactivityDays: number;
+  suspendedCustomers: number;
+  suspendedLicenses: number;
+  closedSessions: number;
+  ranAt?: string;
 }
 
 export type { LicenseMode };

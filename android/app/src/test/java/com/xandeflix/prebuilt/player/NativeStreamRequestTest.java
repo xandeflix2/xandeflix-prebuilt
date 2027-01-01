@@ -62,7 +62,7 @@ public class NativeStreamRequestTest {
         }
     }
 
-    // D. HTTP 403/404 -> candidate fallback elegível
+    // D. HTTP 404 elegível para fallback; HTTP 401/403 e DRM NUNCA disparam fallback
     @Test
     public void testHttpBadStatusEligibleForFallback() {
         HttpDataSource.InvalidResponseCodeException ex404 =
@@ -98,8 +98,62 @@ public class NativeStreamRequestTest {
                 PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
         );
 
-        assertTrue(NativeStreamRequest.shouldTryNextCandidate(playbackError403));
+        assertFalse(NativeStreamRequest.shouldTryNextCandidate(playbackError403));
         assertEquals("403", NativeStreamRequest.describeHttpStatus(playbackError403));
+
+        HttpDataSource.InvalidResponseCodeException ex401 =
+                new HttpDataSource.InvalidResponseCodeException(
+                        401,
+                        "Unauthorized",
+                        null,
+                        Collections.emptyMap(),
+                        null,
+                        new byte[0]
+                );
+        PlaybackException playbackError401 = new PlaybackException(
+                "Unauthorized",
+                ex401,
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        );
+        assertFalse(NativeStreamRequest.shouldTryNextCandidate(playbackError401));
+    }
+
+    @Test
+    public void testLiveM3u8AndTsFallbackNeverGeneratesDoubleExtension() {
+        List<NativeStreamRequest> hlsCandidates = NativeStreamRequest.fromRawUrl(
+                "http://stream.host:8080/live/alice/secret/12345.m3u8"
+        );
+        assertEquals(2, hlsCandidates.size());
+        assertEquals("http://stream.host:8080/live/alice/secret/12345.m3u8", hlsCandidates.get(0).getMediaUrl());
+        assertEquals("http://stream.host:8080/live/alice/secret/12345.ts", hlsCandidates.get(1).getMediaUrl());
+        for (NativeStreamRequest req : hlsCandidates) {
+            assertFalse(req.getMediaUrl().contains(".m3u8.ts"));
+            assertFalse(req.getMediaUrl().contains(".ts.m3u8"));
+        }
+
+        List<NativeStreamRequest> tsCandidates = NativeStreamRequest.fromRawUrl(
+                "http://stream.host:8080/live/alice/secret/12345.ts"
+        );
+        assertEquals(2, tsCandidates.size());
+        assertEquals("http://stream.host:8080/live/alice/secret/12345.ts", tsCandidates.get(0).getMediaUrl());
+        assertEquals("http://stream.host:8080/live/alice/secret/12345.m3u8", tsCandidates.get(1).getMediaUrl());
+    }
+
+    @Test
+    public void testParserErrorEligibleAndDrmBlocked() {
+        PlaybackException parserError = new PlaybackException(
+                "Unsupported container",
+                null,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+        );
+        assertTrue(NativeStreamRequest.shouldTryNextCandidate(parserError));
+
+        PlaybackException drmError = new PlaybackException(
+                "DRM denied",
+                null,
+                PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED
+        );
+        assertFalse(NativeStreamRequest.shouldTryNextCandidate(drmError));
     }
 
     // E. Decoder / runtime error -> não dispara candidate fallback arbitrário

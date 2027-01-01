@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_GATE_MANAGED_SIGNAL_INDEX_REV01",
+  "reason": "Eliminate structural gap allowing MANAGED source vault writes without atomic private.signal_source_index fingerprint indexing; add service_role-only rpc_signal_managed_vault_write migration and trusted server-side HMAC-SHA256 indexing in managed-source-vault-admin (isolated, not deployed to production, Android 1.0.60 preserved).",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracao isolada de backend/migration nao publicada em producao; nenhum APK gerado; Android 1.0.60 preservado.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run playback:check",
+    "npm run security:check",
+    "npm run c11:new-device:lock",
+    "npm run typecheck"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_MANAGED_SIGNAL_INDEX_01_REV01.md",
+  "compatibilityRisk": "LOW_ISOLATED_NOT_DEPLOYED",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-SERIES-DETAILS-01-REV01"
+  },
+  "changes": [
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "9037dc8683e3b99feac4eb71f35d79fc45875d22",
+      "after": "2bdd9a725703c6524c3b8fa41ad35801aabaad18"
+    },
+    {
+      "path": "scripts/test-managed-signal-index-rev01.mjs",
+      "before": null,
+      "after": "b614a5935b288b6fa9056782dfe5c0322b7f2992"
+    },
+    {
+      "path": "supabase/functions/managed-source-vault-admin/index.ts",
+      "before": "6f590cf4f9eaa5ac4ad7b4b8df463e73e9811985",
+      "after": "f93f0b2d0b23e0d00ea4451be73452fe322d1aeb"
+    },
+    {
+      "path": "supabase/migrations/20261230110000_c11_atomic_managed_signal_index.sql",
+      "before": null,
+      "after": "fe12e939d408e6af4a9a69589308b11fc9782a34"
+    }
+  ]
+}

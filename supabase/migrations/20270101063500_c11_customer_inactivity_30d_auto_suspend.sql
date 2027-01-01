@@ -1,0 +1,15 @@
+-- =============================================================================
+-- RECONCILED NO-OP STUB (GATE XANDEFLIX-MANAGER-CONSOLIDATION-01 — REV02)
+--
+-- The canonical migration originally staged under timestamp 20270101063500 was
+-- applied to canonical production (cujbmyhitgomlgwfkaat) via Supabase
+-- apply_migration under timestamp 20270101094400 (name:
+-- c11_customer_inactivity_30d_auto_suspend).
+--
+-- Authoritative migration file:
+--   supabase/migrations/20270101094400_c11_customer_inactivity_30d_auto_suspend.sql
+--
+-- This file is preserved solely as a verified no-op stub (following the
+-- MANAGED-SIGNAL-INDEX-01 REV05 precedent) to prevent duplicate reapplication.
+-- =============================================================================
+SELECT 1;

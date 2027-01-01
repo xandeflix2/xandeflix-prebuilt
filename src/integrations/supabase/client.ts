@@ -119,6 +119,47 @@ export function createSupabaseManagerAuthClient(client: SupabaseClient): Manager
     },
     functions: {
       async invoke(functionName, options) {
+        const isLocalDevHost =
+          typeof window !== 'undefined' &&
+          (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
+        if (functionName === 'manager-source-validate' && isLocalDevHost && typeof globalThis.fetch === 'function') {
+          const sessionResp = await client.auth.getSession();
+          const token = sessionResp.data.session?.access_token;
+          if (!token) {
+            return { data: null, error: { code: 'MANAGER_AUTH_REQUIRED', message: 'Autenticação de gestor obrigatória.', status: 401 } };
+          }
+          try {
+            const localResp = await globalThis.fetch('http://127.0.0.1:4175/api/manager-source-validate', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(options.body),
+            });
+            const localJson = await localResp.json().catch(() => null);
+            if (!localResp.ok) {
+              return {
+                data: null,
+                error: {
+                  code: isRecord(localJson) && typeof localJson.code === 'string' ? localJson.code : 'LOCAL_VALIDATOR_ERROR',
+                  message: isRecord(localJson) && typeof localJson.message === 'string' ? localJson.message : 'Falha na validação local.',
+                  status: localResp.status,
+                },
+              };
+            }
+            return { data: localJson, error: null };
+          } catch {
+            return {
+              data: null,
+              error: {
+                code: 'LOCAL_VALIDATOR_UNREACHABLE',
+                message: 'Validador local (127.0.0.1:4175) indisponível.',
+                status: 503,
+              },
+            };
+          }
+        }
         const response = await client.functions.invoke(functionName, options);
         return {
           data: response.data,

@@ -1585,3 +1585,233 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "b6aa57c81fd7398b1301b880b03dbf175313b22b"
 }
 ```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ANDROID-CLOUD-BUILD-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ANDROID-CLOUD-BUILD-01.json",
+  "hash": "d1ab3d1c7980fd6696c2ce6c0abfcc1d2623d3b2"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01.json",
+  "hash": "f3c791a488ef5de542cad73f676960802f448641"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01-REV05",
+  "path": "docs/governance/authorizations/XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01-REV05.json",
+  "hash": "a519b9adb61e9384fe51716316f7f884d05bef24"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-02.json",
+  "hash": "7a8eec35363568f482c4b4fd8fa2ee4d537bfb1b"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-02-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-02-REV01.json",
+  "hash": "7b2248cbedc0d94560e4016b0dd1b0f1bd8c13f0"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-M3U-03",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-M3U-03.json",
+  "hash": "626e323c6c41babace70de76223a5ebee73b82ba"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-UX-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-UX-01.json",
+  "hash": "48488d96b32fa6f55a0ea9e4a5f97e989b1cf011"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ADM-UX-02",
+  "path": "docs/governance/authorizations/XANDEFLIX-ADM-UX-02.json",
+  "hash": "bce2e1a66b08211f7c5437eaaa1148296162d080"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-DUAL-ACTIVATION-01.json",
+  "hash": "4af9636a699f140f22441dd16deca43637984572"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01-REV06",
+  "path": "docs/governance/authorizations/XANDEFLIX-DUAL-ACTIVATION-01-REV06.json",
+  "hash": "0163223ad2434d1b9efb148aa7d1183e79fe3887"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01-REV10",
+  "path": "docs/governance/authorizations/XANDEFLIX-DUAL-ACTIVATION-01-REV10.json",
+  "hash": "ba1e4c7e3b6b1908a159788dd060b28966fdd09c"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01",
+  "path": "docs/governance/authorizations/XANDEFLIX-LIVE-PLAYBACK-EPG-01.json",
+  "hash": "ec87c9446f8b6c8a864a60cdb2f30410069e1546"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+  "path": "docs/governance/authorizations/XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05.json",
+  "hash": "f77b40b27bef44c13c1665122d6b48146e696f28"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+  "path": "docs/governance/authorizations/XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07.json",
+  "hash": "b6dd45e43b86195db105d2990989e45a30cec7ab"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV08",
+  "path": "docs/governance/authorizations/XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV08.json",
+  "hash": "fa1c4cfc683c19d4423865cfee1566b3d0f7fa1c"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SERIES-DETAILS-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-SERIES-DETAILS-01-REV01.json",
+  "hash": "90269b2d9fdaee8041ac66a535a0e3be330c1fd0"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV01.json",
+  "hash": "6a0d488e0bc4a4ef960ed689923221efcb13abfe"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV02",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV02.json",
+  "hash": "ce4510c3da2c8b46d58c12171b684fd705c75a66"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV05",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV05.json",
+  "hash": "6fc49187ac7651c340ab28a1a17d8bcdad16f5c1"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV06",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV06.json",
+  "hash": "d350668f69afb5f4a52c3f6deda5eac8a4e1d514"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01-REV11",
+  "path": "docs/governance/authorizations/XANDEFLIX-DUAL-ACTIVATION-01-REV11.json",
+  "hash": "0a9250d8a93cb774f32830d5583b67a0316bf204"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV07",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV07.json",
+  "hash": "267e3437abe2b2bc003a697a0ddb71c8bf4afdfc"
+}
+```
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02.json",
+  "hash": "b1d0d432afde3b389171e2205d48e6b6ea5ed3e7"
+}
+```

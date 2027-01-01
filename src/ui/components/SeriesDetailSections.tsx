@@ -6,8 +6,8 @@ import {RelatedTitles} from './RelatedTitles.tsx';
 import {ActorDetailPage} from './ActorDetailPage.tsx';
 import type {CastMember} from '../../artwork/series-presentation.service.ts';
 import {TitleCast} from './TitleCast.tsx';
-interface Props {seriesId:string;kind?:'movie'|'series';identity?:ArtworkIdentity;layout?:'grid'|'rail';readModel:CatalogReadModel;episodes?:React.ReactNode;episodesFailed?:boolean;onRetryEpisodes?:()=>void;onSelectItem?:(item:CatalogItemViewModel)=>void}
-export function SeriesDetailSections({seriesId,kind='series',identity,layout='rail',readModel,episodes,episodesFailed,onRetryEpisodes,onSelectItem}:Props):React.ReactElement {
+interface Props {seriesId:string;kind?:'movie'|'series';identity?:ArtworkIdentity;layout?:'grid'|'rail';readModel:CatalogReadModel;episodes?:React.ReactNode;episodesFailed?:boolean;episodesErrorMessage?:string;episodesRetryable?:boolean;episodesDiagnostic?:string|null;episodesDiagnosticCopied?:boolean;onCopyEpisodesDiagnostic?:()=>void;onRetryEpisodes?:()=>void;onSelectItem?:(item:CatalogItemViewModel)=>void}
+export function SeriesDetailSections({seriesId,kind='series',identity,layout='rail',readModel,episodes,episodesFailed,episodesErrorMessage,episodesRetryable,episodesDiagnostic,episodesDiagnosticCopied,onCopyEpisodesDiagnostic,onRetryEpisodes,onSelectItem}:Props):React.ReactElement {
   const [person,setPerson]=useState<CastMember|null>(null);
   const [tab,setTab]=useState<'episodes'|'related'|'cast'>(kind==='movie'?'related':'episodes');
   const episodeTab=useRef<HTMLButtonElement>(null),relatedTab=useRef<HTMLButtonElement>(null),castTab=useRef<HTMLButtonElement>(null);
@@ -20,7 +20,7 @@ export function SeriesDetailSections({seriesId,kind='series',identity,layout='ra
       {tabs.map(t=><button key={t} ref={refs[t]} type="button" role="tab" id={id+'-'+t} aria-controls={id+'-panel'} aria-selected={tab===t} tabIndex={tab===t?0:-1} className="focusable-item" onClick={()=>setTab(t)} onKeyDown={keyboard}>{labels[t]}</button>)}
     </div>
     <section id={id+'-panel'} role="tabpanel" aria-labelledby={id+'-'+tab} tabIndex={0} className={layout==='grid'?'series-phone-panel':'series-detail-panel'}>
-      {tab==='episodes'?episodesFailed?<div role="status"><p>Não foi possível carregar os episódios.</p><button type="button" className="focusable-item btn-secondary" onClick={onRetryEpisodes}>Tentar novamente</button></div>:episodes
+      {tab==='episodes'?episodesFailed?<div role="status" className="series-episodes-error"><p>{episodesErrorMessage||'Não foi possível carregar os episódios.'}</p><div className="series-episodes-error-actions">{episodesRetryable!==false&&onRetryEpisodes&&<button type="button" className="focusable-item btn-secondary" onClick={onRetryEpisodes}>Tentar novamente</button>}{episodesDiagnostic&&onCopyEpisodesDiagnostic&&<button type="button" className="focusable-item btn-secondary" onClick={onCopyEpisodesDiagnostic}>{episodesDiagnosticCopied?'Diagnóstico copiado':'Copiar diagnóstico'}</button>}</div></div>:episodes
         :tab==='cast'?<TitleCast key={seriesId} identity={identity} onSelectPerson={setPerson}/>:onSelectItem?<RelatedTitles kind={kind} itemId={seriesId} readModel={readModel} onSelectItem={onSelectItem} layout={layout}/>:<p>Títulos semelhantes indisponíveis.</p>}
     </section>
     {person?<ActorDetailPage key={person.id} person={person} readModel={readModel} onClose={()=>setPerson(null)} onSelectItem={onSelectItem}/>:null}

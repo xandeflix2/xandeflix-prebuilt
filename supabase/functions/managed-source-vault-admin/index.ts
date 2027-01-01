@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.116.0";
+import { signalFingerprint } from "../_shared/signal-policy.ts";
 
 type Protocol = "M3U" | "XTREAM";
 type RecordValue = Record<string, unknown>;
@@ -24,7 +25,7 @@ const SAFE_ERROR_CODES = new Set([
   "PRIMARY_HAS_SECONDARIES", "REGISTERED_DEVICE_REQUIRED", "LICENSE_DEVICE_LIMIT_REACHED",
   "INVALID_DEVICE_ROLE", "PRIMARY_DEVICE_REQUIRED", "PRIMARY_DEVICE_INVALID", "DEVICE_ROLE_CONFLICT",
   "INVALID_MAX_DEVICES", "INVALID_MAX_CONCURRENT_SESSIONS", "CONCURRENT_LIMIT_EXCEEDS_DEVICES", "CANNOT_REDUCE_BELOW_ACTIVE_DEVICES",
-  "CUSTOMER_SHARED_IDENTITY", "CUSTOMER_DELETE_CONFIRMATION_REQUIRED", "MANAGER_SCOPE_DENIED",
+  "CUSTOMER_SHARED_IDENTITY", "CUSTOMER_DELETE_CONFIRMATION_REQUIRED", "MANAGER_SCOPE_DENIED", "MANAGER_PERMISSION_DENIED",
   "INVALID_DEVICE_LABEL", "CROSS_CUSTOMER_BINDING_DENIED",
   "HANDOFF_EXPIRED",
   "METHOD_NOT_ALLOWED",
@@ -94,6 +95,9 @@ const SAFE_ERROR_CODES = new Set([
   "SOURCE_CONFIG_REQUIRED",
   "INVALID_CUSTOMER_ID",
   "INVALID_FLOW_MODE",
+  "SOURCE_POLICY_REQUIRED",
+  "SOURCE_POLICY_UNAVAILABLE",
+  "SIGNAL_INDEX_FINGERPRINT_CONFLICT",
 ]);
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -101,6 +105,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   METHOD_NOT_ALLOWED: "Metodo HTTP nao permitido para esta boundary.",
   AUTH_REQUIRED: "Autenticacao da sessao Manager obrigatoria.",
   MANAGER_NOT_AUTHORIZED: "Sessao sem autorizacao ativa de Manager.",
+  MANAGER_PERMISSION_DENIED: "Seu perfil de revendedor nao possui permissao para esta operacao.",
   VAULT_KEY_MISSING: "Runtime do vault sem chave configurada.",
   VAULT_KEY_INVALID: "Runtime do vault com chave invalida.",
   VAULT_ENCRYPT_FAILED: "Falha sanitizada na inicializacao da criptografia do vault.",
@@ -124,6 +129,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   MANAGED_LICENSE_AMBIGUOUS: "Cliente possui multiplas licencas gerenciadas ativas elegiveis.",
   CROSS_CUSTOMER_BINDING_DENIED: "Tentativa de vinculacao entre clientes distintos negada.",
   SOURCE_CONFIG_REQUIRED: "Configuracao de fonte e obrigatoria para novo cliente.",
+  SOURCE_POLICY_REQUIRED: "Indexacao atomica de politica de sinal obrigatoria para esta operacao.",
+  SOURCE_POLICY_UNAVAILABLE: "Politica de sinal indisponivel para gravacao atomica.",
+  SIGNAL_INDEX_FINGERPRINT_CONFLICT: "Conflito de integridade no indice de politica de sinal.",
 };
 
 class SanitizedVaultError extends Error {
@@ -371,7 +379,8 @@ function statusForErrorCode(code: string): number {
   if (code === "METHOD_NOT_ALLOWED") return 405;
   if (["AUTH_REQUIRED", "MANAGER_AUTH_REQUIRED"].includes(code)) return 401;
   if (["MANAGER_NOT_AUTHORIZED", "DATABASE_PERMISSION_DENIED", "MANAGER_SCOPE_DENIED"].includes(code)) return 403;
-  if (["VERSION_CONFLICT", "SOURCE_ALREADY_EXISTS"].includes(code)) return 409;
+  if (["VERSION_CONFLICT", "SOURCE_ALREADY_EXISTS", "SIGNAL_INDEX_FINGERPRINT_CONFLICT"].includes(code)) return 409;
+  if (["SOURCE_POLICY_REQUIRED", "SOURCE_POLICY_UNAVAILABLE"].includes(code)) return 403;
   if (code === "INTERNAL_SANITIZED_ERROR") return 500;
   return 400;
 }
@@ -445,7 +454,24 @@ async function runVaultRuntimePreflight(supabase: ReturnType<typeof createClient
   };
 }
 
-async function handle(request: Request): Promise<Response> {
+function createServiceRoleClient(supabaseUrl: string): ReturnType<typeof createClient> {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceKey) fail("VAULT_RUNTIME_NOT_CONFIGURED");
+  return createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function computeTrustedSignalFingerprint(
+  protocol: Protocol,
+  sourceConfig: unknown,
+): Promise<string> {
+  validateSourceConfig(protocol, sourceConfig);
+  const keyBytes = getVaultKey();
+  return await signalFingerprint(sourceConfig as RecordValue, protocol, keyBytes);
+}
+
+export async function handleManagedSourceVaultAdmin(request: Request): Promise<Response> {
   if (request.method !== "POST") fail("METHOD_NOT_ALLOWED");
 
   const authorization = request.headers.get("Authorization");
@@ -491,10 +517,17 @@ async function handle(request: Request): Promise<Response> {
     const name = validateName(body.name);
     // Same source vault key and AAD contract for managed/customer delivery.
     const envelope = await encryptSourceConfig(sourceId, 1, protocol, body.sourceConfig);
-    const { data, error } = await supabase.rpc("rpc_manager_replace_license_source", {
-      p_license_id: body.licenseId, p_expected_sources: body.expectedSources, p_source_id: sourceId,
-      p_name: name, p_protocol: protocol, p_ciphertext: envelope.ciphertext, p_nonce: envelope.nonce,
-      p_auth_tag: envelope.authTag, p_key_version: envelope.keyVersion,
+    const fingerprint = await computeTrustedSignalFingerprint(protocol, body.sourceConfig);
+    const server = createServiceRoleClient(supabaseUrl);
+    const { data, error } = await server.rpc("rpc_signal_managed_vault_write", {
+      p_manager_id: userData.user.id,
+      p_operation: "REPLACE_LICENSE_SOURCE",
+      p_payload: {
+        p_license_id: body.licenseId, p_expected_sources: body.expectedSources, p_source_id: sourceId,
+        p_name: name, p_protocol: protocol, p_ciphertext: envelope.ciphertext, p_nonce: envelope.nonce,
+        p_auth_tag: envelope.authTag, p_key_version: envelope.keyVersion,
+      },
+      p_fingerprint: fingerprint,
     });
     if (error) throw new Error(rpcErrorCode(error));
     if (!isRecord(data) || data.success !== true) fail("INTERNAL_SANITIZED_ERROR");
@@ -513,10 +546,17 @@ async function handle(request: Request): Promise<Response> {
     const sourceId = detail.license.mode === "SELF_SERVICE" ? createOpaqueSourceId().replace(/^src_/, "csrc_") : createOpaqueSourceId();
     const name = validateName(body.source.name);
     const envelope = await encryptSourceConfig(sourceId, 1, protocol, body.source.sourceConfig);
-    const { data, error } = await supabase.rpc("rpc_manager_save_license_edits", {
-      p_license_id: body.licenseId, p_expected_snapshot: body.expectedSnapshot,
-      p_changes: { ...body.changes, source: { expectedSources: body.source.expectedSources, sourceId, name, protocol,
-        ciphertext: envelope.ciphertext, nonce: envelope.nonce, authTag: envelope.authTag, keyVersion: envelope.keyVersion } },
+    const fingerprint = await computeTrustedSignalFingerprint(protocol, body.source.sourceConfig);
+    const server = createServiceRoleClient(supabaseUrl);
+    const { data, error } = await server.rpc("rpc_signal_managed_vault_write", {
+      p_manager_id: userData.user.id,
+      p_operation: "SAVE_LICENSE_EDITS",
+      p_payload: {
+        p_license_id: body.licenseId, p_expected_snapshot: body.expectedSnapshot,
+        p_changes: { ...body.changes, source: { expectedSources: body.source.expectedSources, sourceId, name, protocol,
+          ciphertext: envelope.ciphertext, nonce: envelope.nonce, authTag: envelope.authTag, keyVersion: envelope.keyVersion } },
+      },
+      p_fingerprint: fingerprint,
     });
     if (error) throw new Error(rpcErrorCode(error));
     if (!isRecord(data) || data.success !== true) fail("INTERNAL_SANITIZED_ERROR");
@@ -647,7 +687,9 @@ async function handle(request: Request): Promise<Response> {
     if (name.length > 100) fail("INVALID_SOURCE_NAME");
     const sourceId = createOpaqueSourceId();
     const envelope = await encryptSourceConfig(sourceId, 1, protocol, body.sourceConfig);
-    const { data, error } = await activate({
+    const fingerprint = await computeTrustedSignalFingerprint(protocol, body.sourceConfig);
+    const server = createServiceRoleClient(supabaseUrl);
+    const activationArgs = {
       p_display_code: displayCode,
       p_activation_key_hash: activationKeyHash,
       p_license_id: licenseId,
@@ -662,6 +704,22 @@ async function handle(request: Request): Promise<Response> {
       p_flow_mode: "NEW_CUSTOMER",
       p_new_customer_name: newCustomerName,
       p_existing_display_code: null,
+    };
+    const { data, error } = await server.rpc("rpc_signal_managed_vault_write", {
+      p_manager_id: userData.user.id,
+      p_operation: "ACTIVATE_SOURCE_FOR_DEVICE",
+      p_payload: {
+        configured,
+        p_activation: activationArgs,
+        ...(configured ? {
+          p_device_label: (body.deviceLabel as string).trim(),
+          p_max_devices: body.maxDevices,
+          p_max_sessions: body.maxConcurrentSessions,
+          p_device_role: body.deviceRole,
+          p_primary_display_code: body.deviceRole === "SECONDARY" ? (body.primaryDisplayCode as string).trim().toUpperCase() : null,
+        } : {}),
+      },
+      p_fingerprint: fingerprint,
     });
     if (error) throw new Error(rpcErrorCode(error));
     if (
@@ -713,10 +771,9 @@ async function handle(request: Request): Promise<Response> {
   const nextSourceVersion = expectedSourceVersion === undefined ? 1 : expectedSourceVersion + 1;
   if (!Number.isSafeInteger(nextSourceVersion)) fail("SOURCE_VERSION_OVERFLOW");
   const envelope = await encryptSourceConfig(sourceId, nextSourceVersion, protocol, body.sourceConfig);
+  const fingerprint = await computeTrustedSignalFingerprint(protocol, body.sourceConfig);
+  const server = createServiceRoleClient(supabaseUrl);
 
-  const rpcName = body.operation === "CREATE_MANAGED_SOURCE_WITH_CONFIG"
-    ? "rpc_manager_create_managed_source_vault"
-    : "rpc_manager_update_managed_source_vault";
   const rpcParams = body.operation === "CREATE_MANAGED_SOURCE_WITH_CONFIG"
     ? {
         p_source_id: sourceId,
@@ -738,16 +795,23 @@ async function handle(request: Request): Promise<Response> {
         p_key_version: envelope.keyVersion,
       };
 
-  const { data, error } = await supabase.rpc(rpcName, rpcParams);
+  const { data, error } = await server.rpc("rpc_signal_managed_vault_write", {
+    p_manager_id: userData.user.id,
+    p_operation: body.operation,
+    p_payload: rpcParams,
+    p_fingerprint: fingerprint,
+  });
   if (error) throw new Error(rpcErrorCode(error));
   return response(sanitizedMutation(data));
 }
 
-Deno.serve(async (request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
-  try {
-    return await handle(request);
-  } catch (error) {
-    return errorResponse(error);
-  }
-});
+if (typeof Deno !== "undefined" && typeof Deno.serve === "function") {
+  Deno.serve(async (request) => {
+    if (request.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
+    try {
+      return await handleManagedSourceVaultAdmin(request);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+}

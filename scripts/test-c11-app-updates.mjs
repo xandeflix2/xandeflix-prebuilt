@@ -25,7 +25,10 @@ await assert.rejects(api.publicationApi.save({revision:3,enabled:true,release}),
 response={data:null,error:{message:'private provider fixture'}};
 await assert.rejects(api.publicationApi.read(),error => !error.message.includes('private provider fixture'));
 const access=compile('src/debug/manager/manager-access.ts',{});
-assert.ok(access.managerSections({role:'MASTER'}).some(section=>section.id==='ATUALIZACOES'));
-assert.ok(!access.managerSections({role:'ADMIN'}).some(section=>section.id==='ATUALIZACOES'));
+assert.ok(access.managerSections({role:'MASTER'}).some(section=>section.id==='SISTEMA'));
+assert.ok(access.managerSubsections({role:'MASTER'},'SISTEMA').some(section=>section.id==='ATUALIZACOES'));
+assert.ok(!access.managerSections({role:'ADMIN'}).some(section=>section.id==='SISTEMA'));
+assert.ok(!access.managerSubsections({role:'ADMIN'},'SISTEMA').some(section=>section.id==='ATUALIZACOES'));
 assert.deepEqual(access.managerSections(null),[]);
+assert.deepEqual(access.managerSubsections(null,'SISTEMA'),[]);
 console.log('C90_PUBLICATION_VALIDATION_API_PAYLOAD_ERRORS_MASTER_GATE_PASS');

@@ -43,10 +43,22 @@ import { chooseInitialLiveChannel, lastLiveChannel } from '../../playback/last-l
 import { liveChannelFingerprint } from '../../playback/last-live-channel.ts';
 import { liveFavorites, liveFavoriteScope } from '../../playback/live-favorites.ts';
 import { adjacentLiveChannel, favoriteLivePage, type FavoriteCursor } from '../../playback/live-player-navigation.ts';
-import { LiveAutoRecovery, recoverNextLiveChannel } from '../../playback/live-auto-recovery.ts';
+import { LiveAutoRecovery, MAX_CONSECUTIVE_AUTO_SWITCHES, recoverNextLiveChannel } from '../../playback/live-auto-recovery.ts';
+import {
+  copyDiagnosticText,
+  formatLivePlaybackDiagnostic,
+  formatPlaybackFailureDiagnostic,
+} from '../../playback/live-playback-diagnostic.ts';
+import { AuthorizedRuntimeSourceContextProvider } from '../../playback/runtime-source-context-provider.ts';
+import { DirectStreamResolver } from '../../playback/direct-stream-resolver.ts';
+import { PlaybackError } from '../../playback/playback-errors.ts';
 import { LIVE_FAVORITES_GROUP_ID, resolveLiveFavoriteCategory, favoriteChannelPage } from '../../playback/live-favorite-category.ts';
 import { addNativeLiveActionListener, setNativeLiveControls, type NativeLiveActionEvent, type NativeLiveContext } from '../../playback/native-android-player.bridge.ts';
-import { liveEpgService, type LiveEpgResult } from '../../catalog/live/live-epg.service.ts';
+import {
+  formatLiveEpgUnavailableMessage,
+  liveEpgService,
+  type LiveEpgResult,
+} from '../../catalog/live/live-epg.service.ts';
 import { getClientBootstrapService } from '../../bootstrap/client.ts';
 import './LiveTvPage.css';
 import { useParentalControl } from '../hooks/useParentalControl.ts';
@@ -106,6 +118,9 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
   const nativeWindowEpoch = useRef(0);
   const [nativeWindow, setNativeWindow] = useState<{ key: string; page: LiveChannelPage; failedOffset?: number } | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
+  const [liveDiagnostic, setLiveDiagnostic] = useState<string | null>(null);
+  const [liveDiagnosticCopied, setLiveDiagnosticCopied] = useState(false);
+  const consecutiveAutoSwitches = useRef(0);
   useEffect(() => {
     if (!liveMessage || !/^Sinal interrompido\b/i.test(liveMessage)) return;
     const timer = window.setTimeout(() => {
@@ -134,7 +149,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
   const cancelAutoRecovery = useRef<(() => void) | null>(null);
   const adultGroupRequest = useRef<AbortController>();
   useEffect(() => () => adultGroupRequest.current?.abort(), []);
-  const cancelPreviewOperation = useRef<(() => Promise<void>) | null>(null);
+  const cancelPreviewOperation = useRef<((cancelRecovery?: boolean, forceClose?: boolean) => Promise<void>) | null>(null);
   const desiredPreviewChannel = useRef(selectedChannel);
   desiredPreviewChannel.current = selectedChannel;
   useEffect(() => {
@@ -178,9 +193,27 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
     previewLeaving.current = true;
     liveOperation.current?.abort();
     try {
-      if (cancelPreviewOperation.current) await cancelPreviewOperation.current();
+      if (cancelPreviewOperation.current) await cancelPreviewOperation.current(true, true);
       else await previewLifecycle.current;
+      const lingeringId = previewIdRef.current;
+      if (lingeringId) {
+        previewIdRef.current = null;
+        previewChannelId.current = '';
+        await stopNativeAndroidPreview({ previewId: lingeringId });
+      }
     } catch {
+      const lingeringId = previewIdRef.current;
+      if (lingeringId) {
+        previewIdRef.current = null;
+        previewChannelId.current = '';
+        await stopNativeAndroidPreview({ previewId: lingeringId }).catch(() => undefined);
+      }
+      setLiveDiagnostic(formatPlaybackFailureDiagnostic({
+        failureStage: 'PRE_OPEN_PREPARE_LEAVE',
+        causeCode: 'LIVE_PREVIEW_CLOSE_FAILED',
+        errorCategory: 'LIVE_PREVIEW_OPEN_FAILED',
+      }));
+      setLiveDiagnosticCopied(false);
       setStreamError('LIVE_PREVIEW_OPEN_FAILED');
       throw new Error('LIVE_PREVIEW_CLOSE_FAILED');
     }
@@ -189,6 +222,31 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
     registerBeforeLeave?.(prepareToLeave);
     return () => { registerBeforeLeave?.(null); };
   }, [registerBeforeLeave, prepareToLeave]);
+
+  // Encerramento garantido em desmontagem inesperada ou suspensão temporária do app.
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        void cancelPreviewOperation.current?.(true, true).catch(() => undefined);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      previewMounted.current = false;
+      previewLeaving.current = true;
+      const lingeringId = previewIdRef.current;
+      if (lingeringId) {
+        previewIdRef.current = null;
+        previewChannelId.current = '';
+        void stopNativeAndroidPreview({ previewId: lingeringId }).catch(() => undefined);
+      }
+    };
+  }, []);
 
   const getPreviewBounds = useCallback(() => {
     const element = previewContainerRef.current;
@@ -446,7 +504,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       windowKey: nativeWindowKey, offset: nativePage.offset, total: nativePage.totalAvailable,
       loaded: activeNativeWindow !== null, failedOffset: activeNativeWindow?.failedOffset,
     } : undefined;
-    const epgMessage = !playerEpg ? 'Carregando programação…' : playerEpg.status === 'error' ? 'Não foi possível carregar a programação. Feche e abra o guia para tentar novamente.' : playerEpg.status === 'unavailable' || !playerEpg.programs.length ? 'Programação indisponível. A fonte não forneceu uma grade compatível.' : '';
+    const epgMessage = !playerEpg ? 'Carregando programação…' : playerEpg.status === 'ready' && playerEpg.programs.length ? '' : formatLiveEpgUnavailableMessage(playerEpg);
     return {
       channelId: selectedChannel?.id || '', name: text(selectedChannel?.name, 180),
       groupName: text(selectedChannel?.groupName || liveCatalog?.groups.find(g => g.id === selectedChannel?.groupId)?.name, 120),
@@ -699,8 +757,17 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
     const current = () => !recoveryAbort.signal.aborted && previewMounted.current && !previewLeaving.current
       && previewAttemptId.current === requestId && desiredPreviewChannel.current?.id === selectedChannel.id
       && recoverySnapshot.current === liveCatalog?.snapshotId && parentalSelectionIntent.current === selectionIntent;
-    const recovery = new LiveAutoRecovery(requestId, () => {
+    const recovery = new LiveAutoRecovery(requestId, (_reason, diagnostic) => {
       if (!current() || !liveCatalog) return;
+      setLiveDiagnostic(formatLivePlaybackDiagnostic(diagnostic));
+      setLiveDiagnosticCopied(false);
+      if (consecutiveAutoSwitches.current >= MAX_CONSECUTIVE_AUTO_SWITCHES) {
+        setStreamError('LIVE_PREVIEW_PLAYBACK_FAILED');
+        setLiveMessage('Sinal interrompido após múltiplas tentativas. Selecione outro canal ou copie o diagnóstico.');
+        void cleanup(false).catch(() => {});
+        return;
+      }
+      consecutiveAutoSwitches.current += 1;
       recovering = true;
       const fullscreen = fullscreenStateRef.current;
       setStreamError('LIVE_PREVIEW_PLAYBACK_FAILED');
@@ -730,7 +797,12 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       });
     });
     cancelAutoRecovery.current = () => { recovery.cancel(); recoveryAbort.abort(); };
-    const rememberPlayingChannel = () => { if (!cancelled && liveCatalog) lastLiveChannel.remember(selectedChannel, liveCatalog); };
+    const rememberPlayingChannel = () => {
+      if (!cancelled && liveCatalog) {
+        consecutiveAutoSwitches.current = 0;
+        lastLiveChannel.remember(selectedChannel, liveCatalog);
+      }
+    };
     const closePreview = async () => {
       const id = previewIdRef.current;
       if (id) {
@@ -750,19 +822,94 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       bootTelemetry.mark('LIVE_CHANNEL_SELECTED');
       bootTelemetry.mark('LIVE_STREAMREF_REQUESTED');
       const streamRef = selectedChannel.streamRef;
-      const directStreamUrl = streamRef?.directStreamUrl;
-      const extension = streamRef?.containerExtension?.replace(/^\.+/, '').toLowerCase();
+      let resolvedDirectUrl = typeof streamRef?.directStreamUrl === 'string' ? streamRef.directStreamUrl.trim() : '';
+      let resolvedHeaders: Record<string, string> = { 'User-Agent': 'Xandeflix/1.0 (Android)', Accept: '*/*' };
+      let extension = streamRef?.containerExtension?.replace(/^\.+/, '').toLowerCase();
 
-      if (!streamRef || !directStreamUrl || typeof directStreamUrl !== 'string' || !directStreamUrl.trim()) {
+      const recordPreOpenDiagnostic = (
+        failureStage: string,
+        causeCode: string,
+        errorCategory: string,
+        extra?: { localSourceVersion?: number; remoteSourceVersion?: number },
+      ) => {
+        setLiveDiagnostic(formatPlaybackFailureDiagnostic({
+          failureStage,
+          causeCode,
+          errorCategory,
+          correlationId: requestId,
+          localSourceVersion: extra?.localSourceVersion,
+          remoteSourceVersion: extra?.remoteSourceVersion,
+        }));
+        setLiveDiagnosticCopied(false);
+      };
+
+      if (!streamRef) {
         await closePreview();
         bootTelemetry.mark('NATIVE_PREVIEW_ERROR_STAGE');
+        recordPreOpenDiagnostic('PRE_OPEN_NO_URL', 'STREAM_REF_MISSING', 'LIVE_PREVIEW_OPEN_FAILED');
         setStreamError('LIVE_PREVIEW_OPEN_FAILED');
         return;
+      }
+
+      if (!resolvedDirectUrl) {
+        const contextProvider = new AuthorizedRuntimeSourceContextProvider();
+        try {
+          const runtimeContext = await contextProvider.resolve();
+          if (cancelled) return;
+          if (!runtimeContext) {
+            const failure = contextProvider.getLastFailure();
+            const diag = contextProvider.getLastDiagnostic();
+            await closePreview();
+            bootTelemetry.mark('NATIVE_PREVIEW_ERROR_STAGE');
+            recordPreOpenDiagnostic(
+              'PRE_OPEN_RESOLUTION',
+              diag?.reason || failure?.category || 'SOURCE_CONTEXT_UNAVAILABLE',
+              failure?.category || 'LIVE_PREVIEW_OPEN_FAILED',
+              { localSourceVersion: diag?.localSourceVersion, remoteSourceVersion: diag?.remoteSourceVersion },
+            );
+            setStreamError('LIVE_PREVIEW_OPEN_FAILED');
+            return;
+          }
+          const resolver = new DirectStreamResolver();
+          const normalizedRef = {
+            ...streamRef,
+            id: `live:${selectedChannel.id}`,
+            contentKind: 'live',
+            containerExtension: extension || 'ts',
+          } as unknown as Parameters<DirectStreamResolver['resolve']>[0];
+          const resolvedRequest = await resolver.resolve(normalizedRef, runtimeContext, {
+            title: selectedChannel.name,
+          });
+          if (cancelled) return;
+          resolvedDirectUrl = resolvedRequest.uri;
+          resolvedHeaders = {
+            ...resolvedRequest.headers,
+            'User-Agent': 'Xandeflix/1.0 (Android)',
+            Accept: '*/*',
+          };
+          if (!extension) {
+            extension = resolvedDirectUrl.toLowerCase().includes('.m3u8') ? 'm3u8' : 'ts';
+          }
+        } catch (resolveErr: unknown) {
+          const diag = contextProvider.getLastDiagnostic();
+          const category = resolveErr instanceof PlaybackError ? resolveErr.category : 'RESOLUTION_FAILED';
+          await closePreview();
+          bootTelemetry.mark('NATIVE_PREVIEW_ERROR_STAGE');
+          recordPreOpenDiagnostic(
+            'PRE_OPEN_RESOLUTION',
+            diag?.reason || category,
+            category,
+            { localSourceVersion: diag?.localSourceVersion, remoteSourceVersion: diag?.remoteSourceVersion },
+          );
+          setStreamError('LIVE_PREVIEW_OPEN_FAILED');
+          return;
+        }
       }
 
       if (extension !== 'ts' && extension !== 'm3u8') {
         await closePreview();
         bootTelemetry.mark('NATIVE_PREVIEW_ERROR_STAGE');
+        recordPreOpenDiagnostic('PRE_OPEN_UNSUPPORTED_CONTAINER', 'UNSUPPORTED_CONTAINER', 'LIVE_PREVIEW_UNSUPPORTED_CONTAINER');
         setStreamError('LIVE_PREVIEW_UNSUPPORTED_CONTAINER');
         return;
       }
@@ -771,6 +918,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       if (!bounds) {
         await closePreview();
         bootTelemetry.mark('NATIVE_PREVIEW_ERROR_STAGE');
+        recordPreOpenDiagnostic('PRE_OPEN_SURFACE', 'SURFACE_BOUNDS_UNAVAILABLE', 'LIVE_PREVIEW_SURFACE_FAILED');
         setStreamError('LIVE_PREVIEW_SURFACE_FAILED');
         return;
       }
@@ -789,8 +937,23 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
           if (cancelled || event.requestId !== requestId) return;
           if (!event.previewId || (previewIdRef.current && event.previewId !== previewIdRef.current)) return;
           if (!recovery.error(event) && !recovering) {
-            setStreamError(mapPreviewErrorCode(event.errorCode));
-            void cleanup().catch(() => {});
+            const isAccessDenied =
+              event.httpStatus === 401
+              || event.httpStatus === 403;
+            setLiveDiagnostic(formatLivePlaybackDiagnostic({
+              ...recovery.getDiagnosticSnapshot(
+                isAccessDenied ? 'ACCESS_DENIED' : 'MEDIA_ERROR',
+              ),
+              failureStage: 'MEDIA3_ERROR',
+              causeCode: isAccessDenied
+                ? (event.httpStatus === 401 ? 'HTTP_401_ACCESS_DENIED' : 'HTTP_403_ACCESS_DENIED')
+                : (event.errorCategory || event.errorCode || 'MEDIA_ERROR'),
+            }));
+            setLiveDiagnosticCopied(false);
+            setStreamError(isAccessDenied ? 'LIVE_PREVIEW_ACCESS_DENIED' : mapPreviewErrorCode(event.errorCode));
+            // Encerramento completo (forceClose=true) remove o PlayerView nativo
+            // para evitar superfície preta órfã e exibir o erro + Copiar diagnóstico.
+            void cleanup(true, true).catch(() => {});
           }
         });
         if (cancelled) { void errorListener.remove(); return; }
@@ -805,9 +968,15 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
         if (!sessionResult.allowed) {
           await closePreview();
           if (!cancelled) {
-            setStreamError(sessionResult.code === 'SESSION_LIMIT_REACHED'
+            const code = sessionResult.code === 'SESSION_LIMIT_REACHED'
               ? 'SESSION_LIMIT_REACHED'
-              : 'LIVE_PREVIEW_OPEN_FAILED');
+              : 'LIVE_PREVIEW_OPEN_FAILED';
+            recordPreOpenDiagnostic(
+              'PRE_OPEN_SESSION_C9',
+              sessionResult.code || 'SESSION_DENIED',
+              code,
+            );
+            setStreamError(code);
           }
           return;
         }
@@ -820,8 +989,8 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
         previewAttemptId.current = requestId;
         const retainedId = previewIdRef.current;
         const result = retainedId
-          ? await updateNativeAndroidPreview({ previewId: retainedId, requestId, uri: directStreamUrl, ...bounds })
-          : await startNativeAndroidPreview({ requestId, uri: directStreamUrl, kind: 'live', liveContext: liveContextRef.current, ...bounds });
+          ? await updateNativeAndroidPreview({ previewId: retainedId, requestId, uri: resolvedDirectUrl, headers: resolvedHeaders, ...bounds })
+          : await startNativeAndroidPreview({ requestId, uri: resolvedDirectUrl, kind: 'live', headers: resolvedHeaders, liveContext: liveContextRef.current, ...bounds });
         if (result.success && result.previewId) previewIdRef.current = result.previewId;
         if (result.success && result.previewId) recovery.bind(result.previewId);
 
@@ -834,7 +1003,13 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
           await closePreview();
           sessionAcquired = false;
           await sessionGuard.releaseSession('PLAYER_START_FAILED');
-          setStreamError(mapPreviewErrorCode(result.errorCode));
+          const mapped = mapPreviewErrorCode(result.errorCode);
+          recordPreOpenDiagnostic(
+            'PRE_OPEN_BRIDGE_FAILED',
+            result.errorCode || 'BRIDGE_START_FAILED',
+            mapped,
+          );
+          setStreamError(mapped);
           return;
         }
 
@@ -856,7 +1031,10 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
           const activePreviewId = previewIdRef.current;
           previewIdRef.current = null;
           if (activePreviewId) void stopNativeAndroidPreview({ previewId: activePreviewId });
-          if (!cancelled) setStreamError('LIVE_PREVIEW_OPEN_FAILED');
+          if (!cancelled) {
+            recordPreOpenDiagnostic('PRE_OPEN_SESSION_TERMINATED', 'SESSION_TERMINATED', 'LIVE_PREVIEW_OPEN_FAILED');
+            setStreamError('LIVE_PREVIEW_OPEN_FAILED');
+          }
         });
       } catch {
         bootTelemetry.mark('NATIVE_PREVIEW_ERROR_STAGE');
@@ -866,6 +1044,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
           await sessionGuard.releaseSession('MEDIA_ERROR');
         }
         if (!cancelled) {
+          recordPreOpenDiagnostic('PRE_OPEN_EXCEPTION', 'NATIVE_BRIDGE_EXCEPTION', 'LIVE_PREVIEW_OPEN_FAILED');
           setStreamError('LIVE_PREVIEW_OPEN_FAILED');
         }
       } finally {
@@ -878,7 +1057,8 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
     previewLifecycle.current = task.catch(() => {});
 
     let cleanupTask: Promise<void> | null = null;
-    const cleanup = (cancelRecovery = true) => {
+    let cleanupClosed = false;
+    const cleanup = (cancelRecovery = true, forceClose = false) => {
       cancelled = true;
       recovery.cancel();
       if (cancelRecovery) recoveryAbort.abort();
@@ -887,21 +1067,51 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       void errorListener?.remove();
       unsubscribeTermination?.();
       unsubscribeTermination = undefined;
-      if (cleanupTask) return cleanupTask;
+      const mustClose = forceClose || previewLeaving.current || !previewMounted.current || !desiredPreviewChannel.current;
+      if (cleanupTask) {
+        if (mustClose && !cleanupClosed) {
+          cleanupClosed = true;
+          cleanupTask = cleanupTask.catch(() => {}).then(async () => {
+            await closePreview();
+            await stopGoogleCast();
+            if (sessionAcquired && sessionGuard) {
+              sessionAcquired = false;
+              await sessionGuard.releaseSession('USER_EXIT');
+            }
+          });
+          previewLifecycle.current = cleanupTask.catch(() => { cleanupTask = null; cleanupClosed = false; });
+        }
+        return cleanupTask;
+      }
+      if (mustClose) cleanupClosed = true;
       cleanupTask = task.catch(() => {}).then(async () => {
         const previewId = previewIdRef.current;
-        if (previewId && previewMounted.current && !previewLeaving.current && desiredPreviewChannel.current) {
+        const shouldSuspendOnly = !mustClose && !cleanupClosed
+          && Boolean(previewId)
+          && previewMounted.current
+          && !previewLeaving.current
+          && Boolean(desiredPreviewChannel.current);
+        if (shouldSuspendOnly && previewId) {
           const suspended = await updateNativeAndroidPreview({ previewId, suspendPlayback: true });
-          if (!suspended.success) await closePreview();
-        } else await closePreview();
+          if (!suspended.success) {
+            cleanupClosed = true;
+            await closePreview();
+          }
+        } else {
+          cleanupClosed = true;
+          await closePreview();
+        }
         await stopGoogleCast();
-        if (sessionAcquired && sessionGuard) { sessionAcquired = false; await sessionGuard.releaseSession('USER_EXIT'); }
+        if (sessionAcquired && sessionGuard) {
+          sessionAcquired = false;
+          await sessionGuard.releaseSession('USER_EXIT');
+        }
       });
-      previewLifecycle.current = cleanupTask.catch(() => { cleanupTask = null; });
+      previewLifecycle.current = cleanupTask.catch(() => { cleanupTask = null; cleanupClosed = false; });
       return cleanupTask;
     };
     cancelPreviewOperation.current = cleanup;
-    return () => { void cleanup().catch(() => {}); };
+    return () => { void cleanup(true, false).catch(() => {}); };
   }, [getPreviewBounds, mapPreviewErrorCode, previewRetryNonce, selectedChannel, liveCatalog?.snapshotId]);
 
   // Mantém a PlayerView nativa alinhada à área DOM em resize, orientação, layout e scroll.
@@ -961,6 +1171,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       return;
     }
     resumeFullscreen.current = isPreviewFullscreen;
+    consecutiveAutoSwitches.current = 0;
     switchingChannel.current = true;
     setSelectedChannel(channel);
     setStreamError(null);
@@ -1551,10 +1762,16 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
                     >
                       <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>⚠️</div>
                       <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: '#fca5a5' }}>
-                        {streamError}
+                        {streamError === 'LIVE_PREVIEW_ACCESS_DENIED'
+                          ? 'Acesso recusado pelo servidor da fonte'
+                          : streamError}
                       </h3>
                       <p style={{ fontSize: '0.8rem', color: '#94a3b8', maxWidth: '400px', margin: '0 0 1rem' }}>
-                        O player nativo Android não pôde iniciar esta transmissão.
+                        {streamError === 'LIVE_PREVIEW_ACCESS_DENIED'
+                          ? 'O servidor desta fonte recusou o acesso à transmissão ao vivo (HTTP 401/403). Verifique a autorização ou suporte do provedor.'
+                          : streamError === 'SESSION_LIMIT_REACHED'
+                            ? 'Limite de sessões simultâneas atingido para esta licença.'
+                            : 'O player nativo Android não pôde iniciar esta transmissão.'}
                       </p>
                       <button
                         type="button"
@@ -1573,6 +1790,31 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
                       >
                         🔄 Tentar Preview
                       </button>
+                      {liveDiagnostic && (
+                        <button
+                          type="button"
+                          className="focusable-item"
+                          data-live-diagnostic-copy
+                          onClick={() => {
+                            void copyDiagnosticText(liveDiagnostic).then(ok => {
+                              if (ok) setLiveDiagnosticCopied(true);
+                            });
+                          }}
+                          style={{
+                            marginTop: '0.5rem',
+                            backgroundColor: '#0f172a',
+                            color: '#cbd5e1',
+                            border: '1px solid #334155',
+                            padding: '0.35rem 0.85rem',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {liveDiagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div

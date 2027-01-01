@@ -5,7 +5,7 @@ import { WEB_ACCESS_ERROR, webAccessRequest } from '../../web-production/web-acc
 export function ManagerWebPin({ deviceId }: { deviceId: string }) {
   const [open, setOpen] = useState(false), [pin, setPin] = useState(''), [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
-  if (!open) return <button type="button" className="focusable-item" onClick={() => { setMessage(''); setOpen(true); }}>Configurar PIN de acesso web</button>;
+  if (!open) return <button type="button" className="focusable-item mgr-btn" onClick={() => { setMessage(''); setOpen(true); }}>Configurar PIN de acesso web</button>;
   return <form onSubmit={event => {
     event.preventDefault(); if (busy || !/^\d{6}$/.test(pin) || pin !== confirmation) return;
     setBusy(true); setMessage('');
@@ -27,8 +27,8 @@ export function ManagerWebPin({ deviceId }: { deviceId: string }) {
       <p>Esta alteração não redefine o PIN parental ou o PUK do aparelho.</p>
       <label>Novo PIN (6 dígitos)<input className="focusable-item" type="password" inputMode="numeric" autoComplete="off" maxLength={6} required pattern="[0-9]{6}" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))}/></label>
       <label>Confirmar PIN<input className="focusable-item" type="password" inputMode="numeric" autoComplete="off" maxLength={6} required pattern="[0-9]{6}" value={confirmation} onChange={e => setConfirmation(e.target.value.replace(/\D/g, ''))}/></label>
-      <div style={{ display: 'flex', gap: 12, marginTop: 12 }}><button className="focusable-item" type="submit" disabled={pin.length !== 6 || pin !== confirmation}>{busy ? 'Salvando…' : 'Salvar PIN web'}</button>
-        <button className="focusable-item" type="button" onClick={() => { setPin(''); setConfirmation(''); setMessage(''); setOpen(false); }}>Fechar</button></div>
+      <div style={{ display: 'flex', gap: 12, marginTop: 12 }}><button className="focusable-item mgr-btn mgr-btn--primary" type="submit" disabled={pin.length !== 6 || pin !== confirmation}>{busy ? 'Salvando…' : 'Salvar PIN web'}</button>
+        <button className="focusable-item mgr-btn mgr-btn--muted" type="button" onClick={() => { setPin(''); setConfirmation(''); setMessage(''); setOpen(false); }}>Fechar</button></div>
       <p role="status" aria-live="polite">{message}</p>
     </fieldset>
   </form>;

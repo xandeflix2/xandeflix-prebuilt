@@ -152,8 +152,10 @@ export function createActiveCatalogReadModel(
   const storage = service.getStorage();
   const items = new CanonicalItemResolver(storage, snapshotId);
   const segmentedStreamResolver = createSegmentedStreamResolver(service, snapshotId);
-  const directory = catalog.extensions?.sourceInventoryMode === DIRECTORY_ROOTS_MODE
-    ? new SourceDirectoryDetailsResolver(storage, snapshotId, directoryOptions) : undefined;
+  const isDirectoryRoots = catalog.extensions?.sourceInventoryMode === DIRECTORY_ROOTS_MODE;
+  const isLegacyXtreamOnDemand = !isDirectoryRoots && (catalog.metadata?.counts?.series ?? 0) > 0 && (catalog.metadata?.counts?.episodes ?? 0) === 0;
+  const directory = (isDirectoryRoots || isLegacyXtreamOnDemand)
+    ? new SourceDirectoryDetailsResolver(storage, snapshotId, { ...directoryOptions, ...(isLegacyXtreamOnDemand ? { allowLegacyXtreamOnDemand: true } : {}) }) : undefined;
   return new CatalogReadModel(catalog, {
     streamRefResolver: directory
       ? id => id.startsWith('str:episode:') ? directory.resolveStreamRef(id) : segmentedStreamResolver(id)
@@ -162,7 +164,7 @@ export function createActiveCatalogReadModel(
     seasonResolver: createSegmentedSeasonResolver(service, snapshotId),
     movieResolver: id => items.resolveMovieById(id),
     seriesResolver: id => items.resolveSeriesById(id),
-    assertCurrentGeneration: directory ? () => directory.assertCurrentGeneration() : () => assertSnapshot(service, snapshotId),
+    assertCurrentGeneration: isDirectoryRoots ? () => directory!.assertCurrentGeneration() : () => assertSnapshot(service, snapshotId),
     ...(directory ? {
       seriesDetailsResolver: id => directory.resolveSeriesDetails(id),
     } : {}),

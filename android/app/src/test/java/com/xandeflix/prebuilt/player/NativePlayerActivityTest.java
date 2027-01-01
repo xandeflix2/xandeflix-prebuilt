@@ -243,9 +243,15 @@ public class NativePlayerActivityTest {
         // Erro nulo
         assertFalse(NativeStreamRequest.shouldTryNextCandidate(null));
 
-        // Erro HTTP Bad Status -> Elegível
-        PlaybackException httpErr = new PlaybackException("HTTP", null, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS);
-        assertTrue(NativeStreamRequest.shouldTryNextCandidate(httpErr));
+        // Erro HTTP 404 -> Elegível; HTTP 403 ou status indeterminado -> Não elegível (não contornar 401/403)
+        androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException ex404 =
+                new androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(
+                        404, "Not Found", null, java.util.Collections.emptyMap(), null, new byte[0]);
+        PlaybackException httpErr404 = new PlaybackException("HTTP 404", ex404, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS);
+        assertTrue(NativeStreamRequest.shouldTryNextCandidate(httpErr404));
+
+        PlaybackException httpErrUnknown = new PlaybackException("HTTP", null, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS);
+        assertFalse(NativeStreamRequest.shouldTryNextCandidate(httpErrUnknown));
 
         // Erro Decoder -> Não elegível
         PlaybackException decErr = new PlaybackException("Decoder", null, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED);

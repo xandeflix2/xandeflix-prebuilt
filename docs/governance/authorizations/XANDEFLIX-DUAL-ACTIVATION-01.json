@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DUAL-ACTIVATION-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Consolidar ativacao administrativa por Codigo ID + chave permanente sem formulario obrigatorio, autoativacao M3U/M3U8 e Xtream em /ativar e /activate-device, teste de conexao TEST_SOURCE e substituicao autonoma REPLACE_SOURCE em /minha-fonte, preservando integralmente ADM-M3U-02/03, ADM-UX-01/02, RESILIENCE-01 REV05 e TMDB REV01.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Evolucao web publica e Edge Function 100% retrocompativel com o APK 1.0.55 TMDB REV01 (e95c3d3) ja homologado no Fire TV Stick.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_DUAL_ACTIVATION_01.md",
+  "compatibilityRisk": "LOW_BACKWARD_COMPATIBLE_PUBLIC_PORTAL_AND_EDGE",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01-REV05",
+    "vite.manager.config.ts": "XANDEFLIX-ADM-UX-01",
+    "scripts/test-c151-manager-production.mjs": "XANDEFLIX-ADM-UX-01",
+    "scripts/test-c154-public-site.mjs": "XANDEFLIX-ADM-UX-01"
+  },
+  "changes": [
+    {
+      "path": "supabase/functions/device-public-activation/index.ts",
+      "before": "a0ac3ccfb1a27fcf1324ceab56d3d2703e99660a",
+      "after": "e82ed3653f9a04380f3048edaa0e33a2bb413ecd"
+    },
+    {
+      "path": "src/control-plane/client/public-device-activation.service.ts",
+      "before": "5ea9302c0def9e3b5175e003478b5a085a1fee46",
+      "after": "337f819fddcf9804de2f27d5e8bb3eca16f4bdd0"
+    },
+    {
+      "path": "src/ui/pages/PublicDeviceActivationPage.tsx",
+      "before": "6d0aef5407fc1dc04bf8075127217764ecf14001",
+      "after": "4320329bb61d7a3245ce8ad49d4fac3dfa250099"
+    },
+    {
+      "path": "vite.manager.config.ts",
+      "before": "b6a8e5f8d2f863bd80d46b4cbaba27a12ae158ac",
+      "after": "9db7a0631c0c86a51f98a56b57bd5f4d50e4dc79"
+    },
+    {
+      "path": "scripts/test-c151-manager-production.mjs",
+      "before": "a0e172567c030b4ccd01303a4ac98b0589501d85",
+      "after": "4b87aa2cd7df9f771bab0739263343e295dec584"
+    },
+    {
+      "path": "scripts/test-c154-public-site.mjs",
+      "before": "f9e6d9401d58e72b565dded4a423c200dbed0ac1",
+      "after": "4f7ae7a3c6b7a882211d04a436f555693d0fb997"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "5b052ba32b8719f6bdc07c0287e1d9209f284eee",
+      "after": "ced2d4f74313ae9985be153d99826c60a66e779e"
+    },
+    {
+      "path": "src/manager/ativar-main.tsx",
+      "before": null,
+      "after": "458ed34fa23c2f77752aa4c226cbf984e553e90b"
+    },
+    {
+      "path": "src/manager/minha-fonte-main.tsx",
+      "before": null,
+      "after": "b0e7202ddce56c066681bd9afb3650b0dc564543"
+    },
+    {
+      "path": "src/ui/pages/ManageSourcePage.tsx",
+      "before": null,
+      "after": "02b98d0b35834db7618667d04cd1b9a6dabb4295"
+    },
+    {
+      "path": "src/ui/pages/SelfActivationPage.css",
+      "before": null,
+      "after": "e13c6d01d249feb8e000838f98759db66151fd15"
+    },
+    {
+      "path": "scripts/test-dual-activation-01.mjs",
+      "before": null,
+      "after": "efda400e5d02676629b0077e4a504280f381c71a"
+    }
+  ]
+}

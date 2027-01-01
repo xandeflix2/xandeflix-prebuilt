@@ -294,16 +294,28 @@ await test('DELETED_PENDING_REQUEST_RECREATED_WITH_SAME_LOCAL_IDENTITY_AND_KEY',
 });
 
 await test('DELETION_RECOVERY_FAILURE_PRESERVES_OLD_CAPABILITY_UNTIL_SUCCESS', async () => {
-  for (const name of ['rpc_report_app_installation', 'rpc_request_device_activation']) {
-    const h = harness(); await h.sync.ensurePendingDeviceActivationRequest();
-    const before = JSON.stringify(h.service.getPendingActivation());
-    h.setStatusFailure('ACTIVATION_NOT_FOUND'); h.failRpc(name);
-    assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), false);
-    assert.equal(JSON.stringify(h.service.getPendingActivation()), before);
-    h.failRpc(null);
-    assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), true);
-    assert.notEqual(JSON.stringify(h.service.getPendingActivation()), before);
-  }
+  // 1. Technical activation RPC failure must preserve old capability until recovery succeeds.
+  const h = harness(); await h.sync.ensurePendingDeviceActivationRequest();
+  const before = JSON.stringify(h.service.getPendingActivation());
+  h.setStatusFailure('ACTIVATION_NOT_FOUND'); h.failRpc('rpc_request_device_activation');
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), false);
+  assert.equal(JSON.stringify(h.service.getPendingActivation()), before);
+  // Bounded backoff blocks immediate non-forced retry while preserving capability.
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(false), false);
+  assert.equal(JSON.stringify(h.service.getPendingActivation()), before);
+  h.failRpc(null);
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(true), true);
+  assert.notEqual(JSON.stringify(h.service.getPendingActivation()), before);
+  // 2. Best-effort install telemetry failure must NOT block deletion recovery.
+  const hTelemetry = harness(); await hTelemetry.sync.ensurePendingDeviceActivationRequest();
+  const beforeTelemetry = hTelemetry.service.getPendingActivation();
+  hTelemetry.setStatusFailure('ACTIVATION_NOT_FOUND'); hTelemetry.failRpc('rpc_report_app_installation');
+  assert.equal(await hTelemetry.sync.ensurePendingDeviceActivationRequest(true), true);
+  const afterTelemetry = hTelemetry.service.getPendingActivation();
+  assert.notEqual(afterTelemetry.activationId, beforeTelemetry.activationId);
+  assert.equal(afterTelemetry.deviceId, beforeTelemetry.deviceId);
+  assert.equal(afterTelemetry.displayCode, beforeTelemetry.displayCode);
+  assert.equal(hTelemetry.calls.filter(call => call.operation === 'REGISTER_KEY').length, 2);
 });
 
 await test('CAPABILITY_OR_UNKNOWN_FAILURE_NEVER_RECREATES_PENDING_REQUEST', async () => {
@@ -323,7 +335,8 @@ await test('DELETION_RECOVERY_REGISTER_FAILURE_RETRIES_NEW_REQUEST_WITHOUT_ROTAT
   assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), false);
   const pending = JSON.stringify(h.service.getPendingActivation());
   h.setStatusFailure(null); h.setRegister(true);
-  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), true);
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(false), false);
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(true), true);
   assert.equal(JSON.stringify(h.service.getPendingActivation()), pending);
   assert.equal(h.calls.filter(call => call.name === 'rpc_request_device_activation').length, 2);
   assert.equal(await h.identity.loadActivationState(), null);
@@ -333,15 +346,18 @@ await test('FAILED_REGISTER_IS_NOT_READY_AND_RETRY_REUSES_SESSION', async () => 
   const h = harness(); h.setRegister(false);
   assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), false);
   h.setRegister(true);
-  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), true);
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(false), false);
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(true), true);
   assert.equal(h.calls.filter((call) => call.name === 'rpc_request_device_activation').length, 1);
 });
 
 await test('HUNG_REPORT_IS_BOUNDED_LOCAL_KEY_REMAINS_READY', async () => {
   const h = harness(); h.hangReport();
-  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), false);
+  assert.equal(await h.sync.ensurePendingDeviceActivationRequest(), true);
   assert.match((await h.identity.getOrCreateDeviceActivationKey()).rawActivationKey, /^\d{6}$/);
-  assert.equal(h.calls.filter((call) => call.name === 'rpc_request_device_activation').length, 0);
+  assert.equal(h.calls.filter((call) => call.name === 'rpc_report_app_installation').length, 1);
+  assert.equal(h.calls.filter((call) => call.name === 'rpc_request_device_activation').length, 1);
+  assert.equal(h.calls.filter((call) => call.operation === 'REGISTER_KEY').length, 1);
 });
 
 await test('AUTHORIZED_STATE_PRESERVED_NO_NEW_REQUEST', async () => {

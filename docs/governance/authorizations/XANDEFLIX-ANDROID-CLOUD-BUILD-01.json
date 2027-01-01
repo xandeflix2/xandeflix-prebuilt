@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-ANDROID-CLOUD-BUILD-01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Botao Gerenciar/Trocar minha fonte em Fonte e catalogo com portal parametrizavel de homologacao; versao 1.0.55 versionCode 55; compilacao Android na nuvem com assinatura historica via ambiente protegido; sem IA.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Homologacao fisica no Fire TV Stick nominal.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_ANDROID_CLOUD_BUILD_01.md",
+  "compatibilityRisk": "MEDIUM_ANDROID_CLOUD_SIGNING",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "src/ui/components/ActiveSourceSettings.tsx": "CANON-01-P250-V139-CANONICAL-RECOVERY",
+    "android/app/build.gradle": "XANDEFLIX-RELEASE-1-0-54-SIDELOAD-CONTINUITY-01",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-1-0-54-PUBLIC-CHANNEL-UPGRADE-FINAL-01"
+  },
+  "changes": [
+    {
+      "path": "src/ui/components/ActiveSourceSettings.tsx",
+      "before": "dd97ccce6b5261def81f933c91b9dd315191b81f",
+      "after": "82a919beb9510357136b63f15d2cee97abea5a5a"
+    },
+    {
+      "path": "android/app/build.gradle",
+      "before": "065b4ccf3f7b0d02273d5c34dc41e00867d3d8ed",
+      "after": "2d7aafe7b5ef0c8c20913d8d63352d190d110567"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "d323e7ca5ec2653195223e9f764888e936c6640e",
+      "after": "ba491e8534d67364af05ee9d62d9f066719c327e"
+    }
+  ]
+}

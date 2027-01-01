@@ -1,0 +1,17 @@
+-- =============================================================================
+-- RECONCILED NO-OP STUB (GATE XANDEFLIX-MANAGER-CONSOLIDATION-01 — REV02)
+--
+-- The canonical migration originally staged under timestamp 20270101042000 was
+-- applied to canonical production (cujbmyhitgomlgwfkaat) via Supabase
+-- apply_migration under timestamps:
+--   - 20270101074050 (name: c11_manager_staff_granular_permissions)
+--   - 20270101074202 (name: c11_manager_staff_audit_history_fix)
+--
+-- Authoritative migration files:
+--   supabase/migrations/20270101074050_c11_manager_staff_granular_permissions.sql
+--   supabase/migrations/20270101074202_c11_manager_staff_audit_history_fix.sql
+--
+-- This file is preserved solely as a verified no-op stub (following the
+-- MANAGED-SIGNAL-INDEX-01 REV05 precedent) to prevent duplicate reapplication.
+-- =============================================================================
+SELECT 1;

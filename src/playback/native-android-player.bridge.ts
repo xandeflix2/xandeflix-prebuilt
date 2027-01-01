@@ -96,6 +96,14 @@ export interface NativePreviewErrorEvent {
   requestId?: string;
   previewId?: string;
   errorCode?: string;
+  errorCategory?: 'HTTP_ERROR' | 'NETWORK_TIMEOUT' | 'DECODER_ERROR' | 'SOURCE_UNAVAILABLE'
+    | 'MEDIA_PARSER_FAILURE' | 'MEDIA_ERROR' | 'UNKNOWN';
+  httpStatus?: number;
+  media3ErrorCode?: number;
+  candidateIndex?: number;
+  hasReachedReady?: boolean;
+  firstFrameMs?: number;
+  bufferedMs?: number;
 }
 
 export interface NativePreviewFullscreenChangedEvent {

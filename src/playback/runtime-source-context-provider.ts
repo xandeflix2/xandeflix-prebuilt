@@ -6,10 +6,16 @@
  */
 
 import type { RuntimeSourceContext } from './source-runtime-context.ts';
-import type { SourceProviderKind } from './playback.types.ts';
+import type { PlaybackErrorCategory, SourceProviderKind } from './playback.types.ts';
 import { AuthorizedSourceResolver } from '../control-plane/client/authorized-source-resolver.ts';
 import type { ResolvedSourceResult } from '../control-plane/client/authorized-source-resolver.ts';
 import type { SourceRuntimeConfig } from '../debug/source/source-runtime-config.ts';
+import { DeviceIdentityService } from '../device/device-identity.service.ts';
+import type { DeviceIdentity, StoredActivationState } from '../device/device.types.ts';
+import {
+  getDeviceSourceDeliveryDispatcher,
+  type SourceDeliveryAck,
+} from '../security/device-source-delivery-dispatcher.ts';
 import {
   LocalSecureSourceStore,
   LocalSecureSourceStoreError,
@@ -20,26 +26,88 @@ import { PlaybackError } from './playback-errors.ts';
 
 type SourceResolver = { resolve(): Promise<ResolvedSourceResult> };
 type LocalSourceStore = Pick<LocalSecureSourceStore, 'get'>;
+type RecoveryDeliveryDispatcher = { deliver(activation: StoredActivationState): Promise<SourceDeliveryAck> };
+type DeviceAuthContextLoader = {
+  getOrCreateIdentity(): Promise<Pick<DeviceIdentity, 'deviceId'>>;
+  loadActivationState(): Promise<StoredActivationState | null>;
+};
+
+export type RuntimeSourceFailureOrigin = 'LOCAL_STORE' | 'REMOTE_AUTHORIZATION' | 'UNKNOWN';
+export type RuntimeSourceFailureReason =
+  | 'INVALID_METADATA'
+  | 'STORE_EXCEPTION'
+  | 'RECORD_MISSING'
+  | 'VERSION_MISMATCH'
+  | 'PROTOCOL_MISMATCH'
+  | 'INVALID_CONFIG'
+  | 'DEVICE_NOT_AUTHORIZED'
+  | 'DEVICE_REVOKED'
+  | 'LICENSE_INVALID'
+  | 'SOURCE_NOT_BOUND'
+  | 'SOURCE_DISABLED'
+  | 'RESOLVER_ERROR';
+
+export type RuntimeSourceRecoveryOutcome =
+  | 'NOT_NEEDED'
+  | 'RECOVERED'
+  | 'DISPATCHER_UNAVAILABLE'
+  | 'ACTIVATION_INVALID'
+  | 'VERSION_CONFLICT'
+  | 'SOURCE_CHANGED'
+  | 'DELIVERY_FAILED'
+  | 'COOLDOWN';
+
+export interface RuntimeSourceFailureDiagnostic {
+  origin: RuntimeSourceFailureOrigin;
+  reason: RuntimeSourceFailureReason;
+  errorCategory: PlaybackErrorCategory;
+  localSourceVersion?: number;
+  remoteSourceVersion?: number;
+  recoveryAttempted: boolean;
+  recoveryOutcome?: RuntimeSourceRecoveryOutcome;
+}
 
 export interface RuntimeSourceContextProvider {
   resolve(options?: { forceRefresh?: boolean }): Promise<RuntimeSourceContext | undefined>;
   invalidate(): void;
   getLastFailure?(): PlaybackError | undefined;
+  getLastDiagnostic?(): RuntimeSourceFailureDiagnostic | undefined;
 }
+
+const DEFAULT_RECOVERY_COOLDOWN_MS = 15_000;
+const INVALID_LICENSE_STATUSES = new Set(['REVOKED', 'EXPIRED', 'SUSPENDED']);
 
 export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceContextProvider {
   private cachedContext: RuntimeSourceContext | undefined;
   private cachedAuthorityCacheKey: string | undefined;
   private readonly resolver: SourceResolver;
   private readonly localStore: LocalSourceStore;
+  private readonly deliveryDispatcherProvider: () => RecoveryDeliveryDispatcher | undefined;
+  private readonly deviceAuthLoader: DeviceAuthContextLoader;
+  private readonly recoveryCooldownMs: number;
+  private readonly inFlightRecoveries = new Map<string, Promise<{ ack?: SourceDeliveryAck; outcome: RuntimeSourceRecoveryOutcome }>>();
+  private readonly failedRecoveryUntil = new Map<string, number>();
   private lastFailure: PlaybackError | undefined;
+  private lastDiagnostic: RuntimeSourceFailureDiagnostic | undefined;
 
   constructor(
     resolver?: SourceResolver,
-    options?: { localStore?: LocalSourceStore },
+    options?: {
+      localStore?: LocalSourceStore;
+      deliveryDispatcher?: RecoveryDeliveryDispatcher;
+      deviceAuthLoader?: DeviceAuthContextLoader;
+      recoveryCooldownMs?: number;
+    },
   ) {
     this.resolver = resolver || AuthorizedSourceResolver;
     this.localStore = options?.localStore || new LocalSecureSourceStore();
+    this.deliveryDispatcherProvider = options?.deliveryDispatcher
+      ? () => options.deliveryDispatcher
+      : () => getDeviceSourceDeliveryDispatcher();
+    this.deviceAuthLoader = options?.deviceAuthLoader || DeviceIdentityService;
+    this.recoveryCooldownMs = typeof options?.recoveryCooldownMs === 'number'
+      ? Math.max(0, options.recoveryCooldownMs)
+      : DEFAULT_RECOVERY_COOLDOWN_MS;
   }
 
   async resolve(options?: { forceRefresh?: boolean }): Promise<RuntimeSourceContext | undefined> {
@@ -54,18 +122,53 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
     }
 
     this.lastFailure = undefined;
+    this.lastDiagnostic = undefined;
 
     let sourceResult: ResolvedSourceResult;
     try {
       sourceResult = await this.resolver.resolve();
     } catch {
-      this.invalidate();
-      return undefined;
+      return this.failWith(PlaybackError.sourceContextUnavailable(), {
+        origin: 'UNKNOWN',
+        reason: 'RESOLVER_ERROR',
+        recoveryAttempted: false,
+      });
     }
 
     if (sourceResult.status !== 'SOURCE_READY' || sourceResult.sourceStatus === 'DISABLED') {
-      this.invalidate();
-      return undefined;
+      if (sourceResult.status === 'DEVICE_REVOKED') {
+        return this.failWith(PlaybackError.licenseAccessDenied('DEVICE_REVOKED'), {
+          origin: 'REMOTE_AUTHORIZATION',
+          reason: 'DEVICE_REVOKED',
+          remoteSourceVersion: sourceResult.sourceVersion,
+          recoveryAttempted: false,
+        });
+      }
+      if (sourceResult.status === 'LICENSE_INVALID') {
+        return this.failWith(PlaybackError.licenseAccessDenied('LICENSE_INVALID'), {
+          origin: 'REMOTE_AUTHORIZATION',
+          reason: 'LICENSE_INVALID',
+          remoteSourceVersion: sourceResult.sourceVersion,
+          recoveryAttempted: false,
+        });
+      }
+      if (sourceResult.status === 'DEVICE_NOT_AUTHORIZED') {
+        return this.failWith(PlaybackError.sourceActionRequired(), {
+          origin: 'REMOTE_AUTHORIZATION',
+          reason: 'DEVICE_NOT_AUTHORIZED',
+          remoteSourceVersion: sourceResult.sourceVersion,
+          recoveryAttempted: false,
+        });
+      }
+      const reason: RuntimeSourceFailureReason = sourceResult.sourceStatus === 'DISABLED'
+        ? 'SOURCE_DISABLED'
+        : 'SOURCE_NOT_BOUND';
+      return this.failWith(PlaybackError.sourceContextUnavailable(), {
+        origin: 'REMOTE_AUTHORIZATION',
+        reason,
+        remoteSourceVersion: sourceResult.sourceVersion,
+        recoveryAttempted: false,
+      });
     }
 
     if (sourceResult.mode === 'SELF_SERVICE') {
@@ -73,8 +176,12 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
       // autorizada já selada no LocalSecureSourceStore é a autoridade local.
       if (!sourceResult.config) {
         if (sourceResult.sourceStatus !== 'ACTIVE') {
-          this.invalidate();
-          return undefined;
+          return this.failWith(PlaybackError.sourceContextUnavailable(), {
+            origin: 'REMOTE_AUTHORIZATION',
+            reason: 'SOURCE_DISABLED',
+            remoteSourceVersion: sourceResult.sourceVersion,
+            recoveryAttempted: false,
+          });
         }
         return this.resolveManagedSource(sourceResult);
       }
@@ -86,19 +193,34 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
         sourceResult.protocol,
         sourceResult.sourceStatus,
       );
-      if (!context) return this.failWith(PlaybackError.sourceActionRequired());
+      if (!context) {
+        return this.failWith(PlaybackError.localSourceConfigUnavailable(), {
+          origin: 'LOCAL_STORE',
+          reason: 'INVALID_CONFIG',
+          remoteSourceVersion: sourceResult.sourceVersion,
+          recoveryAttempted: false,
+        });
+      }
       return this.cacheContext(context);
     }
 
     if (sourceResult.mode !== 'MANAGED') {
-      this.invalidate();
-      return undefined;
+      return this.failWith(PlaybackError.sourceContextUnavailable(), {
+        origin: 'REMOTE_AUTHORIZATION',
+        reason: 'SOURCE_NOT_BOUND',
+        remoteSourceVersion: sourceResult.sourceVersion,
+        recoveryAttempted: false,
+      });
     }
 
     // Em MANAGED, a configuração real só pode vir do store local seguro.
     if (sourceResult.sourceStatus !== 'ACTIVE') {
-      this.invalidate();
-      return undefined;
+      return this.failWith(PlaybackError.sourceContextUnavailable(), {
+        origin: 'REMOTE_AUTHORIZATION',
+        reason: 'SOURCE_DISABLED',
+        remoteSourceVersion: sourceResult.sourceVersion,
+        recoveryAttempted: false,
+      });
     }
 
     return this.resolveManagedSource(sourceResult);
@@ -113,8 +235,13 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
     return this.lastFailure;
   }
 
+  getLastDiagnostic(): RuntimeSourceFailureDiagnostic | undefined {
+    return this.lastDiagnostic ? { ...this.lastDiagnostic } : undefined;
+  }
+
   private async resolveManagedSource(
     sourceResult: ResolvedSourceResult,
+    recoveryAttempted = false,
   ): Promise<RuntimeSourceContext | undefined> {
     const sourceId = sourceResult.sourceId;
     const sourceVersion = sourceResult.sourceVersion;
@@ -122,16 +249,22 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
 
     if (
       !sourceId ||
-      !/^src_[a-z0-9]+$/.test(sourceId) ||
+      !/^(?:src|csrc)_[a-z0-9]+$/.test(sourceId) ||
       typeof sourceVersion !== 'number' ||
       !Number.isSafeInteger(sourceVersion) ||
       sourceVersion < 1 ||
       (protocol !== 'M3U' && protocol !== 'XTREAM')
     ) {
-      return this.failWith(PlaybackError.localSourceConfigUnavailable());
+      return this.failWith(PlaybackError.localSourceConfigUnavailable(), {
+        origin: 'LOCAL_STORE',
+        reason: 'INVALID_METADATA',
+        remoteSourceVersion: typeof sourceVersion === 'number' ? sourceVersion : undefined,
+        recoveryAttempted,
+      });
     }
 
     let localRecord: LocalSecureSourceRecord | undefined;
+    let storeNotFound = false;
     try {
       localRecord = await this.localStore.get(sourceId);
     } catch (error: unknown) {
@@ -139,39 +272,216 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
         error instanceof LocalSecureSourceStoreError &&
         error.code === 'LOCAL_SOURCE_CONFIG_NOT_FOUND'
       ) {
-        return this.failWith(PlaybackError.sourceActionRequired());
+        storeNotFound = true;
+      } else {
+        return this.failWith(PlaybackError.localSourceConfigUnavailable(), {
+          origin: 'LOCAL_STORE',
+          reason: 'STORE_EXCEPTION',
+          remoteSourceVersion: sourceVersion,
+          recoveryAttempted,
+        });
       }
-      return this.failWith(PlaybackError.localSourceConfigUnavailable());
     }
 
-    if (!localRecord) {
-      return this.failWith(PlaybackError.sourceActionRequired());
+    if (storeNotFound || !localRecord) {
+      if (!recoveryAttempted) {
+        const recovery = await this.attemptAuthenticatedRecovery(sourceResult, 'RECORD_MISSING');
+        if (recovery.outcome === 'RECOVERED') {
+          return this.resolveManagedSource(sourceResult, true);
+        }
+        return this.failWith(PlaybackError.localSourceConfigNotFound(), {
+          origin: 'LOCAL_STORE',
+          reason: 'RECORD_MISSING',
+          remoteSourceVersion: sourceVersion,
+          recoveryAttempted: true,
+          recoveryOutcome: recovery.outcome,
+        });
+      }
+      return this.failWith(PlaybackError.localSourceConfigNotFound(), {
+        origin: 'LOCAL_STORE',
+        reason: 'RECORD_MISSING',
+        remoteSourceVersion: sourceVersion,
+        recoveryAttempted: true,
+        recoveryOutcome: 'DELIVERY_FAILED',
+      });
     }
 
     try {
       validateLocalSecureSourceRecord(localRecord);
     } catch {
-      return this.failWith(PlaybackError.localSourceConfigUnavailable());
+      return this.failWith(PlaybackError.localSourceConfigUnavailable(), {
+        origin: 'LOCAL_STORE',
+        reason: 'INVALID_CONFIG',
+        localSourceVersion: localRecord.sourceVersion,
+        remoteSourceVersion: sourceVersion,
+        recoveryAttempted,
+      });
     }
 
     if (localRecord.sourceId !== sourceId) {
-      return this.failWith(PlaybackError.localSourceConfigUnavailable());
+      return this.failWith(PlaybackError.localSourceConfigUnavailable(), {
+        origin: 'LOCAL_STORE',
+        reason: 'INVALID_METADATA',
+        localSourceVersion: localRecord.sourceVersion,
+        remoteSourceVersion: sourceVersion,
+        recoveryAttempted,
+      });
     }
 
     if (localRecord.sourceVersion !== sourceVersion) {
-      return this.failWith(PlaybackError.localSourceConfigVersionMismatch());
+      // Impedir sobrescrita de versão local mais nova por versão remota mais antiga.
+      if (localRecord.sourceVersion > sourceVersion) {
+        return this.failWith(PlaybackError.localSourceConfigVersionMismatch(), {
+          origin: 'LOCAL_STORE',
+          reason: 'VERSION_MISMATCH',
+          localSourceVersion: localRecord.sourceVersion,
+          remoteSourceVersion: sourceVersion,
+          recoveryAttempted,
+          recoveryOutcome: 'VERSION_CONFLICT',
+        });
+      }
+      if (!recoveryAttempted) {
+        const recovery = await this.attemptAuthenticatedRecovery(sourceResult, 'VERSION_MISMATCH');
+        if (recovery.outcome === 'RECOVERED') {
+          return this.resolveManagedSource(sourceResult, true);
+        }
+        return this.failWith(PlaybackError.localSourceConfigVersionMismatch(), {
+          origin: 'LOCAL_STORE',
+          reason: 'VERSION_MISMATCH',
+          localSourceVersion: localRecord.sourceVersion,
+          remoteSourceVersion: sourceVersion,
+          recoveryAttempted: true,
+          recoveryOutcome: recovery.outcome,
+        });
+      }
+      return this.failWith(PlaybackError.localSourceConfigVersionMismatch(), {
+        origin: 'LOCAL_STORE',
+        reason: 'VERSION_MISMATCH',
+        localSourceVersion: localRecord.sourceVersion,
+        remoteSourceVersion: sourceVersion,
+        recoveryAttempted: true,
+        recoveryOutcome: 'DELIVERY_FAILED',
+      });
     }
 
     if (localRecord.protocol !== protocol) {
-      return this.failWith(PlaybackError.localSourceConfigProtocolMismatch());
+      return this.failWith(PlaybackError.localSourceConfigProtocolMismatch(), {
+        origin: 'LOCAL_STORE',
+        reason: 'PROTOCOL_MISMATCH',
+        localSourceVersion: localRecord.sourceVersion,
+        remoteSourceVersion: sourceVersion,
+        recoveryAttempted,
+      });
     }
 
     const context = adaptLocalSecureSourceRecordToRuntimeContext(localRecord, sourceResult);
     if (!context) {
-      return this.failWith(PlaybackError.localSourceConfigUnavailable());
+      return this.failWith(PlaybackError.localSourceConfigUnavailable(), {
+        origin: 'LOCAL_STORE',
+        reason: 'INVALID_CONFIG',
+        localSourceVersion: localRecord.sourceVersion,
+        remoteSourceVersion: sourceVersion,
+        recoveryAttempted,
+      });
     }
 
     return this.cacheContext(context);
+  }
+
+  private async attemptAuthenticatedRecovery(
+    sourceResult: ResolvedSourceResult,
+    _trigger: 'RECORD_MISSING' | 'VERSION_MISMATCH',
+  ): Promise<{ ack?: SourceDeliveryAck; outcome: RuntimeSourceRecoveryOutcome }> {
+    const sourceId = sourceResult.sourceId;
+    const sourceVersion = sourceResult.sourceVersion;
+    const protocol = sourceResult.protocol;
+    if (
+      sourceResult.status !== 'SOURCE_READY' ||
+      sourceResult.sourceStatus !== 'ACTIVE' ||
+      (sourceResult.licenseStatus && INVALID_LICENSE_STATUSES.has(sourceResult.licenseStatus)) ||
+      !sourceId ||
+      typeof sourceVersion !== 'number' ||
+      (protocol !== 'M3U' && protocol !== 'XTREAM')
+    ) {
+      return { outcome: 'ACTIVATION_INVALID' };
+    }
+
+    const recoveryKey = `${sourceId}:${sourceVersion}`;
+    const existing = this.inFlightRecoveries.get(recoveryKey);
+    if (existing) {
+      return existing;
+    }
+
+    const blockedUntil = this.failedRecoveryUntil.get(recoveryKey) || 0;
+    if (blockedUntil > Date.now()) {
+      return { outcome: 'COOLDOWN' };
+    }
+
+    const dispatcher = this.deliveryDispatcherProvider();
+    if (!dispatcher) {
+      return { outcome: 'DISPATCHER_UNAVAILABLE' };
+    }
+
+    const task = (async (): Promise<{ ack?: SourceDeliveryAck; outcome: RuntimeSourceRecoveryOutcome }> => {
+      try {
+        const [identity, activation] = await Promise.all([
+          this.deviceAuthLoader.getOrCreateIdentity(),
+          this.deviceAuthLoader.loadActivationState(),
+        ]);
+
+        if (
+          !activation ||
+          activation.status !== 'AUTHORIZED' ||
+          !activation.deviceAuthToken ||
+          activation.deviceId !== identity.deviceId ||
+          (activation.licenseStatus && INVALID_LICENSE_STATUSES.has(activation.licenseStatus))
+        ) {
+          return { outcome: 'ACTIVATION_INVALID' };
+        }
+
+        const effectiveActivation: StoredActivationState = {
+          ...activation,
+          licenseMode: sourceResult.mode || activation.licenseMode,
+          licenseId: sourceResult.licenseId || activation.licenseId,
+          licenseStatus: sourceResult.licenseStatus || activation.licenseStatus,
+        };
+
+        const ack = await dispatcher.deliver(effectiveActivation);
+        if (
+          ack.deliveryResult !== 'STORED' ||
+          ack.sourceId !== sourceId ||
+          ack.sourceVersion !== sourceVersion ||
+          ack.protocol !== protocol
+        ) {
+          this.failedRecoveryUntil.set(recoveryKey, Date.now() + this.recoveryCooldownMs);
+          return { outcome: 'VERSION_CONFLICT' };
+        }
+
+        // Revalidar que a fonte ativa remota não foi trocada nem revogada durante a entrega.
+        const recheck = await this.resolver.resolve();
+        if (
+          recheck.status !== 'SOURCE_READY' ||
+          recheck.sourceStatus !== 'ACTIVE' ||
+          recheck.sourceId !== sourceId ||
+          recheck.sourceVersion !== sourceVersion ||
+          recheck.protocol !== protocol
+        ) {
+          this.invalidate();
+          return { outcome: 'SOURCE_CHANGED' };
+        }
+
+        this.failedRecoveryUntil.delete(recoveryKey);
+        return { ack, outcome: 'RECOVERED' };
+      } catch {
+        this.failedRecoveryUntil.set(recoveryKey, Date.now() + this.recoveryCooldownMs);
+        return { outcome: 'DELIVERY_FAILED' };
+      } finally {
+        this.inFlightRecoveries.delete(recoveryKey);
+      }
+    })();
+
+    this.inFlightRecoveries.set(recoveryKey, task);
+    return task;
   }
 
   private cacheContext(context: RuntimeSourceContext): RuntimeSourceContext {
@@ -192,8 +502,19 @@ export class AuthorizedRuntimeSourceContextProvider implements RuntimeSourceCont
     return context;
   }
 
-  private failWith(error: PlaybackError): undefined {
+  private failWith(
+    error: PlaybackError,
+    diagnostic?: Omit<RuntimeSourceFailureDiagnostic, 'errorCategory'>,
+  ): undefined {
     this.lastFailure = error;
+    this.lastDiagnostic = diagnostic
+      ? { ...diagnostic, errorCategory: error.category }
+      : {
+          origin: 'UNKNOWN',
+          reason: 'RESOLVER_ERROR',
+          errorCategory: error.category,
+          recoveryAttempted: false,
+        };
     this.invalidate();
     return undefined;
   }

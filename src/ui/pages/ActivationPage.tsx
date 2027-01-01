@@ -43,7 +43,7 @@ import {
 } from '../../control-plane/client/device-pairing.service.ts';
 import { getDeviceActivationService } from '../../control-plane/client/device-activation.service.ts';
 import { reconcileAuthorizedActivationState } from '../../device/authorization-reconciliation.ts';
-import { ensurePendingDeviceActivationRequest, syncPendingDeviceActivation } from '../../control-plane/client/device-activation-sync.service.ts';
+import { ensurePendingDeviceActivationRequest, syncPendingDeviceActivation, getLastRegistrationDiagnostic, getRegistrationState, subscribeRegistrationDiagnostic } from '../../control-plane/client/device-activation-sync.service.ts';
 import { activationDeadline } from '../../control-plane/client/activation-timeout.ts';
 import { getMultiDeviceContactService, whatsappContactUrl, type MultiDeviceContact } from '../../control-plane/client/multi-device-contact.service.ts';
 import { buildActivationDiagnostics } from '../activation/activation-diagnostics.ts';
@@ -105,6 +105,10 @@ const NativeActivationPage: React.FC<ActivationPageProps> = ({
   const [activationAttempt, setActivationAttempt] = useState(0);
   const [isCheckingDeviceActivation, setIsCheckingDeviceActivation] = useState(false);
   const [deviceActivationFeedback, setDeviceActivationFeedback] = useState<string | null>(null);
+  useEffect(() => subscribeRegistrationDiagnostic(() => {
+    const diag = getLastRegistrationDiagnostic();
+    if (diag) setDeviceActivationFeedback(diag);
+  }), []);
   const [isOpeningActivation, setIsOpeningActivation] = useState(false);
   const openingActivationRef = useRef(false);
   const [multiDeviceContact, setMultiDeviceContact] = useState<MultiDeviceContact | null>(null);
@@ -260,7 +264,7 @@ const NativeActivationPage: React.FC<ActivationPageProps> = ({
 
       // 1. Se local estiver stale ou ausente, sincroniza se o dispositivo já estiver AUTHORIZED remotamente
       let activeState = savedState;
-      if (activeState && activeState.status !== 'AUTHORIZED') {
+      if (!activeState || activeState.status !== 'AUTHORIZED') {
         const client = getControlPlaneClient();
         try {
           const remoteMeta = await activationDeadline(() => client.resolveSource({
@@ -275,7 +279,7 @@ const NativeActivationPage: React.FC<ActivationPageProps> = ({
               previousState: savedState,
             });
             if (!reconciledState) throw new Error('LICENSE_MODE_MISSING');
-            await DeviceIdentityService.saveActivationState(reconciledState);
+            await DeviceIdentityService.saveActivationStateVerified(reconciledState);
             activeState = reconciledState;
           }
         } catch {
@@ -288,10 +292,12 @@ const NativeActivationPage: React.FC<ActivationPageProps> = ({
       // o registro remoto recebe somente o hash.
       if (!activeState || activeState.status !== 'AUTHORIZED') {
         try {
-          const registered = await ensurePendingDeviceActivationRequest();
+          const registered = await ensurePendingDeviceActivationRequest(true);
+          const diag = getLastRegistrationDiagnostic();
+          const regState = getRegistrationState();
           if (isMounted) setDeviceActivationFeedback(registered
             ? 'Chave A1 registrada. Informe o código e a chave na página externa; depois cadastre a fonte.'
-            : 'Registro A1 indisponível. A chave local foi preservada; tente novamente com internet.');
+            : `Registro remoto pendente (tentativas: ${regState.attempts}). ${diag || 'A chave local foi preservada; tentaremos novamente automaticamente.'}`);
           activeState = await DeviceIdentityService.loadActivationState();
         } catch {
           if (isMounted) setDeviceActivationFeedback('A1 indisponível no momento. A chave local foi preservada.');

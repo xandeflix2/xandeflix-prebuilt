@@ -1,0 +1,16 @@
+-- =============================================================================
+-- RECONCILED NO-OP STUB (GATE XANDEFLIX-MANAGED-SIGNAL-INDEX-01 — REV05)
+--
+-- The canonical migration originally planned under timestamp 20261230110000 was
+-- applied to canonical production (cujbmyhitgomlgwfkaat) via Supabase
+-- apply_migration under timestamp 20261230151953 (name:
+-- c11_atomic_managed_signal_index) with the exact PostgreSQL 17.6 DEFAULT NULL
+-- parameter signature on public.rpc_manager_complete_device_activation.
+--
+-- Authoritative migration file:
+--   supabase/migrations/20261230151953_c11_atomic_managed_signal_index.sql
+--
+-- This file is preserved solely as a verified no-op stub to maintain canonical
+-- receipt hash lineage without risk of duplicate reapplication.
+-- =============================================================================
+SELECT 1;

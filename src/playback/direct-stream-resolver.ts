@@ -63,15 +63,24 @@ export class DirectStreamResolver implements StreamResolver {
       }
 
       const base = runtimeSourceContext.baseUrl.replace(/\/+$/, '');
+      const kind = String(streamRef.contentKind);
       if (runtimeSourceContext.providerKind === 'FUTURE_XTREAM' || runtimeSourceContext.providerKind === 'XTREAM') {
         // Resolução protocol-aware para Xtream (quando providerKind for FUTURE_XTREAM ou XTREAM)
         const username = runtimeSourceContext.sessionMaterial?.username || '';
         const password = runtimeSourceContext.sessionMaterial?.password || '';
-        const typeSegment = streamRef.contentKind === 'movie' ? 'movie' : 'series';
+        const typeSegment = kind === 'movie'
+          ? 'movie'
+          : kind === 'live'
+            ? 'live'
+            : 'series';
         resolvedUri = `${base}/${typeSegment}/${encodeURIComponent(username)}/${encodeURIComponent(password)}/${encodeURIComponent(streamRef.sourceItemId)}.${extension}`;
       } else {
         // Padrão genérico / sintético
-        const subpath = streamRef.contentKind === 'movie' ? 'movies' : 'series';
+        const subpath = kind === 'movie'
+          ? 'movies'
+          : kind === 'live'
+            ? 'live'
+            : 'series';
         resolvedUri = `${base}/${subpath}/${encodeURIComponent(streamRef.sourceItemId)}.${extension}`;
       }
     }

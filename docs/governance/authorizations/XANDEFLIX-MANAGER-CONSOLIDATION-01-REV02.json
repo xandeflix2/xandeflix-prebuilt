@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_GATE_MANAGER_CONSOLIDATION_01_REV02",
+  "reason": "Regularize canonical governance for full 36-commit integration candidate (integration/manager-consolidation-01): consolidated 5-tab admin panel UI/UX, granular reseller staff management, 30-day inactivity auto-suspension, reconciled production migration lineage (20270101074050, 20270101074202, 20270101094400) with no-op stubs, audited Edge Functions (managed-source-vault-admin v20, manager-source-validate v2, manager-staff-admin v1), and normalized vercel.json buildCommand (npm run site:build), preserving Android 1.0.60 and LAB 0.4.0.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Escopo estritamente Web/Painel Admin, governanca canonica e conciliacao local de migrations ja aplicadas em producao; nenhum APK gerado; Android 1.0.60, LAB 0.4.0 e Fire TV Stick preservados intocados.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run security:check",
+    "npm run playback:check",
+    "npm run c11:new-device:lock",
+    "npm run site:build",
+    "node scripts/test-c151-manager-production.mjs",
+    "node scripts/test-c11-manager-staff-management.mjs",
+    "node scripts/test-c11-manager-inactivity-30d.mjs",
+    "node scripts/test-c11-app-updates.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_MANAGER_CONSOLIDATION_01_REV02.md",
+  "compatibilityRisk": "LOW_ADMIN_WEB_AND_GOVERNANCE_RECONCILIATION",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV07",
+    "src/control-plane/client/manager-remote-control-plane-authority.ts": "XANDEFLIX-DUAL-ACTIVATION-01-REV06",
+    "src/debug/manager/ManagerLicenseEditor.tsx": "XANDEFLIX-ADM-M3U-02-REV01",
+    "src/debug/manager/ManagerLoginPage.css": "XANDEFLIX-ADM-UX-01",
+    "src/debug/manager/ManagerPanelPage.css": "XANDEFLIX-ADM-UX-02",
+    "src/debug/manager/ManagerPanelPage.tsx": "XANDEFLIX-ADM-UX-02",
+    "src/debug/manager/UnifiedSourceForm.css": "XANDEFLIX-ADM-M3U-02-REV01",
+    "src/debug/manager/UnifiedSourceForm.tsx": "XANDEFLIX-ADM-M3U-02-REV01",
+    "supabase/functions/managed-source-vault-admin/index.ts": "XANDEFLIX-MANAGED-SIGNAL-INDEX-01-REV01",
+    "supabase/functions/manager-source-validate/index.ts": "XANDEFLIX-ADM-M3U-03"
+  },
+  "changes": [
+    {
+      "path": "scripts/test-c11-app-updates.mjs",
+      "before": "7829b599903009dd42533ca9610bde605cedef54",
+      "after": "f808d2bfa5e7faa9fe98b3a63074215bb5ad21e9"
+    },
+    {
+      "path": "scripts/test-c11-manager-inactivity-30d.mjs",
+      "before": null,
+      "after": "f35d8041554c6b73a9dd94d96dad7bec3a330d45"
+    },
+    {
+      "path": "scripts/test-c11-manager-staff-management.mjs",
+      "before": null,
+      "after": "473ac142746aef6553c6241972abe9631deec344"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "6b9dae65b193c397f8a4491c93cc68c7a38ab088",
+      "after": "f6ddf5c8dafcbaae62e3676a3a9275cde16d3949"
+    },
+    {
+      "path": "src/control-plane/client/manager-remote-control-plane-authority.ts",
+      "before": "affb05befdb4cd214ad2d4da0822257735cbc226",
+      "after": "d2b346cf930c0e1455733d2aead3184653da8606"
+    },
+    {
+      "path": "src/control-plane/control-plane.types.ts",
+      "before": "4d91c7e9ac163c86559770fefdfc3c4b9d39c60f",
+      "after": "2ba0aa5e6d4d6fa7ad1459f5f337b5d42c02df7b"
+    },
+    {
+      "path": "src/debug/manager/AdminAuditView.tsx",
+      "before": "79ff1e59d28f65f3497f536830ae1edaff78f067",
+      "after": "b40f56bff2ca49e0ef6e9deee85401abf379ba7d"
+    },
+    {
+      "path": "src/debug/manager/AdminCustomerSourcesView.tsx",
+      "before": "3cfec9fcedf4d4aac4d79a308e25ab1b1620dafb",
+      "after": "7663739ce96a7aacd405e239dd00324394fdf717"
+    },
+    {
+      "path": "src/debug/manager/AdminCustomersView.tsx",
+      "before": "dd4b22c1345d056993d822ed1cb8822e3a913673",
+      "after": "af6427c6ce80fcc15e666594b6e24753c4e0fc5f"
+    },
+    {
+      "path": "src/debug/manager/AdminInstallationsView.tsx",
+      "before": "7ff7ee0cec886d27f7f9511ee63051402a42f55a",
+      "after": "498671536636dc54e1c9fd7fbec20fbff27d2685"
+    },
+    {
+      "path": "src/debug/manager/AdminLicensesView.css",
+      "before": "efb64dd926157bd22a168b822f85ee71cd0fbefc",
+      "after": "d5b164a02bdbdc1ebea58138b4db4ebb4c8a9d8a"
+    },
+    {
+      "path": "src/debug/manager/AdminLicensesView.tsx",
+      "before": "a175fc147a0a65bc2e8158fb8f72fa86074007a5",
+      "after": "1c30d3e8ca3b73bc1f3d3596d86b47f0d59765a3"
+    },
+    {
+      "path": "src/debug/manager/ManagerAppUpdates.css",
+      "before": "82914defe8374c68b49959ad8cb62ab5194788d1",
+      "after": "35a623802183bf3b6b7fc0b8ccc41b3a0541468d"
+    },
+    {
+      "path": "src/debug/manager/ManagerDeviceDeletion.tsx",
+      "before": "dc545a9465a0684f2dbf55bbc713ad3021c61ed2",
+      "after": "45a649ee6ede85629fe57604d49b61444f7cf1d9"
+    },
+    {
+      "path": "src/debug/manager/ManagerLicenseEditor.css",
+      "before": "3f009efbedc99adeefd6af42302ece26a0c4647c",
+      "after": "b304aa3c14281b3b70672ea27232bb426117be97"
+    },
+    {
+      "path": "src/debug/manager/ManagerLicenseEditor.tsx",
+      "before": "9f536c866537a1f802dc9f36d6c0179cd3fe3fde",
+      "after": "ae1a7a68bb64b70915f991c0e474c9f78327da33"
+    },
+    {
+      "path": "src/debug/manager/ManagerLoginPage.css",
+      "before": "55eb5581fdbcc02eede3fc41b728545c5fce2071",
+      "after": "4e04dabd30369cedc0508a1457fd84d05a795fa6"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.css",
+      "before": "a6d9269cac723deaa45d5bc683095bf87a94b8fd",
+      "after": "af76bdca7203dd90cbbd2567be684add814e764d"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.tsx",
+      "before": "b92e2a8ac33a1367ff8cb32266b668bc2469a4ef",
+      "after": "4717fd0b9b43055955d9fb653a0edd786d1caf08"
+    },
+    {
+      "path": "src/debug/manager/ManagerPasswordRecovery.css",
+      "before": "1edb465634f71ae8dc4688f9025038b25048d22a",
+      "after": "8d0c091c4f39db37fdb41025f895694434b7e241"
+    },
+    {
+      "path": "src/debug/manager/ManagerPasswordRecovery.tsx",
+      "before": "39cafb8bf0c68dd7cb067017ef141154d9f7aeca",
+      "after": "9899e9d2e985b201b1fb0803580eb54f2d8b7473"
+    },
+    {
+      "path": "src/debug/manager/ManagerUsersView.css",
+      "before": null,
+      "after": "94104f4a9b7255fab847e9b68be7cfd5aca988c0"
+    },
+    {
+      "path": "src/debug/manager/ManagerUsersView.tsx",
+      "before": "e6ba33b17c6378e6daf1c8e9e6a056459d106dc7",
+      "after": "8bcf233070af85bdd9c7a0f961f3e7395e3b3fca"
+    },
+    {
+      "path": "src/debug/manager/ManagerWebPin.tsx",
+      "before": "f20e50e40662bef1c07c30e7dfbb8441bf495c86",
+      "after": "3464dd5014c587b28a13a0cc995ed8dbee06b80f"
+    },
+    {
+      "path": "src/debug/manager/UnifiedSourceForm.css",
+      "before": "55f4a9c78e08a5f8a6088bf7ed74659469d97ec3",
+      "after": "caa0a03510286620edf5d201098fafd07333a5a8"
+    },
+    {
+      "path": "src/debug/manager/UnifiedSourceForm.tsx",
+      "before": "25d25d4f6d5b311f076f5287d4aadb932a0d47b2",
+      "after": "7272418bb9754240ec7052b45118519f0406d63f"
+    },
+    {
+      "path": "src/debug/manager/manager-access.ts",
+      "before": "695f3072bd68c057830581c374de88a0233ee2ed",
+      "after": "1d2a735b6a148e4b663cb99c6d3854b9a2487f88"
+    },
+    {
+      "path": "src/debug/manager/manager-theme.css",
+      "before": null,
+      "after": "e71dcc963432878444861121ed7861e3c2dcea5d"
+    },
+    {
+      "path": "supabase/functions/managed-source-vault-admin/index.ts",
+      "before": "f93f0b2d0b23e0d00ea4451be73452fe322d1aeb",
+      "after": "494b3a4bcb7843f7afd7c65979fd6f388a4d3cb2"
+    },
+    {
+      "path": "supabase/functions/manager-source-validate/index.ts",
+      "before": "2dc49968f605a2c6299f24ccfb2730462a50e21f",
+      "after": "62277f3dcdba883058a84118428b95f6fccd8c51"
+    },
+    {
+      "path": "supabase/functions/manager-staff-admin/index.ts",
+      "before": null,
+      "after": "203518074afb76db737c7d51600f7ca7622e5748"
+    },
+    {
+      "path": "supabase/migrations/20270101042000_c11_manager_staff_granular_permissions.sql",
+      "before": null,
+      "after": "b9f8b82db8fb60aaeaee6c725041ae5a8b1f104c"
+    },
+    {
+      "path": "supabase/migrations/20270101063500_c11_customer_inactivity_30d_auto_suspend.sql",
+      "before": null,
+      "after": "e9ee393fea8e8ca4a501c40e28400e34e8d15678"
+    },
+    {
+      "path": "supabase/migrations/20270101074050_c11_manager_staff_granular_permissions.sql",
+      "before": null,
+      "after": "a2273274d60f930f21bcc9980ec06fab6eb88840"
+    },
+    {
+      "path": "supabase/migrations/20270101074202_c11_manager_staff_audit_history_fix.sql",
+      "before": null,
+      "after": "3e81442625ea02fcbc65ff3f6f7f22c65327ab46"
+    },
+    {
+      "path": "supabase/migrations/20270101094400_c11_customer_inactivity_30d_auto_suspend.sql",
+      "before": null,
+      "after": "6ecfecbf3afde4ca81d791893a1899f4f693301b"
+    },
+    {
+      "path": "supabase/tests/c11_manager_staff_granular_permissions.sql",
+      "before": null,
+      "after": "14b2ff56f684dda86cfba2f543980d58e21260d3"
+    }
+  ]
+}

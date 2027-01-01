@@ -92,6 +92,9 @@ public class NativeAndroidPlayerPlugin extends Plugin {
     private FrameLayout previewHost = null;
     private List<NativeStreamRequest> previewCandidateRequests = Collections.emptyList();
     private int currentPreviewCandidateIndex = 0;
+    private long previewTuneStartedElapsedMs = 0L;
+    private long previewFirstFrameMs = -1L;
+    private boolean previewHasReachedReady = false;
     private boolean previewWasPlaying = false;
     private boolean previewForeground = true;
     private FrameLayout.LayoutParams previewInlineLayoutParams = null;
@@ -343,6 +346,9 @@ public class NativeAndroidPlayerPlugin extends Plugin {
         this.currentPreviewKind = previewKind;
         this.previewCandidateRequests = candidateRequests;
         this.currentPreviewCandidateIndex = 0;
+        this.previewTuneStartedElapsedMs = android.os.SystemClock.elapsedRealtime();
+        this.previewFirstFrameMs = -1L;
+        this.previewHasReachedReady = false;
 
         FrameLayout host = resolvePreviewHost();
         logPreviewStage("HOST_AVAILABLE", host != null);
@@ -534,6 +540,9 @@ public class NativeAndroidPlayerPlugin extends Plugin {
             this.currentPreviewRequestId = requestId;
             this.previewCandidateRequests = updatedCandidates;
             this.currentPreviewCandidateIndex = 0;
+            this.previewTuneStartedElapsedMs = android.os.SystemClock.elapsedRealtime();
+            this.previewFirstFrameMs = -1L;
+            this.previewHasReachedReady = false;
             playPreviewCandidate(0);
         }
 
@@ -866,7 +875,22 @@ public class NativeAndroidPlayerPlugin extends Plugin {
             @Override
             public void onPlaybackStateChanged(int state) {
                 if (previewPlayer == owner && (state == Player.STATE_BUFFERING || state == Player.STATE_READY)) {
-                    Log.i(TAG, "BUFFER_STATE preview=true state=" + state + " bufferedMs=" + owner.getTotalBufferedDuration());
+                    if (state == Player.STATE_READY && !previewHasReachedReady) {
+                        previewHasReachedReady = true;
+                        if (previewFirstFrameMs < 0 && previewTuneStartedElapsedMs > 0) {
+                            previewFirstFrameMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - previewTuneStartedElapsedMs);
+                        }
+                    }
+                    Log.i(TAG, "BUFFER_STATE preview=true state=" + state + " bufferedMs=" + owner.getTotalBufferedDuration()
+                            + " candidateIndex=" + currentPreviewCandidateIndex + " firstFrameMs=" + previewFirstFrameMs);
+                }
+            }
+            @Override
+            public void onRenderedFirstFrame() {
+                if (previewPlayer == owner && previewFirstFrameMs < 0 && previewTuneStartedElapsedMs > 0) {
+                    previewHasReachedReady = true;
+                    previewFirstFrameMs = Math.max(0L, android.os.SystemClock.elapsedRealtime() - previewTuneStartedElapsedMs);
+                    notifyPreviewState();
                 }
             }
             @Override
@@ -888,14 +912,22 @@ public class NativeAndroidPlayerPlugin extends Plugin {
                 if (previewView != null) {
                     previewView.setKeepScreenOn(false);
                 }
+                long bufferedMs = Math.max(0L, owner.getTotalBufferedDuration());
+                String category = classifyPreviewErrorCategory(error);
+                String httpStatus = NativeStreamRequest.describeHttpStatus(error);
+                Log.w(TAG, "LIVE_PREVIEW_ERROR category=" + category + " httpStatus=" + httpStatus
+                        + " media3ErrorCode=" + error.errorCode + " candidateIndex=" + currentPreviewCandidateIndex
+                        + " candidateCount=" + previewCandidateRequests.size() + " hasReachedReady=" + previewHasReachedReady
+                        + " firstFrameMs=" + previewFirstFrameMs + " bufferedMs=" + bufferedMs);
                 if (NativeStreamRequest.shouldTryNextCandidate(error)
                         && currentPreviewCandidateIndex + 1 < previewCandidateRequests.size()) {
                     currentPreviewCandidateIndex += 1;
+                    notifyPreviewState();
                     playPreviewCandidate(currentPreviewCandidateIndex);
                     return;
                 }
                 notifyPreviewState();
-                notifyPreviewError(ERROR_LIVE_PREVIEW_PLAYBACK_FAILED);
+                notifyPreviewError(ERROR_LIVE_PREVIEW_PLAYBACK_FAILED, error, bufferedMs);
             }
         });
     }
@@ -942,11 +974,53 @@ public class NativeAndroidPlayerPlugin extends Plugin {
                 position->{if(previewPlayer!=null && isPreviewActive)previewPlayer.play();});
     }
 
+    public static String classifyPreviewErrorCategory(@Nullable PlaybackException error) {
+        if (error == null) return "UNKNOWN";
+        if (NativeStreamRequest.findInvalidResponseCodeException(error) != null
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+            return "HTTP_ERROR";
+        }
+        if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+            return "NETWORK_TIMEOUT";
+        }
+        if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED) {
+            return "SOURCE_UNAVAILABLE";
+        }
+        if (error.errorCode >= PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                && error.errorCode <= PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED) {
+            return "MEDIA_PARSER_FAILURE";
+        }
+        if (error.errorCode >= PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                && error.errorCode <= PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED) {
+            return "DECODER_ERROR";
+        }
+        return "MEDIA_ERROR";
+    }
+
     private void notifyPreviewError(String errorCode) {
+        notifyPreviewError(errorCode, null, -1L);
+    }
+
+    private void notifyPreviewError(String errorCode, @Nullable PlaybackException error, long bufferedMs) {
         JSObject payload = new JSObject();
         payload.put("previewId", currentPreviewId);
         if (validPlaybackId(currentPreviewRequestId)) payload.put("requestId", currentPreviewRequestId);
         payload.put("errorCode", sanitizeErrorCode(errorCode));
+        payload.put("candidateIndex", currentPreviewCandidateIndex);
+        payload.put("hasReachedReady", previewHasReachedReady);
+        if (previewFirstFrameMs >= 0L) payload.put("firstFrameMs", previewFirstFrameMs);
+        if (bufferedMs >= 0L) payload.put("bufferedMs", bufferedMs);
+        if (error != null) {
+            String category = classifyPreviewErrorCategory(error);
+            payload.put("errorCategory", category);
+            if (error.errorCode >= 1000) payload.put("media3ErrorCode", error.errorCode);
+            androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException httpErr =
+                    NativeStreamRequest.findInvalidResponseCodeException(error);
+            if (httpErr != null && httpErr.responseCode >= 400 && httpErr.responseCode <= 599) {
+                payload.put("httpStatus", httpErr.responseCode);
+            }
+        }
         try {
             notifyListeners("nativePreviewError", payload);
         } catch (Exception ignored) {
@@ -1004,6 +1078,9 @@ public class NativeAndroidPlayerPlugin extends Plugin {
         previewHost = null;
         previewCandidateRequests = Collections.emptyList();
         currentPreviewCandidateIndex = 0;
+        previewTuneStartedElapsedMs = 0L;
+        previewFirstFrameMs = -1L;
+        previewHasReachedReady = false;
         currentPreviewId = null;
         currentPreviewKind = null;
         isPreviewActive = false;
@@ -1180,12 +1257,26 @@ public class NativeAndroidPlayerPlugin extends Plugin {
         return data;
     }
 
+    public static Map<String, Object> buildPreviewStateData(String previewId, String requestId,
+            int state, boolean playWhenReady, boolean foreground, boolean suppressed, boolean obscured,
+            long bufferedMs, int candidateIndex, boolean hasReachedReady, long firstFrameMs) {
+        Map<String, Object> data = buildPreviewStateData(previewId, requestId, state, playWhenReady, foreground, suppressed, obscured);
+        if (data.isEmpty()) return data;
+        if (bufferedMs >= 0L) data.put("bufferedMs", bufferedMs);
+        if (candidateIndex >= 0) data.put("candidateIndex", candidateIndex);
+        data.put("hasReachedReady", hasReachedReady);
+        if (firstFrameMs >= 0L) data.put("firstFrameMs", firstFrameMs);
+        return data;
+    }
+
     private void notifyPreviewState() {
         if (!isPreviewActive || previewPlayer == null || !"live".equals(currentPreviewKind)) return;
         if (!validPlaybackId(currentPreviewId) || !validPlaybackId(currentPreviewRequestId)) return;
         Map<String, Object> data = buildPreviewStateData(currentPreviewId, currentPreviewRequestId,
                 previewPlayer.getPlaybackState(), previewPlayer.getPlayWhenReady(), previewForeground && !previewInPip,
-                previewPlayer.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE, previewObscured);
+                previewPlayer.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE, previewObscured,
+                Math.max(0L, previewPlayer.getTotalBufferedDuration()), currentPreviewCandidateIndex,
+                previewHasReachedReady, previewFirstFrameMs);
         if (data.isEmpty()) return;
         JSObject payload = new JSObject();
         for (Map.Entry<String, Object> entry : data.entrySet()) payload.put(entry.getKey(), entry.getValue());

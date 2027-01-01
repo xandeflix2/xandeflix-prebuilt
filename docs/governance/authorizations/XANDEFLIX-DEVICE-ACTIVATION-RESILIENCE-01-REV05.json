@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01-REV05",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_AND_ANALISTA_MESTRE_GATE",
+  "reason": "Adequar scripts/test-c11-new-device-activation.mjs ao requisito autorizado de independencia entre telemetria de instalacao e registro tecnico do dispositivo (RESILIENCE REV04/REV05), preservando integralmente todas as invariantes de seguranca, isolamento, persistencia de identidade, recuperacao de solicitacoes, backoff e prevencao de trial repetido.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Homologacao fisica no Fire TV Stick XF-XYBR-AHQ9 apos validacao integral da suite C11 e governanca canonica.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock",
+    "npm run typecheck",
+    "npm run build",
+    "npm run site:build"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_DEVICE_ACTIVATION_RESILIENCE_01_REV05.md",
+  "compatibilityRisk": "LOW_TEST_ALIGNMENT_WITH_AUTHORIZED_RESILIENCE_CONTRACT",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-DEVICE-ACTIVATION-RESILIENCE-01"
+  },
+  "changes": [
+    {
+      "path": "scripts/test-c11-new-device-activation.mjs",
+      "before": "fc384d81ad7287988c2c232dd7fcbc5b4a841416",
+      "after": "ea0e51835875f721996e7b3c4eb70586f54e8757"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "ce8c2b2dab40e65494e642ce7ddf66ee84972b84",
+      "after": "5b052ba32b8719f6bdc07c0287e1d9209f284eee"
+    }
+  ]
+}

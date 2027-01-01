@@ -21,6 +21,10 @@ export const AdminInstallationsView: React.FC<AdminInstallationsViewProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [platformFilter, setPlatformFilter] = useState<'ALL' | string>('ALL');
+  const [correlationFilter, setCorrelationFilter] = useState<'ALL' | 'UNPAIRED' | 'PAIRED'>('ALL');
+
+  const unpairedCount = installations.filter((inst) => !inst.deviceCorrelation?.isKnownDevice && inst.status !== 'PAIRED').length;
+  const pairedCount = installations.length - unpairedCount;
 
   const filtered = installations.filter((inst) => {
     const matchesSearch =
@@ -29,7 +33,14 @@ export const AdminInstallationsView: React.FC<AdminInstallationsViewProps> = ({
       (inst.manufacturer && inst.manufacturer.toLowerCase().includes(searchTerm.toLowerCase())) ||
       (inst.model && inst.model.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesPlatform = platformFilter === 'ALL' || inst.platform === platformFilter;
-    return matchesSearch && matchesPlatform;
+    const isPaired = Boolean(inst.deviceCorrelation?.isKnownDevice || inst.status === 'PAIRED');
+    const matchesCorrelation =
+      correlationFilter === 'ALL'
+        ? true
+        : correlationFilter === 'UNPAIRED'
+          ? !isPaired
+          : isPaired;
+    return matchesSearch && matchesPlatform && matchesCorrelation;
   });
 
   return (
@@ -44,7 +55,7 @@ export const AdminInstallationsView: React.FC<AdminInstallationsViewProps> = ({
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <input
             type="text"
             className="focusable-item"
@@ -61,6 +72,24 @@ export const AdminInstallationsView: React.FC<AdminInstallationsViewProps> = ({
               minWidth: '220px',
             }}
           />
+
+          <select
+            className="focusable-item"
+            value={correlationFilter}
+            onChange={(e) => setCorrelationFilter(e.target.value as 'ALL' | 'UNPAIRED' | 'PAIRED')}
+            style={{
+              padding: '0.45rem 0.75rem',
+              backgroundColor: '#151d30',
+              color: '#fff',
+              border: '1px solid rgba(255,255,255,0.15)',
+              borderRadius: '4px',
+              fontSize: '0.85rem',
+            }}
+          >
+            <option value="ALL">Todas ({installations.length})</option>
+            <option value="UNPAIRED">Não pareadas ({unpairedCount})</option>
+            <option value="PAIRED">Pareadas ({pairedCount})</option>
+          </select>
 
           <select
             className="focusable-item"

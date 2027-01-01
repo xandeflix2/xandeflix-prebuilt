@@ -7,9 +7,14 @@
  */
 
 import type {
+  SourceConnectionValidationInput,
+  SourceConnectionValidationResult,
+} from '../../debug/manager/source-validation.types.ts';
+import type {
   CustomerStatus,
   DeviceEntity,
   DeviceSourceBindingEntity,
+  InactivitySweepResult,
   LicenseDeviceBindingEntity,
   LicenseEntity,
   ManagerAuditLogItem,
@@ -82,14 +87,86 @@ export interface ManagerAuthSession {
   userId: string;
 }
 
+export interface ManagerPermissions {
+  canActivateDevices: boolean;
+  canManageCustomers: boolean;
+  canManageLicenses: boolean;
+  canSuspendRevokeLicenses: boolean;
+  canManageSources: boolean;
+  canViewDevicesInstallations: boolean;
+  canViewAudit: boolean;
+}
+
+export const FULL_MANAGER_PERMISSIONS: ManagerPermissions = {
+  canActivateDevices: true,
+  canManageCustomers: true,
+  canManageLicenses: true,
+  canSuspendRevokeLicenses: true,
+  canManageSources: true,
+  canViewDevicesInstallations: true,
+  canViewAudit: true,
+};
+
 export interface ManagerAccessProfile extends ManagerAuthSession {
   role: 'MASTER' | 'ADMIN';
+  displayName?: string | null;
+  permissions?: ManagerPermissions;
 }
 export interface ManagerConsumer {
   userId: string; name: string; status: string; kind: 'MANAGED' | 'SELF_SERVICE'; adminId: string | null;
   licenses: Array<{ licenseId: string; mode: string; status: string; maxDevices: number }>;
 }
-export interface ManagerStaff { userId: string; username: string; role: 'MASTER' | 'ADMIN'; status: string; }
+export interface ManagerStaff {
+  userId: string;
+  username: string;
+  displayName?: string | null;
+  role: 'MASTER' | 'ADMIN';
+  status: 'ACTIVE' | 'DISABLED' | string;
+  permissions?: ManagerPermissions;
+  customerCount?: number;
+  sourceCount?: number;
+  hasAuditHistory?: boolean;
+}
+
+export interface CreateManagerStaffInput {
+  email: string;
+  displayName?: string;
+  passwordMode: 'INITIAL_PASSWORD' | 'RECOVERY_LINK';
+  password?: string;
+  permissions: ManagerPermissions;
+}
+
+export interface CreateManagerStaffResult {
+  success: true;
+  userId: string;
+  username: string;
+  displayName: string | null;
+  role: 'ADMIN';
+  status: 'ACTIVE';
+  permissions: ManagerPermissions;
+  recoveryEmailSent: boolean;
+}
+
+export interface UpdateManagerStaffInput {
+  targetUserId: string;
+  displayName?: string;
+  status?: 'ACTIVE' | 'DISABLED';
+  permissions?: ManagerPermissions;
+}
+
+export interface TransferStaffPortfolioResult {
+  success: true;
+  transferredCustomers: number;
+  transferredSources: number;
+  transferredApprovals: number;
+}
+
+export interface DeleteManagerStaffResult {
+  success: true;
+  userId: string;
+  hasAuditHistory: boolean;
+  authUserDeleted: boolean;
+}
 
 export interface ManagerAuthController {
   getSession(): Promise<ManagerAuthSession | null>;
@@ -285,6 +362,11 @@ export interface RemoteManagerControlPlaneAuthority {
   deleteDevicePermanently?(deviceId: string, confirmationCode: string): Promise<void>;
   listUsers?(): Promise<ManagerConsumer[]>;
   listStaff?(): Promise<ManagerStaff[]>;
+  createStaff?(input: CreateManagerStaffInput): Promise<CreateManagerStaffResult>;
+  updateStaff?(input: UpdateManagerStaffInput): Promise<{ success: true; userId: string; status: string; displayName: string | null; permissions: ManagerPermissions }>;
+  transferStaffPortfolio?(fromManagerId: string, toManagerId: string, reason?: string): Promise<TransferStaffPortfolioResult>;
+  deleteStaff?(targetUserId: string, confirmationEmail: string): Promise<DeleteManagerStaffResult>;
+  sendStaffPasswordReset?(email: string): Promise<{ success: true }>;
   assignUser?(customerId: string, adminId: string): Promise<void>;
   allowAdditionalSignalDevice?(licenseId: string, displayCode: string): Promise<void>;
   listLicenses?(): Promise<ManagerLicenseListItem[]>;
@@ -299,10 +381,15 @@ export interface RemoteManagerControlPlaneAuthority {
   activateLicenseManual?(licenseId: string, reason: string, validUntil?: string | null, idempotencyKey?: string | null): Promise<ManualActivateLicenseResult>;
   getCustomerDetail?(customerId: string): Promise<ManagerCustomerDetail>;
   updateCustomerStatus?(customerId: string, status: CustomerStatus, reason?: string): Promise<UpdateCustomerStatusResult>;
+  runInactivitySweep?(): Promise<InactivitySweepResult>;
   listCustomerSources?(): Promise<ManagerCustomerSourceListItem[]>;
   listAuditLogs?(limit?: number): Promise<ManagerAuditLogItem[]>;
   listDeviceActivationEvents?(limit?: number): Promise<ManagerDeviceActivationEvent[]>;
   revealDeviceSensitiveData(deviceId: string): Promise<ManagerDeviceSensitiveReveal>;
+  validateSourceConnection?(
+    input: SourceConnectionValidationInput,
+    signal?: AbortSignal,
+  ): Promise<SourceConnectionValidationResult>;
 }
 
 const SAFE_REMOTE_ERRORS = new Set([
@@ -313,8 +400,23 @@ const SAFE_REMOTE_ERRORS = new Set([
   'PRIMARY_HAS_SECONDARIES', 'REGISTERED_DEVICE_REQUIRED', 'LICENSE_DEVICE_LIMIT_REACHED',
   'INVALID_DEVICE_ROLE', 'PRIMARY_DEVICE_REQUIRED', 'PRIMARY_DEVICE_INVALID', 'DEVICE_ROLE_CONFLICT',
   'CUSTOMER_DELETE_CONFIRMATION_REQUIRED', 'CUSTOMER_SHARED_IDENTITY', 'INVALID_DEVICE_LABEL',
+  'LOCAL_HOMOLOGATION_WRITE_LOCK',
   'MASTER_REQUIRED',
   'MANAGER_SCOPE_DENIED',
+  'MANAGER_PERMISSION_DENIED',
+  'MASTER_TARGET_PROTECTED',
+  'STAFF_NOT_FOUND',
+  'STAFF_ALREADY_EXISTS',
+  'STAFF_HAS_OWNED_RESOURCES',
+  'STAFF_DELETE_CONFIRMATION_REQUIRED',
+  'INVALID_EMAIL',
+  'INVALID_PASSWORD',
+  'INVALID_DISPLAY_NAME',
+  'INVALID_STATUS',
+  'INVALID_PERMISSIONS',
+  'INVALID_TRANSFER_TARGET',
+  'AUTH_USER_CREATE_FAILED',
+  'PASSWORD_RESET_FAILED',
   'DEVICE_DELETE_CONFIRMATION_REQUIRED',
   'MANAGER_AUTH_REQUIRED',
   'MANAGER_NOT_AUTHORIZED',
@@ -717,6 +819,12 @@ function normalizeCustomers(data: unknown): ManagerCustomerListItem[] {
       createdAt,
       updatedAt,
       licensesCount,
+      ...(entry.lastSeenAt === null || typeof entry.lastSeenAt === 'string' ? { lastSeenAt: entry.lastSeenAt } : {}),
+      ...(entry.inactivationReason === null || typeof entry.inactivationReason === 'string' ? { inactivationReason: entry.inactivationReason } : {}),
+      ...(entry.inactivatedAt === null || typeof entry.inactivatedAt === 'string' ? { inactivatedAt: entry.inactivatedAt } : {}),
+      ...(entry.reactivatedAt === null || typeof entry.reactivatedAt === 'string' ? { reactivatedAt: entry.reactivatedAt } : {}),
+      ...(typeof entry.inactiveDays === 'number' && Number.isFinite(entry.inactiveDays) ? { inactiveDays: entry.inactiveDays } : {}),
+      ...(typeof entry.inactiveOver30Days === 'boolean' ? { inactiveOver30Days: entry.inactiveOver30Days } : {}),
     });
   }
 
@@ -796,6 +904,14 @@ function normalizeLicenses(data: unknown): ManagerLicenseListItem[] {
       licenseId,
       customerId,
       customerNickname,
+      ...(entry.customerStatus === null || typeof entry.customerStatus === 'string' ? { customerStatus: entry.customerStatus } : {}),
+      ...(entry.customerInactivationReason === null || typeof entry.customerInactivationReason === 'string' ? { customerInactivationReason: entry.customerInactivationReason } : {}),
+      ...(entry.customerLastSeenAt === null || typeof entry.customerLastSeenAt === 'string' ? { customerLastSeenAt: entry.customerLastSeenAt } : {}),
+      ...(entry.customerReactivatedAt === null || typeof entry.customerReactivatedAt === 'string' ? { customerReactivatedAt: entry.customerReactivatedAt } : {}),
+      ...(entry.inactivationReason === null || typeof entry.inactivationReason === 'string' ? { inactivationReason: entry.inactivationReason } : {}),
+      ...(entry.inactivatedAt === null || typeof entry.inactivatedAt === 'string' ? { inactivatedAt: entry.inactivatedAt } : {}),
+      ...(typeof entry.inactiveDays === 'number' && Number.isFinite(entry.inactiveDays) ? { inactiveDays: entry.inactiveDays } : {}),
+      ...(typeof entry.inactiveOver30Days === 'boolean' ? { inactiveOver30Days: entry.inactiveOver30Days } : {}),
       mode,
       status,
       trialEligible,
@@ -938,6 +1054,8 @@ function normalizeCustomerDetail(data: unknown): ManagerCustomerDetail {
         licenseId: typeof l.licenseId === 'string' ? l.licenseId : '',
         mode: l.mode === 'SELF_SERVICE' ? 'SELF_SERVICE' : 'MANAGED',
         status: typeof l.status === 'string' ? l.status as any : 'ACTIVE',
+        ...(l.inactivationReason === null || typeof l.inactivationReason === 'string' ? { inactivationReason: l.inactivationReason } : {}),
+        ...(l.inactivatedAt === null || typeof l.inactivatedAt === 'string' ? { inactivatedAt: l.inactivatedAt } : {}),
         trialEligible: l.trialEligible === true,
         trialStartedAt: typeof l.trialStartedAt === 'string' ? l.trialStartedAt : null,
         trialExpiresAt: typeof l.trialExpiresAt === 'string' ? l.trialExpiresAt : null,
@@ -995,6 +1113,10 @@ function normalizeCustomerDetail(data: unknown): ManagerCustomerDetail {
       nickname,
       status,
       trialUsedAt,
+      ...(c.lastSeenAt === null || typeof c.lastSeenAt === 'string' ? { lastSeenAt: c.lastSeenAt } : {}),
+      ...(c.inactivationReason === null || typeof c.inactivationReason === 'string' ? { inactivationReason: c.inactivationReason } : {}),
+      ...(c.inactivatedAt === null || typeof c.inactivatedAt === 'string' ? { inactivatedAt: c.inactivatedAt } : {}),
+      ...(c.reactivatedAt === null || typeof c.reactivatedAt === 'string' ? { reactivatedAt: c.reactivatedAt } : {}),
       createdAt,
       updatedAt,
     },
@@ -1178,6 +1300,69 @@ function requireCanonicalSourceId(sourceId: string): void {
   }
 }
 
+const READ_ONLY_MANAGER_RPCS = new Set([
+  'rpc_manager_access_profile',
+  'rpc_manager_read_control_plane_metadata',
+  'rpc_manager_list_device_reactivation_requests',
+  'rpc_manager_list_installations',
+  'rpc_manager_list_customers',
+  'rpc_manager_list_licenses',
+  'rpc_manager_customer_delete_preview',
+  'rpc_manager_get_license_detail',
+  'rpc_manager_get_customer_detail',
+  'rpc_manager_list_customer_sources',
+  'rpc_manager_list_audit_logs',
+  'rpc_manager_list_device_activation_events',
+  'rpc_manager_list_users',
+  'rpc_manager_list_staff',
+]);
+
+/**
+ * Local DEV write-lock: when running the Admin Panel on localhost/127.0.0.1,
+ * blocks all remote mutations to production Supabase while preserving login,
+ * read queries, and real read-only source connection testing.
+ */
+export function isLocalHomologationWriteLockActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location?.hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') return false;
+  return (globalThis as { __XANDEFLIX_LOCAL_MOCK_ALLOW_WRITE__?: boolean }).__XANDEFLIX_LOCAL_MOCK_ALLOW_WRITE__ !== true;
+}
+
+declare const __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__: string | undefined;
+
+export function getHomologPreviewAllowlist(): Set<string> {
+  const raw = typeof __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__ === 'string'
+    ? __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__
+    : (globalThis as { __XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__?: string }).__XANDEFLIX_HOMOLOG_ALLOWED_DISPLAY_CODES__;
+  const out = new Set<string>();
+  if (!raw) return out;
+  for (const part of raw.split(/[\s,;]+/)) {
+    const code = part.trim().toUpperCase();
+    if (/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(code)) out.add(code);
+  }
+  return out;
+}
+
+export function assertRemoteWriteAllowed(operationName?: string, params?: Record<string, unknown>): void {
+  if (operationName && READ_ONLY_MANAGER_RPCS.has(operationName)) return;
+  if (isLocalHomologationWriteLockActive()) {
+    throw new SanitizedManagerRemoteError('LOCAL_HOMOLOGATION_WRITE_LOCK', 'PREFLIGHT');
+  }
+  const homologAllowlist = getHomologPreviewAllowlist();
+  if (homologAllowlist.size > 0) {
+    const rawCode = typeof params?.p_display_code === 'string'
+      ? params.p_display_code
+      : typeof params?.displayCode === 'string'
+        ? params.displayCode
+        : '';
+    const code = rawCode.trim().toUpperCase();
+    if (!code || !homologAllowlist.has(code)) {
+      throw new SanitizedManagerRemoteError('LOCAL_HOMOLOGATION_WRITE_LOCK', 'PREFLIGHT');
+    }
+  }
+}
+
 /**
  * Adaptador do cliente autenticado. O user_id local e usado apenas para
  * confirmar a existencia de sessao; ele nunca e enviado para uma RPC.
@@ -1199,7 +1384,26 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
     if (!isRecord(data) || typeof data.userId !== 'string' || !['MASTER', 'ADMIN'].includes(String(data.role))) {
       throw new Error('MANAGER_NOT_AUTHORIZED');
     }
-    return { userId: data.userId, role: data.role as ManagerAccessProfile['role'] };
+    const role = data.role as ManagerAccessProfile['role'];
+    const permissions = isRecord(data.permissions)
+      ? {
+          canActivateDevices: Boolean(data.permissions.canActivateDevices),
+          canManageCustomers: Boolean(data.permissions.canManageCustomers),
+          canManageLicenses: Boolean(data.permissions.canManageLicenses),
+          canSuspendRevokeLicenses: Boolean(data.permissions.canSuspendRevokeLicenses) && Boolean(data.permissions.canManageLicenses),
+          canManageSources: Boolean(data.permissions.canManageSources),
+          canViewDevicesInstallations: Boolean(data.permissions.canViewDevicesInstallations),
+          canViewAudit: Boolean(data.permissions.canViewAudit),
+        }
+      : role === 'MASTER'
+        ? { ...FULL_MANAGER_PERMISSIONS }
+        : undefined;
+    return {
+      userId: data.userId,
+      role,
+      displayName: typeof data.displayName === 'string' ? data.displayName : null,
+      ...(permissions ? { permissions } : {}),
+    };
   }
 
   async deleteDevicePermanently(deviceId: string, confirmationCode: string): Promise<void> {
@@ -1217,7 +1421,136 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   async listStaff(): Promise<ManagerStaff[]> {
     const data = await this.call('rpc_manager_list_staff', {});
     if (!Array.isArray(data)) throw new Error('REMOTE_MANAGER_METADATA_ONLY');
-    return data as ManagerStaff[];
+    return data.map((row) => {
+      const item = isRecord(row) ? row : {};
+      const role = item.role === 'MASTER' ? 'MASTER' : 'ADMIN';
+      const rawPerms = isRecord(item.permissions) ? item.permissions : null;
+      const permissions: ManagerPermissions = role === 'MASTER'
+        ? { ...FULL_MANAGER_PERMISSIONS }
+        : rawPerms
+          ? {
+              canActivateDevices: Boolean(rawPerms.canActivateDevices),
+              canManageCustomers: Boolean(rawPerms.canManageCustomers),
+              canManageLicenses: Boolean(rawPerms.canManageLicenses),
+              canSuspendRevokeLicenses: Boolean(rawPerms.canSuspendRevokeLicenses) && Boolean(rawPerms.canManageLicenses),
+              canManageSources: Boolean(rawPerms.canManageSources),
+              canViewDevicesInstallations: Boolean(rawPerms.canViewDevicesInstallations),
+              canViewAudit: Boolean(rawPerms.canViewAudit),
+            }
+          : { ...FULL_MANAGER_PERMISSIONS };
+      return {
+        userId: String(item.userId || ''),
+        username: String(item.username || ''),
+        displayName: typeof item.displayName === 'string' ? item.displayName : null,
+        role,
+        status: String(item.status || 'ACTIVE'),
+        permissions,
+        customerCount: typeof item.customerCount === 'number' ? item.customerCount : 0,
+        sourceCount: typeof item.sourceCount === 'number' ? item.sourceCount : 0,
+        hasAuditHistory: Boolean(item.hasAuditHistory),
+      };
+    });
+  }
+
+  private async callStaffAdminBoundary(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    assertRemoteWriteAllowed();
+    await this.requireAuthenticatedSession();
+    if (!this.client.functions) {
+      throw new Error('REMOTE_VAULT_BOUNDARY_UNAVAILABLE');
+    }
+    try {
+      const { data, error } = await this.client.functions.invoke('manager-staff-admin', { body });
+      if (error) {
+        throw new SanitizedManagerRemoteError(safeErrorCode(error), safeErrorStage(error), error.status);
+      }
+      if (!isRecord(data) || data.success !== true) {
+        const code = isRecord(data) && typeof data.code === 'string' ? safeErrorCode(new Error(data.code)) : 'REMOTE_MANAGER_MUTATION_FAILED';
+        throw new SanitizedManagerRemoteError(code, 'POST_WRITE_RESPONSE');
+      }
+      return data;
+    } catch (error) {
+      if (error instanceof SanitizedManagerRemoteError) throw error;
+      throw new SanitizedManagerRemoteError(safeErrorCode(error), safeErrorStage(error));
+    }
+  }
+
+  async createStaff(input: CreateManagerStaffInput): Promise<CreateManagerStaffResult> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'CREATE_STAFF',
+      email: input.email,
+      displayName: input.displayName,
+      passwordMode: input.passwordMode,
+      ...(input.passwordMode === 'INITIAL_PASSWORD' ? { password: input.password } : {}),
+      permissions: input.permissions,
+    });
+    return {
+      success: true,
+      userId: String(data.userId || ''),
+      username: String(data.username || input.email),
+      displayName: typeof data.displayName === 'string' ? data.displayName : null,
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      permissions: isRecord(data.permissions)
+        ? (data.permissions as unknown as ManagerPermissions)
+        : input.permissions,
+      recoveryEmailSent: Boolean(data.recoveryEmailSent),
+    };
+  }
+
+  async updateStaff(input: UpdateManagerStaffInput): Promise<{ success: true; userId: string; status: string; displayName: string | null; permissions: ManagerPermissions }> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'UPDATE_STAFF',
+      targetUserId: input.targetUserId,
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.permissions !== undefined ? { permissions: input.permissions } : {}),
+    });
+    return {
+      success: true,
+      userId: String(data.userId || input.targetUserId),
+      status: String(data.status || input.status || 'ACTIVE'),
+      displayName: typeof data.displayName === 'string' ? data.displayName : null,
+      permissions: isRecord(data.permissions)
+        ? (data.permissions as unknown as ManagerPermissions)
+        : input.permissions || { ...FULL_MANAGER_PERMISSIONS },
+    };
+  }
+
+  async transferStaffPortfolio(fromManagerId: string, toManagerId: string, reason?: string): Promise<TransferStaffPortfolioResult> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'TRANSFER_PORTFOLIO',
+      fromManagerId,
+      toManagerId,
+      ...(reason ? { reason } : {}),
+    });
+    return {
+      success: true,
+      transferredCustomers: Number(data.transferredCustomers || 0),
+      transferredSources: Number(data.transferredSources || 0),
+      transferredApprovals: Number(data.transferredApprovals || 0),
+    };
+  }
+
+  async deleteStaff(targetUserId: string, confirmationEmail: string): Promise<DeleteManagerStaffResult> {
+    const data = await this.callStaffAdminBoundary({
+      action: 'DELETE_STAFF',
+      targetUserId,
+      confirmationEmail,
+    });
+    return {
+      success: true,
+      userId: String(data.userId || targetUserId),
+      hasAuditHistory: Boolean(data.hasAuditHistory),
+      authUserDeleted: Boolean(data.authUserDeleted),
+    };
+  }
+
+  async sendStaffPasswordReset(email: string): Promise<{ success: true }> {
+    await this.callStaffAdminBoundary({
+      action: 'SEND_PASSWORD_RESET',
+      email,
+    });
+    return { success: true };
   }
   async assignUser(customerId: string, adminId: string): Promise<void> {
     const data = await this.call('rpc_manager_assign_user', { p_customer_id: customerId, p_admin_id: adminId });
@@ -1272,6 +1605,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
     functionName: string,
     params: Record<string, unknown>
   ): Promise<unknown> {
+    assertRemoteWriteAllowed(functionName, params);
     await this.requireAuthenticatedSession();
     try {
       const { data, error } = await this.client.rpc(functionName, params);
@@ -1311,6 +1645,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   private async callVaultBoundary(body: Record<string, unknown>): Promise<RemoteSourceMutationConfirmation> {
+    assertRemoteWriteAllowed();
     await this.requireAuthenticatedSession();
     if (!this.client.functions) {
       throw new Error('REMOTE_VAULT_BOUNDARY_UNAVAILABLE');
@@ -1338,6 +1673,168 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
       protocol: input.protocol,
       sourceConfig: input.sourceConfig,
     });
+  }
+
+  async validateSourceConnection(
+    input: SourceConnectionValidationInput,
+    signal?: AbortSignal,
+  ): Promise<SourceConnectionValidationResult> {
+    await this.requireAuthenticatedSession();
+    if (!this.client.functions) {
+      return {
+        success: false,
+        classification: 'VALIDATOR_UNAVAILABLE',
+        title: 'Validador server-side indisponível',
+        message: 'A função remota de teste de conexão não está configurada neste ambiente.',
+        elapsedMs: 0,
+        httpStatus: null,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [
+          {
+            step: 'BACKEND',
+            label: 'Conexão com o validador',
+            status: 'FAIL',
+            code: 'VALIDATOR_UNAVAILABLE',
+            message: 'Boundary manager-source-validate não disponível.',
+          },
+        ],
+        detectedCapabilities: {},
+        sanitizedTarget: '<INDISPONIVEL>',
+      };
+    }
+
+    if (signal?.aborted) {
+      return {
+        success: false,
+        classification: 'TIMEOUT',
+        title: 'Teste cancelado',
+        message: 'A validação foi cancelada pelo operador.',
+        elapsedMs: 0,
+        httpStatus: null,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [],
+        detectedCapabilities: {},
+        sanitizedTarget: '<CANCELADO>',
+      };
+    }
+
+    const requestPayload = {
+      mode: input.mode,
+      ...(input.url !== undefined ? { url: input.url } : {}),
+      ...(input.endpoint !== undefined ? { endpoint: input.endpoint } : {}),
+      ...(input.username !== undefined ? { username: input.username } : {}),
+      ...(input.password !== undefined ? { password: input.password } : {}),
+      ...(input.scheme !== undefined ? { scheme: input.scheme } : {}),
+      ...(input.port !== undefined ? { port: input.port } : {}),
+    };
+
+    const invokePromise = this.client.functions.invoke('manager-source-validate', {
+      body: requestPayload,
+    });
+
+    const raceResult = signal
+      ? await Promise.race([
+          invokePromise,
+          new Promise<{ data: null; error: { message: string; status: number } }>((resolve) => {
+            signal.addEventListener(
+              'abort',
+              () => resolve({ data: null, error: { message: 'ABORTED', status: 499 } }),
+              { once: true },
+            );
+          }),
+        ])
+      : await invokePromise;
+
+    const { data, error } = raceResult;
+    if (error) {
+      const status = typeof (error as { status?: unknown }).status === 'number'
+        ? (error as { status: number }).status
+        : null;
+      if (status === 499 || String((error as { message?: unknown }).message || '').includes('ABORT')) {
+        return {
+          success: false,
+          classification: 'TIMEOUT',
+          title: 'Teste cancelado',
+          message: 'O teste de conexão foi cancelado antes da resposta.',
+          elapsedMs: 0,
+          httpStatus: null,
+          contentType: null,
+          redirectCount: 0,
+          bytesRead: 0,
+          steps: [],
+          detectedCapabilities: {},
+          sanitizedTarget: '<CANCELADO>',
+        };
+      }
+      if (status === 429) {
+        return {
+          success: false,
+          classification: 'RATE_LIMITED',
+          title: 'Limite de testes atingido',
+          message: 'Muitos testes consecutivos. Aguarde 1 minuto e tente novamente.',
+          elapsedMs: 0,
+          httpStatus: 429,
+          contentType: null,
+          redirectCount: 0,
+          bytesRead: 0,
+          steps: [
+            {
+              step: 'RATE_LIMIT',
+              label: 'Controle de taxa',
+              status: 'FAIL',
+              code: 'RATE_LIMITED',
+              message: 'Limite de requisições por minuto atingido.',
+            },
+          ],
+          detectedCapabilities: {},
+          sanitizedTarget: '<LIMITADO>',
+        };
+      }
+      return {
+        success: false,
+        classification: 'VALIDATOR_UNAVAILABLE',
+        title: 'Validador indisponível',
+        message: 'Não foi possível consultar a função de validação server-side (verifique se manager-source-validate está publicada e ativa).',
+        elapsedMs: 0,
+        httpStatus: status,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [
+          {
+            step: 'BACKEND',
+            label: 'Validador server-side',
+            status: 'FAIL',
+            code: 'VALIDATOR_UNAVAILABLE',
+            message: 'Falha sanitizada ao invocar manager-source-validate.',
+          },
+        ],
+        detectedCapabilities: {},
+        sanitizedTarget: '<INDISPONIVEL>',
+      };
+    }
+
+    if (!isRecord(data) || typeof data.classification !== 'string') {
+      return {
+        success: false,
+        classification: 'VALIDATOR_UNAVAILABLE',
+        title: 'Resposta inválida do validador',
+        message: 'O serviço de diagnóstico retornou uma estrutura inesperada.',
+        elapsedMs: 0,
+        httpStatus: null,
+        contentType: null,
+        redirectCount: 0,
+        bytesRead: 0,
+        steps: [],
+        detectedCapabilities: {},
+        sanitizedTarget: '<INVALIDO>',
+      };
+    }
+    return data as unknown as SourceConnectionValidationResult;
   }
 
   async editLicenseCustomer(licenseId: string, customerId: string, name: string, expectedName: string): Promise<void> {
@@ -1369,6 +1866,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   async editLicenseScreens(input: { licenseId: string; principalCode: string; maxDevices: number; maxSessions: number; reason: string; paidExtraScreens?: number; paymentReference?: string; paymentConfirmed?: boolean }): Promise<void> {
+    assertRemoteWriteAllowed();
     if (!Number.isInteger(input.maxDevices) || input.maxDevices < 1 || input.maxDevices > 100) throw new Error('INVALID_MAX_DEVICES');
     if (!Number.isInteger(input.maxSessions) || input.maxSessions < 1 || input.maxSessions > 50) throw new Error('INVALID_MAX_CONCURRENT_SESSIONS');
     if (input.maxSessions > input.maxDevices) throw new Error('CONCURRENT_LIMIT_EXCEEDS_DEVICES');
@@ -1385,12 +1883,14 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   async promoteLicenseDevice(licenseId: string, displayCode: string): Promise<void> {
+    assertRemoteWriteAllowed();
     await this.requireAuthenticatedSession();
     const { data, error } = await this.client.rpc('rpc_manager_promote_license_device', { p_license_id: licenseId, p_display_code: displayCode });
     if (error || !isRecord(data) || data.success !== true) throw new SanitizedManagerRemoteError(safeErrorCode(error || data), 'RPC');
   }
 
   async linkLicenseDevice(input: ManagerLicenseDeviceLinkInput): Promise<void> {
+    assertRemoteWriteAllowed();
     if (!/^[0-9a-f-]{36}$/i.test(input.licenseId)) throw new Error('LICENSE_ID_INVALID');
     if (!/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(input.displayCode.trim().toUpperCase())) throw new Error('DISPLAY_CODE_INVALID');
     if (input.deviceRole !== 'PRIMARY' && input.deviceRole !== 'SECONDARY') throw new Error('INVALID_DEVICE_ROLE');
@@ -1418,6 +1918,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   async activateSourceForDevice(
     input: ManagerDeviceActivationInput,
   ): Promise<ManagerDeviceActivationResult> {
+    assertRemoteWriteAllowed();
     const flowMode = input.flowMode === 'EXISTING_CUSTOMER' ? 'EXISTING_CUSTOMER' : 'NEW_CUSTOMER';
     if (!/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(input.displayCode.trim().toUpperCase())) {
       throw new Error('DISPLAY_CODE_INVALID');
@@ -1708,6 +2209,7 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
   }
 
   async saveLicenseEdits(input: ManagerLicenseSaveInput): Promise<void> {
+    assertRemoteWriteAllowed();
     if (!/^[0-9a-f-]{36}$/i.test(input.licenseId) || !/^[a-f0-9]{64}$/.test(input.expectedSnapshot)) throw new Error('LICENSE_EDITOR_CONFLICT');
     if (!Array.isArray(input.devices) || input.devices.length > 100 || input.devices.some(d => d.licenseId !== input.licenseId)) throw new Error('INVALID_REQUEST');
     await this.requireAuthenticatedSession();
@@ -1871,7 +2373,23 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
       customerId: typeof data.customerId === 'string' ? data.customerId : customerId,
       status: typeof data.status === 'string' ? data.status as CustomerStatus : status,
       previousStatus: typeof data.previousStatus === 'string' ? data.previousStatus as CustomerStatus : undefined,
+      restoredLicenses: typeof data.restoredLicenses === 'number' ? data.restoredLicenses : undefined,
       updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
+    };
+  }
+
+  async runInactivitySweep(): Promise<InactivitySweepResult> {
+    const data = await this.call('rpc_manager_run_inactivity_sweep', {});
+    if (!isRecord(data) || data.success !== true) {
+      throw new Error('REMOTE_MANAGER_MUTATION_FAILED');
+    }
+    return {
+      success: true,
+      inactivityDays: typeof data.inactivityDays === 'number' ? data.inactivityDays : 30,
+      suspendedCustomers: typeof data.suspendedCustomers === 'number' ? data.suspendedCustomers : 0,
+      suspendedLicenses: typeof data.suspendedLicenses === 'number' ? data.suspendedLicenses : 0,
+      closedSessions: typeof data.closedSessions === 'number' ? data.closedSessions : 0,
+      ranAt: typeof data.ranAt === 'string' ? data.ranAt : undefined,
     };
   }
 
@@ -1929,6 +2447,8 @@ export function sanitizeManagerErrorMessage(error: unknown): string {
   const code = safeErrorCode(error);
   const stage = safeErrorStage(error);
   switch (code) {
+    case 'LOCAL_HOMOLOGATION_WRITE_LOCK':
+      return 'Modo de homologação local somente leitura ativo: gravações remotas no Supabase de produção estão bloqueadas para proteger os dispositivos ativos. Login, consultas e "Testar conexão" permanecem liberados.';
     case 'MANAGER_AUTH_REQUIRED':
       return 'Sessao Supabase autenticada obrigatoria para mutacoes do Manager.';
     case 'MANAGER_NOT_AUTHORIZED':
@@ -1937,6 +2457,34 @@ export function sanitizeManagerErrorMessage(error: unknown): string {
       return 'Esta funcao exige acesso MASTER.';
     case 'MANAGER_SCOPE_DENIED':
       return 'Este registro nao pertence aos clientes autorizados para seu acesso.';
+    case 'MANAGER_PERMISSION_DENIED':
+      return 'Seu perfil de revendedor nao possui permissao para executar esta operacao.';
+    case 'MASTER_TARGET_PROTECTED':
+      return 'Contas MASTER sao protegidas e nao podem ser alteradas ou excluidas por esta operacao.';
+    case 'STAFF_NOT_FOUND':
+      return 'Gestor nao encontrado.';
+    case 'STAFF_ALREADY_EXISTS':
+      return 'Ja existe um gestor cadastrado com este e-mail.';
+    case 'STAFF_HAS_OWNED_RESOURCES':
+      return 'Transfira todos os clientes e fontes deste revendedor antes de excluir a conta.';
+    case 'STAFF_DELETE_CONFIRMATION_REQUIRED':
+      return 'Digite o e-mail exato do revendedor para confirmar a exclusao.';
+    case 'INVALID_EMAIL':
+      return 'Informe um e-mail valido para o revendedor.';
+    case 'INVALID_PASSWORD':
+      return 'A senha inicial deve ter entre 8 e 128 caracteres.';
+    case 'INVALID_DISPLAY_NAME':
+      return 'O nome do revendedor deve ter ate 80 caracteres.';
+    case 'INVALID_STATUS':
+      return 'Status de gestor invalido.';
+    case 'INVALID_PERMISSIONS':
+      return 'Combinacao de privilegios invalida (suspender/revogar exige gerenciar licencas).';
+    case 'INVALID_TRANSFER_TARGET':
+      return 'Selecione um gestor ativo diferente como destino da carteira.';
+    case 'AUTH_USER_CREATE_FAILED':
+      return 'Nao foi possivel criar o usuario de autenticacao (verifique se o e-mail ja esta em uso).';
+    case 'PASSWORD_RESET_FAILED':
+      return 'Nao foi possivel enviar o link de redefinicao de senha.';
     case 'DEVICE_DELETE_CONFIRMATION_REQUIRED':
       return 'Confirme o Codigo ID exato do dispositivo para excluir permanentemente.';
     case 'MASTER_MANAGER_NOT_AUTHORIZED':

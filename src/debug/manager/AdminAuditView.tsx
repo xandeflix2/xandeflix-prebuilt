@@ -14,6 +14,7 @@ import type { ManagerAuditLogItem, ManagerDeviceActivationEvent } from '../../co
 interface AdminAuditViewProps {
   auditLogs: ManagerAuditLogItem[];
   deviceActivationEvents?: ManagerDeviceActivationEvent[];
+  activeSection?: 'COMERCIAL' | 'ATIVACOES';
   onRefresh: () => Promise<void>;
   loading?: boolean;
 }
@@ -21,6 +22,7 @@ interface AdminAuditViewProps {
 export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
   auditLogs,
   deviceActivationEvents = [],
+  activeSection,
   onRefresh,
   loading,
 }) => {
@@ -46,9 +48,13 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
     }
   };
 
+  const showActivations = !activeSection || activeSection === 'ATIVACOES';
+  const showCommercial = !activeSection || activeSection === 'COMERCIAL';
+
   return (
     <>
-      <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', border: '1px solid rgba(168,85,247,0.45)', marginBottom: '1rem' }}>
+      {showActivations && (
+      <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', border: '1px solid rgba(168,85,247,0.45)', marginBottom: showCommercial ? '1rem' : 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#f8fafc' }}>
@@ -89,7 +95,9 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
+      {showCommercial && (
       <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
@@ -124,20 +132,11 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
 
           <button
             type="button"
-            className="focusable-item"
+            className="mgr-btn focusable-item"
             onClick={() => void onRefresh()}
-            style={{
-              padding: '0.45rem 0.85rem',
-              backgroundColor: '#1e293b',
-              color: '#f8fafc',
-              border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-            }}
           >
-            🔄 Atualizar
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" /></svg>
+            Atualizar
           </button>
         </div>
       </div>
@@ -224,6 +223,7 @@ export const AdminAuditView: React.FC<AdminAuditViewProps> = ({
         </div>
       )}
       </div>
+      )}
     </>
   );
 };
