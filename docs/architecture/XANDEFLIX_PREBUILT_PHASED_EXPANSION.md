@@ -1815,3 +1815,17 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "b1d0d432afde3b389171e2205d48e6b6ea5ed3e7"
 }
 ```
+
+## XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01 — 2027-01-01
+
+Unificacao dos erros de reproducao no pop-up centralizado sem ruido tecnico ao usuario, historico tecnico em buffer circular (30 eventos/5 min), criptografia hibrida autenticada V2, restricao MASTER-only no backend e homologacao fisica no tablet SM-X610. Evidencia em `docs/evidence/XANDEFLIX_SECURE_PLAYBACK_ERROR_01_REV01.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01.json",
+  "hash": "94a73c0e9e58a748b65bc42e84ddd635f54a7fb2"
+}
+```

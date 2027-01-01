@@ -347,7 +347,8 @@ await test('MANUAL_CANCEL_AND_C9_CLEANUP_BEFORE_SELECT', async () => {
   const liveTv = fs.readFileSync('src/ui/pages/LiveTvPage.tsx', 'utf8');
   assert.ok(liveTv.includes("'Xandeflix/1.0 (Android)'"));
   assert.ok(liveTv.includes('MAX_CONSECUTIVE_AUTO_SWITCHES'));
-  assert.ok(liveTv.includes('data-live-diagnostic-copy'));
+  assert.ok(liveTv.includes('Enviar relato ao gestor'));
+  assert.ok(!liveTv.includes('Copiar diagnóstico'));
   assert.ok(!liveTv.includes('XCIPTV'));
 });
 

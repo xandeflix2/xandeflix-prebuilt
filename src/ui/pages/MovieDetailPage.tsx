@@ -84,39 +84,64 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
 
   const handlePlayMovie = useCallback(async () => {
     setIsResolving(true);
-    setStatusKind('info');
+    setStatusKind(null);
     setStatusMessage(null);
     setPlaybackDiagnostic(null);
     setDiagnosticCopied(false);
+    defaultPlaybackService.clearPlaybackError?.();
+    defaultPlaybackService.recordPlaybackAction?.({
+      module: 'MovieDetailPage',
+      screen: 'movie-detail',
+      action: 'PLAY_MOVIE_REQUESTED',
+      stage: 'VOD_MOVIE',
+    });
 
     try {
       const result = await defaultPlaybackService.playMovie(movieId, readModel);
       if (result.state === 'NATIVE_PLAYER_OPENED') {
-        setStatusMessage(null);
-        setStatusKind(null);
+        defaultPlaybackService.recordPlaybackAction?.({
+          module: 'MovieDetailPage',
+          screen: 'movie-detail',
+          action: 'NATIVE_PLAYER_OPENED',
+          stage: 'PLAYER_INIT',
+          playerEngine: 'NATIVE_MEDIA3',
+        });
       } else if (result.state === 'NATIVE_PLAYER_UNAVAILABLE') {
-        setStatusKind('info');
-        setStatusMessage('Player nativo Android indisponível no navegador web.');
+        defaultPlaybackService.publishPlaybackError?.({
+          rawCode: 'PLAYER_ACTIVITY_UNAVAILABLE',
+          errorCategory: 'PLAYER_UNAVAILABLE',
+          rawMessage: 'Player nativo Android indisponível no navegador web.',
+          failureStage: 'PLAYER_INIT',
+          screen: 'movie-detail',
+        });
       } else {
-        setStatusKind('error');
-        setStatusMessage(result.errorMessage || 'Falha ao iniciar player nativo.');
-        setPlaybackDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
-          failureStage: 'VOD_MOVIE',
-          causeCode: result.errorCode || 'NATIVE_PLAYER_ERROR',
+        defaultPlaybackService.publishPlaybackError?.({
+          rawCode: result.errorCode || 'NATIVE_PLAYER_ERROR',
           errorCategory: result.errorCode || 'PLAYER_INIT_FAILED',
-        }) ?? null);
+          rawMessage: result.errorMessage || null,
+          failureStage: 'VOD_MOVIE',
+          screen: 'movie-detail',
+          playerEngine: 'NATIVE_MEDIA3',
+        });
       }
     } catch (err: unknown) {
       const category = typeof (err as { category?: unknown })?.category === 'string'
         ? String((err as { category: string }).category)
         : 'RESOLUTION_FAILED';
-      setStatusKind('error');
-      setStatusMessage(err instanceof Error ? err.message : 'Falha na resolução de stream.');
-      setPlaybackDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
-        failureStage: 'VOD_MOVIE',
-        causeCode: category,
+      const rawCode = err instanceof Error && /^[A-Z0-9_]+$/.test(err.message.trim())
+        ? err.message.trim()
+        : category;
+      const httpStatus = err && typeof err === 'object' && typeof (err as { httpStatus?: unknown }).httpStatus === 'number'
+        ? (err as { httpStatus: number }).httpStatus
+        : null;
+      defaultPlaybackService.publishPlaybackError?.({
+        rawCode,
         errorCategory: category,
-      }) ?? null);
+        rawMessage: err instanceof Error ? err.message : null,
+        httpStatus,
+        failureStage: 'VOD_MOVIE',
+        screen: 'movie-detail',
+      });
     } finally {
       setIsResolving(false);
     }
@@ -230,22 +255,6 @@ export const MovieDetailPage: React.FC<MovieDetailPageProps> = ({ movieId, readM
                 >
                   {isResolving ? 'Preparando reprodução...' : '▶ Assistir'}
                 </button>
-
-                {statusMessage && (
-                  <p className={`playback-status-notice ${statusKind === 'error' ? 'notice-error' : 'notice-info'}`}>
-                    {statusMessage}
-                  </p>
-                )}
-                {statusKind === 'error' && playbackDiagnostic && (
-                  <button
-                    type="button"
-                    className="focusable-item btn-secondary"
-                    onClick={handleCopyDiagnostic}
-                    style={{ marginTop: '0.5rem' }}
-                  >
-                    {diagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
-                  </button>
-                )}
               </div>
 
               {identity && <DetailTrailer key={movieId} title={detail.title} identity={identity} backdrop={detail.backdropUri} poster={detail.posterUri}/>}

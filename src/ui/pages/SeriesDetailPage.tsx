@@ -84,9 +84,9 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
   const [returningToEpisode] = useState(() => Boolean(episodeReturn.pendingFocus));
   const [returnFocus] = useState(() => ({ onMount: Boolean(episodeReturn.pendingFocus), wasAway: false }));
   const [resolvingEpisodeId, setResolvingEpisodeId] = useState<string | null>(null);
-    const [episodeStatusNotice, setEpisodeStatusNotice] = useState<string | null>(null);
-  const [episodeDiagnostic, setEpisodeDiagnostic] = useState<string | null>(null);
-  const [episodeDiagnosticCopied, setEpisodeDiagnosticCopied] = useState(false);
+    const [, setEpisodeStatusNotice] = useState<string | null>(null);
+  const [, setEpisodeDiagnostic] = useState<string | null>(null);
+  const [, setEpisodeDiagnosticCopied] = useState(false);
   const [episodesLoading, setEpisodesLoading] = useState<boolean>(() => typeof readModel.loadEpisodesForSeries === 'function');
   const [episodesFailed, setEpisodesFailed] = useState(false);
   const [episodesErrorInfo, setEpisodesErrorInfo] = useState<{
@@ -192,6 +192,14 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
           setEpisodesLoading(false);
           setEpisodesFailed(true);
           setEpisodesErrorInfo({ message, retryable, diagnostic });
+          defaultPlaybackService.publishPlaybackError?.({
+            rawCode,
+            errorCategory,
+            rawMessage: message,
+            httpStatus: httpStatus ?? null,
+            failureStage: 'SERIES_DETAILS',
+            screen: 'series-detail',
+          });
         });
     }
     return () => {
@@ -213,34 +221,63 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
       setEpisodeStatusNotice(null);
       setEpisodeDiagnostic(null);
       setEpisodeDiagnosticCopied(false);
+      defaultPlaybackService.clearPlaybackError?.();
+      defaultPlaybackService.recordPlaybackAction?.({
+        module: 'SeriesDetailPage',
+        screen: 'series-detail',
+        action: 'PLAY_EPISODE_REQUESTED',
+        stage: 'VOD_SERIES',
+      });
 
       try {
         const result = await defaultPlaybackService.playEpisode(seriesId, episodeId, readModel);
         if (result.state === 'NATIVE_PLAYER_OPENED') {
-          setEpisodeStatusNotice(null);
+          defaultPlaybackService.recordPlaybackAction?.({
+            module: 'SeriesDetailPage',
+            screen: 'series-detail',
+            action: 'NATIVE_PLAYER_OPENED',
+            stage: 'PLAYER_INIT',
+            playerEngine: 'NATIVE_MEDIA3',
+          });
         } else if (result.state === 'NATIVE_PLAYER_UNAVAILABLE') {
           episodeReturn.pendingFocus = false;
-          setEpisodeStatusNotice('Player nativo Android indisponível no navegador web.');
+          defaultPlaybackService.publishPlaybackError?.({
+            rawCode: 'PLAYER_ACTIVITY_UNAVAILABLE',
+            errorCategory: 'PLAYER_UNAVAILABLE',
+            rawMessage: 'Player nativo Android indisponível no navegador web.',
+            failureStage: 'PLAYER_INIT',
+            screen: 'series-detail',
+          });
         } else {
           episodeReturn.pendingFocus = false;
-          setEpisodeStatusNotice(result.errorMessage || 'Falha ao iniciar player nativo.');
-          setEpisodeDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
-            failureStage: 'VOD_SERIES',
-            causeCode: result.errorCode || 'NATIVE_PLAYER_ERROR',
+          defaultPlaybackService.publishPlaybackError?.({
+            rawCode: result.errorCode || 'NATIVE_PLAYER_ERROR',
             errorCategory: result.errorCode || 'PLAYER_INIT_FAILED',
-          }) ?? null);
+            rawMessage: result.errorMessage || null,
+            failureStage: 'VOD_SERIES',
+            screen: 'series-detail',
+            playerEngine: 'NATIVE_MEDIA3',
+          });
         }
       } catch (err: unknown) {
         const category = typeof (err as { category?: unknown })?.category === 'string'
           ? String((err as { category: string }).category)
           : 'RESOLUTION_FAILED';
+        const rawCode = err instanceof Error && /^[A-Z0-9_]+$/.test(err.message.trim())
+          ? err.message.trim()
+          : category;
+        const httpStatus = err && typeof err === 'object' && typeof (err as { httpStatus?: unknown }).httpStatus === 'number'
+          ? (err as { httpStatus: number }).httpStatus
+          : null;
         episodeReturn.pendingFocus = false;
-        setEpisodeStatusNotice(err instanceof Error ? err.message : 'Falha na resolução de stream.');
-        setEpisodeDiagnostic(defaultPlaybackService.formatDiagnosticReport?.({
-          failureStage: 'VOD_SERIES',
-          causeCode: category,
+        defaultPlaybackService.publishPlaybackError?.({
+          rawCode,
           errorCategory: category,
-        }) ?? null);
+          rawMessage: err instanceof Error ? err.message : null,
+          httpStatus,
+          failureStage: 'VOD_SERIES',
+          screen: 'series-detail',
+        });
       } finally {
         episodeReturn.launchPending = false;
         setResolvingEpisodeId(null);
@@ -345,25 +382,6 @@ export const SeriesDetailPage: React.FC<SeriesDetailPageProps> = ({
               ))}
             </div>
           ) : null}
-
-          {episodeStatusNotice && (
-            <div className="series-playback-status-banner">
-              <p className="playback-status-notice notice-info">{episodeStatusNotice}</p>
-              {episodeDiagnostic && (
-                <button
-                  type="button"
-                  className="focusable-item btn-secondary"
-                  onClick={() => {
-                    void defaultPlaybackService.copyDiagnostic?.(episodeDiagnostic).then(ok => {
-                      if (ok) setEpisodeDiagnosticCopied(true);
-                    });
-                  }}
-                >
-                  {episodeDiagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
-                </button>
-              )}
-            </div>
-          )}
 
           {currentSeason && (
             <EpisodeListPresentation key={`${seriesId}:${currentSeason.id}`} readModel={readModel} seriesId={seriesId} season={currentSeason} identity={identity} enabled={!episodesLoading}>

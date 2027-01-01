@@ -45,13 +45,13 @@ import { liveFavorites, liveFavoriteScope } from '../../playback/live-favorites.
 import { adjacentLiveChannel, favoriteLivePage, type FavoriteCursor } from '../../playback/live-player-navigation.ts';
 import { LiveAutoRecovery, MAX_CONSECUTIVE_AUTO_SWITCHES, recoverNextLiveChannel } from '../../playback/live-auto-recovery.ts';
 import {
-  copyDiagnosticText,
   formatLivePlaybackDiagnostic,
   formatPlaybackFailureDiagnostic,
 } from '../../playback/live-playback-diagnostic.ts';
 import { AuthorizedRuntimeSourceContextProvider } from '../../playback/runtime-source-context-provider.ts';
 import { DirectStreamResolver } from '../../playback/direct-stream-resolver.ts';
 import { PlaybackError } from '../../playback/playback-errors.ts';
+import { publishPlaybackError } from '../../playback/playback-error-bus.ts';
 import { LIVE_FAVORITES_GROUP_ID, resolveLiveFavoriteCategory, favoriteChannelPage } from '../../playback/live-favorite-category.ts';
 import { addNativeLiveActionListener, setNativeLiveControls, type NativeLiveActionEvent, type NativeLiveContext } from '../../playback/native-android-player.bridge.ts';
 import {
@@ -119,7 +119,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
   const [nativeWindow, setNativeWindow] = useState<{ key: string; page: LiveChannelPage; failedOffset?: number } | null>(null);
   const [liveMessage, setLiveMessage] = useState('');
   const [liveDiagnostic, setLiveDiagnostic] = useState<string | null>(null);
-  const [liveDiagnosticCopied, setLiveDiagnosticCopied] = useState(false);
+  const [, setLiveDiagnosticCopied] = useState(false);
   const consecutiveAutoSwitches = useRef(0);
   useEffect(() => {
     if (!liveMessage || !/^Sinal interrompido\b/i.test(liveMessage)) return;
@@ -952,7 +952,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
             setLiveDiagnosticCopied(false);
             setStreamError(isAccessDenied ? 'LIVE_PREVIEW_ACCESS_DENIED' : mapPreviewErrorCode(event.errorCode));
             // Encerramento completo (forceClose=true) remove o PlayerView nativo
-            // para evitar superfície preta órfã e exibir o erro + Copiar diagnóstico.
+            // para evitar superfície preta órfã e exibir o erro com envio seguro ao gestor.
             void cleanup(true, true).catch(() => {});
           }
         });
@@ -1794,25 +1794,28 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
                         <button
                           type="button"
                           className="focusable-item"
-                          data-live-diagnostic-copy
                           onClick={() => {
-                            void copyDiagnosticText(liveDiagnostic).then(ok => {
-                              if (ok) setLiveDiagnosticCopied(true);
+                            publishPlaybackError({
+                              rawCode: streamError || 'LIVE_PREVIEW_PLAYBACK_FAILED',
+                              errorCategory: 'MEDIA_ERROR',
+                              failureStage: 'LIVE_TV',
+                              screen: 'live',
+                              playerEngine: 'NATIVE_MEDIA3',
                             });
                           }}
                           style={{
                             marginTop: '0.5rem',
-                            backgroundColor: '#0f172a',
-                            color: '#cbd5e1',
-                            border: '1px solid #334155',
-                            padding: '0.35rem 0.85rem',
-                            borderRadius: '4px',
+                            backgroundColor: '#1e293b',
+                            color: '#f8fafc',
+                            border: 'none',
+                            padding: '0.42rem 0.9rem',
+                            borderRadius: '6px',
                             cursor: 'pointer',
-                            fontSize: '0.75rem',
+                            fontSize: '0.78rem',
                             fontWeight: 600,
                           }}
                         >
-                          {liveDiagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                          Enviar relato ao gestor
                         </button>
                       )}
                     </div>

@@ -1582,7 +1582,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
 
           <div className="manager-header-actions">
             {(!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || managerProfile.permissions.canViewDevicesInstallations) && (
-              <ManagerPlaybackErrors userId={managerProfile ? managerSession?.userId : undefined} />
+              <ManagerPlaybackErrors
+              userId={managerProfile?.role === 'MASTER' ? managerSession?.userId : undefined}
+              isMaster={managerProfile?.role === 'MASTER'}
+            />
             )}
             {(!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || managerProfile.permissions.canActivateDevices) && (
               <ManagerActivationRequests userId={managerProfile ? managerSession?.userId : undefined} onOpenClaim={claim => {
