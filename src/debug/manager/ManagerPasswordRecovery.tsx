@@ -9,6 +9,8 @@ export function ManagerPasswordRecovery({ client, recoveryLink, linkError }: { c
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(false);
@@ -71,7 +73,7 @@ export function ManagerPasswordRecovery({ client, recoveryLink, linkError }: { c
       else if (code === 'RECOVERY_PASSWORD_TOO_SHORT') setMessage('Use uma senha com pelo menos 12 caracteres.');
       else if (code === 'RECOVERY_SESSION_INVALID') { setUser(null); setMessage('O acesso expirou ou mudou. Solicite um novo link.'); }
       else setMessage('Não foi possível salvar a senha. Verifique os requisitos da senha e solicite um novo link se necessário.');
-    } finally { setPassword(''); setConfirmation(''); busyRef.current = false; setBusy(false); }
+    } finally { setPassword(''); setConfirmation(''); setShowPassword(false); setShowConfirmation(false); busyRef.current = false; setBusy(false); }
   }
 
   async function retrySignOut() {
@@ -93,9 +95,19 @@ export function ManagerPasswordRecovery({ client, recoveryLink, linkError }: { c
         <p>Defina a nova senha de <strong>{user.email}</strong>.</p>
         <form onSubmit={event => void save(event)}>
           <label htmlFor="recovery-password">Nova senha (pelo menos 12 caracteres)</label>
-          <input id="recovery-password" type="password" autoComplete="new-password" minLength={12} required disabled={busy} value={password} onChange={event => setPassword(event.target.value)} />
+          <div className="manager-recovery__pass">
+            <input id="recovery-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} required disabled={busy} value={password} onChange={event => setPassword(event.target.value)} />
+            <button type="button" className="manager-recovery__toggle" aria-pressed={showPassword} aria-label={showPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'} disabled={busy} onClick={() => setShowPassword(value => !value)}>
+              {showPassword ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </div>
           <label htmlFor="recovery-confirmation">Confirme a nova senha</label>
-          <input id="recovery-confirmation" type="password" autoComplete="new-password" minLength={12} required disabled={busy} value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+          <div className="manager-recovery__pass">
+            <input id="recovery-confirmation" type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" minLength={12} required disabled={busy} value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+            <button type="button" className="manager-recovery__toggle" aria-pressed={showConfirmation} aria-label={showConfirmation ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'} disabled={busy} onClick={() => setShowConfirmation(value => !value)}>
+              {showConfirmation ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </div>
           <button type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar nova senha'}</button>
         </form>
       </> : !saved && <form onSubmit={event => void request(event)}>
