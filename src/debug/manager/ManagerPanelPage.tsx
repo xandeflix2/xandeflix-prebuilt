@@ -74,7 +74,6 @@ import { ManagerDeviceRegistrationFields } from './ManagerDeviceRegistrationFiel
 import { managerActivationFailure } from './manager-activation-feedback.ts';
 import { AdminInstallationsView } from './AdminInstallationsView.tsx';
 import { AdminAuditView } from './AdminAuditView.tsx';
-import { AdminCustomerSourcesView } from './AdminCustomerSourcesView.tsx';
 import {
   getPublicDeviceActivationService,
   type PublicDeviceActivationSession,
@@ -181,6 +180,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [deviceSearchTerm, setDeviceSearchTerm] = useState('');
   const [deviceStatusFilter, setDeviceStatusFilter] = useState<'ALL' | 'AUTHORIZED' | 'PENDING_MANAGER_APPROVAL' | 'REVOKED'>('ALL');
   const [sourceSearchTerm, setSourceSearchTerm] = useState('');
+  const [sourceOriginFilter, setSourceOriginFilter] = useState<'ALL' | 'MANAGED' | 'SELF_SERVICE'>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE' | 'ORPHAN'>('ALL');
   const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
   const [showCreateSourceForm, setShowCreateSourceForm] = useState(false);
@@ -1447,38 +1447,93 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     }
   }
 
-  const managedSourceRows = managedSources.map((src) => {
-    const boundList = sourceBindings
-      .filter((binding) => binding.sourceId === src.sourceId)
-      .map((binding) => {
-        const device = devices.find((candidate) => candidate.deviceId === binding.deviceId);
-        return device ? { device, binding, customerName: customerNameByDeviceId.get(device.deviceId) || null } : undefined;
-      })
-      .filter((item): item is { device: DeviceEntity; binding: DeviceSourceBindingEntity; customerName: string | null } => Boolean(item));
-    const customerNames = Array.from(
-      new Set(boundList.map((item) => item.customerName).filter((name): name is string => Boolean(name))),
-    );
-    return { src, boundList, customerNames, isOrphan: boundList.length === 0 };
-  });
-  const activeSourcesCount = managedSourceRows.filter((row) => row.src.status === 'ACTIVE').length;
-  const inactiveSourcesCount = managedSourceRows.length - activeSourcesCount;
-  const orphanSourcesCount = managedSourceRows.filter((row) => row.isOrphan).length;
+  const selfServiceDeviceCountByCustomer = new Map<string, number>();
+  for (const lic of managerLicenses) {
+    if (lic.customerId && lic.mode === 'SELF_SERVICE') {
+      selfServiceDeviceCountByCustomer.set(
+        lic.customerId,
+        (selfServiceDeviceCountByCustomer.get(lic.customerId) || 0) + (lic.activeDeviceCount || lic.devices?.length || 0),
+      );
+    }
+  }
+
+  type UnifiedSourceRow =
+    | {
+        kind: 'MANAGED';
+        id: string;
+        src: RemoteManagedSourceMetadata;
+        boundList: Array<{ device: DeviceEntity; binding: DeviceSourceBindingEntity; customerName: string | null }>;
+        customerNames: string[];
+        isOrphan: boolean;
+      }
+    | {
+        kind: 'SELF_SERVICE';
+        id: string;
+        src: ManagerCustomerSourceListItem;
+        deviceCount: number | null;
+      };
+
+  const unifiedSourceRows: UnifiedSourceRow[] = [
+    ...managedSources.map((src) => {
+      const boundList = sourceBindings
+        .filter((binding) => binding.sourceId === src.sourceId)
+        .map((binding) => {
+          const device = devices.find((candidate) => candidate.deviceId === binding.deviceId);
+          return device ? { device, binding, customerName: customerNameByDeviceId.get(device.deviceId) || null } : undefined;
+        })
+        .filter((item): item is { device: DeviceEntity; binding: DeviceSourceBindingEntity; customerName: string | null } => Boolean(item));
+      const customerNames = Array.from(
+        new Set(boundList.map((item) => item.customerName).filter((name): name is string => Boolean(name))),
+      );
+      return {
+        kind: 'MANAGED' as const,
+        id: `managed:${src.id}`,
+        src,
+        boundList,
+        customerNames,
+        isOrphan: boundList.length === 0,
+      };
+    }),
+    ...customerSources.map((src) => ({
+      kind: 'SELF_SERVICE' as const,
+      id: `self:${src.sourceId}`,
+      src,
+      deviceCount: selfServiceDeviceCountByCustomer.has(src.customerId)
+        ? selfServiceDeviceCountByCustomer.get(src.customerId)!
+        : null,
+    })),
+  ];
+
+  const totalSourcesCount = unifiedSourceRows.length;
+  const activeSourcesCount = unifiedSourceRows.filter((row) => row.src.status === 'ACTIVE').length;
+  const inactiveSourcesCount = totalSourcesCount - activeSourcesCount;
+  const orphanSourcesCount = unifiedSourceRows.filter((row) => row.kind === 'MANAGED' && row.isOrphan).length;
   const normalizedSourceSearch = sourceSearchTerm.trim().toLowerCase();
-  const filteredManagedSourceRows = managedSourceRows.filter((row) => {
+  const filteredUnifiedSourceRows = unifiedSourceRows.filter((row) => {
+    if (sourceOriginFilter !== 'ALL' && row.kind !== sourceOriginFilter) return false;
     if (sourceFilter === 'ACTIVE' && row.src.status !== 'ACTIVE') return false;
     if (sourceFilter === 'INACTIVE' && row.src.status === 'ACTIVE') return false;
-    if (sourceFilter === 'ORPHAN' && !row.isOrphan) return false;
+    if (sourceFilter === 'ORPHAN' && (row.kind !== 'MANAGED' || !row.isOrphan)) return false;
     if (!normalizedSourceSearch) return true;
-    const haystack = [
-      row.src.name,
-      row.src.sourceType,
-      row.src.sourceId,
-      ...row.customerNames,
-      ...row.boundList.map((b) => `${b.device.displayCode} ${b.device.deviceLabel}`),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(normalizedSourceSearch);
+    const haystack =
+      row.kind === 'MANAGED'
+        ? [
+            row.src.name,
+            row.src.sourceType,
+            row.src.sourceId,
+            'gerenciada managed',
+            ...row.customerNames,
+            ...row.boundList.map((b) => `${b.device.displayCode} ${b.device.deviceLabel}`),
+          ]
+        : [
+            row.src.displayName,
+            row.src.sourceType,
+            row.src.sourceId,
+            row.src.customerNickname,
+            row.src.customerId,
+            'autoatendimento self-service',
+          ];
+    return haystack.join(' ').toLowerCase().includes(normalizedSourceSearch);
   });
 
   const allowedActivationSubs = managerSubsections(managerProfile, 'ATIVACAO');
@@ -2772,10 +2827,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.15rem', flexWrap: 'wrap', gap: '0.85rem' }}>
                 <div>
                   <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#f8fafc' }}>
-                    Fontes Gerenciadas ({filteredManagedSourceRows.length}{filteredManagedSourceRows.length !== managedSources.length ? ` de ${managedSources.length}` : ''})
+                    Fontes ({filteredUnifiedSourceRows.length}{filteredUnifiedSourceRows.length !== totalSourcesCount ? ` de ${totalSourcesCount}` : ''})
                   </h2>
                   <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                    Edições sobem a versão e atualizam todos os aparelhos vinculados automaticamente.
+                    Fontes gerenciadas (edição em lote com versionamento) e fontes de autoatendimento de clientes em uma única tabela.
                   </p>
                 </div>
 
@@ -2799,6 +2854,24 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
 
                   <select
                     className="focusable-item"
+                    value={sourceOriginFilter}
+                    onChange={(e) => setSourceOriginFilter(e.target.value as 'ALL' | 'MANAGED' | 'SELF_SERVICE')}
+                    style={{
+                      padding: '0.45rem 0.75rem',
+                      backgroundColor: '#151d30',
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      borderRadius: '4px',
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    <option value="ALL">Todas as origens ({totalSourcesCount})</option>
+                    <option value="MANAGED">Gerenciadas ({managedSources.length})</option>
+                    <option value="SELF_SERVICE">Autoatendimento ({customerSources.length})</option>
+                  </select>
+
+                  <select
+                    className="focusable-item"
                     value={sourceFilter}
                     onChange={(e) => setSourceFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE' | 'ORPHAN')}
                     style={{
@@ -2810,7 +2883,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                       fontSize: '0.85rem',
                     }}
                   >
-                    <option value="ALL">Todas ({managedSources.length})</option>
+                    <option value="ALL">Todos os status ({totalSourcesCount})</option>
                     <option value="ACTIVE">Ativas ({activeSourcesCount})</option>
                     <option value="INACTIVE">Inativas ({inactiveSourcesCount})</option>
                     <option value="ORPHAN">Sem aparelhos / Órfãs ({orphanSourcesCount})</option>
@@ -2959,8 +3032,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                 </div>
               )}
 
-              {/* Tabela Compacta de Fontes Gerenciadas */}
-              {filteredManagedSourceRows.length === 0 ? (
+              {/* Tabela Unificada de Fontes (Gerenciadas + Autoatendimento) */}
+              {filteredUnifiedSourceRows.length === 0 ? (
                 <div
                   style={{
                     padding: '2rem',
@@ -2971,8 +3044,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                     fontSize: '0.9rem',
                   }}
                 >
-                  {managedSources.length === 0
-                    ? 'Nenhuma fonte gerenciada cadastrada ainda. Clique em "+ Nova Fonte" para cadastrar.'
+                  {totalSourcesCount === 0
+                    ? 'Nenhuma fonte cadastrada ainda. Clique em "+ Nova Fonte" para cadastrar.'
                     : 'Nenhuma fonte encontrada com os filtros informados.'}
                 </div>
               ) : (
@@ -2981,6 +3054,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                     <thead>
                       <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
                         <th style={{ padding: '0.6rem 0.75rem' }}>Fonte</th>
+                        <th style={{ padding: '0.6rem 0.75rem' }}>Origem</th>
                         <th style={{ padding: '0.6rem 0.75rem' }}>Cliente(s)</th>
                         <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
                         <th style={{ padding: '0.6rem 0.75rem' }}>Aparelhos</th>
@@ -2989,7 +3063,87 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredManagedSourceRows.map(({ src, boundList, customerNames, isOrphan }) => {
+                      {filteredUnifiedSourceRows.map((row) => {
+                        if (row.kind === 'SELF_SERVICE') {
+                          const { src, deviceCount } = row;
+                          return (
+                            <tr key={row.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                              <td style={{ padding: '0.7rem 0.75rem' }} title={`ID: ${src.sourceId}`}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                  <strong style={{ color: '#f8fafc', fontWeight: 600 }}>{src.displayName}</strong>
+                                  <span style={{ fontSize: '0.7rem', padding: '0.12rem 0.45rem', borderRadius: '4px', backgroundColor: '#1e293b', color: '#7dd3fc', fontWeight: 700 }}>
+                                    {src.sourceType}
+                                  </span>
+                                  <span style={{ fontSize: '0.74rem', color: '#38bdf8', fontWeight: 600 }}>
+                                    v{src.version}
+                                  </span>
+                                </div>
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap' }}>
+                                <span style={{ fontSize: '0.7rem', padding: '0.16rem 0.5rem', borderRadius: '4px', backgroundColor: 'rgba(14, 165, 233, 0.16)', color: '#7dd3fc', fontWeight: 700 }}>
+                                  AUTOATENDIMENTO
+                                </span>
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', color: '#e2e8f0' }} title={`Cliente ID: ${src.customerId}`}>
+                                {src.customerNickname}
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap' }}>
+                                <span
+                                  style={{
+                                    fontSize: '0.72rem',
+                                    padding: '0.18rem 0.5rem',
+                                    borderRadius: '4px',
+                                    backgroundColor: src.status === 'ACTIVE' ? '#064e3b' : '#7f1d1d',
+                                    color: src.status === 'ACTIVE' ? '#34d399' : '#f87171',
+                                    border: `1px solid ${src.status === 'ACTIVE' ? '#10b981' : '#ef4444'}`,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {src.status}
+                                </span>
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: '#94a3b8' }}>
+                                {typeof deviceCount === 'number'
+                                  ? `${deviceCount} ${deviceCount === 1 ? 'aparelho' : 'aparelhos'}`
+                                  : 'Conta do cliente'}
+                              </td>
+                              <td
+                                style={{ padding: '0.7rem 0.75rem', color: '#94a3b8', fontSize: '0.78rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                                title={`Cadastrada em: ${new Date(src.createdAt).toLocaleString('pt-BR')}`}
+                              >
+                                {new Date(src.createdAt).toLocaleDateString('pt-BR')}
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                {canOpenLicensesFromCustomers ? (
+                                  <div className="mgr-cust-actions">
+                                    <button
+                                      type="button"
+                                      className="focusable-item mgr-cust-icon-btn mgr-cust-icon-btn--inspect"
+                                      title={`Abrir licenças de ${src.customerNickname}`}
+                                      aria-label={`Abrir licenças de ${src.customerNickname}`}
+                                      onClick={() => {
+                                        setLicenseSearchSeed((prev) => ({
+                                          query: src.customerNickname || src.customerId,
+                                          rev: (prev?.rev || 0) + 1,
+                                        }));
+                                        setActiveTab('CLIENTES');
+                                        setCustomersSubTab('LICENCAS');
+                                      }}
+                                    >
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" />
+                                      </svg>
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span style={{ fontSize: '0.74rem', color: '#64748b' }}>Somente leitura</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        const { src, boundList, customerNames, isOrphan } = row;
                         const isEditingThis = editingSourceId === src.sourceId;
                         const isExpandedThis = expandedSourceId === src.sourceId;
                         const isSavingThis = Boolean(sourceSaveLoading[src.sourceId]);
@@ -2999,7 +3153,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                         const extraCustomers = customerNames.length > 1 ? customerNames.length - 1 : 0;
 
                         return (
-                          <React.Fragment key={src.id}>
+                          <React.Fragment key={row.id}>
                             <tr style={{ borderBottom: showDrawer ? 'none' : '1px solid rgba(255,255,255,0.05)' }}>
                               <td style={{ padding: '0.7rem 0.75rem' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -3011,6 +3165,11 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                                     v{src.version || 1}
                                   </span>
                                 </div>
+                              </td>
+                              <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap' }}>
+                                <span style={{ fontSize: '0.7rem', padding: '0.16rem 0.5rem', borderRadius: '4px', backgroundColor: 'rgba(124, 58, 237, 0.2)', color: '#c4b5fd', fontWeight: 700 }}>
+                                  GERENCIADA
+                                </span>
                               </td>
                               <td style={{ padding: '0.7rem 0.75rem', color: primaryCustomer ? '#e2e8f0' : '#94a3b8' }} title={customerNames.length > 0 ? customerNames.join(', ') : undefined}>
                                 {primaryCustomer ? (
@@ -3110,7 +3269,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
 
                             {showDrawer && (
                               <tr className="source-detail-row" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                                <td colSpan={6} style={{ padding: '0.35rem 0.75rem 1rem' }}>
+                                <td colSpan={7} style={{ padding: '0.35rem 0.75rem 1rem' }}>
                                   <div style={{ backgroundColor: '#0c111e', padding: '1rem 1.15rem', borderRadius: '8px', border: `1px solid ${isEditingThis ? '#7c3aed' : 'rgba(56, 189, 248, 0.35)'}`, display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                                     {sourceCardFeedback && (
                                       <div
@@ -3359,9 +3518,6 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                 </div>
               )}
             </div>
-
-            {/* Fontes Self-Service de Clientes (C6) */}
-            <AdminCustomerSourcesView customerSources={customerSources} loading={dataLoading} />
           </>
         )}
 
