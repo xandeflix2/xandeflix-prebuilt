@@ -24,7 +24,7 @@ function test(name, fn) {
 }
 
 test('SQL migration defines additive columns, sweep function, MASTER RPC, reactivation grace window, and pg_cron schedule', () => {
-  const sql = read('supabase/migrations/20270101063500_c11_customer_inactivity_30d_auto_suspend.sql');
+  const sql = read('supabase/migrations/20270101094400_c11_customer_inactivity_30d_auto_suspend.sql');
   assert.match(sql, /ALTER TABLE public\.customer_accounts[\s\S]*inactivation_reason/i);
   assert.match(sql, /ALTER TABLE public\.customer_accounts[\s\S]*reactivated_at/i);
   assert.match(sql, /ALTER TABLE public\.licenses[\s\S]*pre_inactivation_status/i);

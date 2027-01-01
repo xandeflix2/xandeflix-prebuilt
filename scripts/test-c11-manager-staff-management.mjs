@@ -259,10 +259,16 @@ await test('REMOTE_AUTHORITY_PARSES_PROFILE_STAFF_AND_INVOKES_EDGE_FUNCTION', as
 });
 
 await test('MIGRATION_AND_EDGE_FUNCTION_SECURITY_INVARIANTS', () => {
-  const migration = fs.readFileSync(
-    path.resolve(ROOT, 'supabase/migrations/20270101042000_c11_manager_staff_granular_permissions.sql'),
-    'utf8',
-  );
+  const migration =
+    fs.readFileSync(
+      path.resolve(ROOT, 'supabase/migrations/20270101074050_c11_manager_staff_granular_permissions.sql'),
+      'utf8',
+    ) +
+    '\n' +
+    fs.readFileSync(
+      path.resolve(ROOT, 'supabase/migrations/20270101074202_c11_manager_staff_audit_history_fix.sql'),
+      'utf8',
+    );
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON TABLE private\.manager_admin_permissions FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /pg_advisory_xact_lock\(hashtextextended\('manager-staff-write', 0\)\)/);

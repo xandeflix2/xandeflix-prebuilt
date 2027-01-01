@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "installCommand": "npm ci",
-  "buildCommand": "npm run c11:new-device:lock && npx tsc --noEmit && npx vite build --config vite.manager.config.ts && npx vite build --config vite.app.config.ts && node scripts/build-public-site.mjs",
+  "buildCommand": "npm run site:build",
   "outputDirectory": "tmp/c154-web-production/site",
   "rewrites": [
     {
