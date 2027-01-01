@@ -342,10 +342,10 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                 <th style={{ padding: '0.6rem 0.75rem' }}>Apelido</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>ID do Cliente</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Licenças</th>
+                <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Licenças</th>
                 {isMaster && <th style={{ padding: '0.6rem 0.75rem' }}>Responsável</th>}
-                <th style={{ padding: '0.6rem 0.75rem' }}>Criado em</th>
-                <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
+                <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Criado em</th>
+                <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -368,118 +368,105 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: '0.75rem', fontFamily: 'monospace', color: '#38bdf8', fontSize: '0.78rem' }}>
+                    <td style={{ padding: '0.7rem 0.75rem', fontFamily: 'monospace', color: '#38bdf8', fontSize: '0.77rem', whiteSpace: 'nowrap' }}>
                       {c.customerId}
                     </td>
-                    <td style={{ padding: '0.75rem' }}>
+                    <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap' }}>
                       <span
                         style={{
                           backgroundColor: badge.bg,
                           color: badge.text,
                           border: `1px solid ${badge.border}`,
-                          padding: '0.2rem 0.6rem',
+                          padding: '0.18rem 0.55rem',
                           borderRadius: '4px',
-                          fontSize: '0.75rem',
+                          fontSize: '0.73rem',
                           fontWeight: 700,
                         }}
                       >
                         {c.status}
                       </span>
                     </td>
-                    <td style={{ padding: '0.75rem', color: '#cbd5e1' }}>
-                      {c.licensesCount} licença(s)
+                    <td style={{ padding: '0.7rem 0.75rem', color: '#cbd5e1', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                      {c.licensesCount} {c.licensesCount === 1 ? 'licença' : 'licenças'}
                     </td>
                     {isMaster && (
-                      <td style={{ padding: '0.75rem', color: '#cbd5e1', fontSize: '0.78rem' }}>
+                      <td style={{ padding: '0.7rem 0.75rem', color: '#cbd5e1', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
                         {assignedAdmin ? (assignedAdmin.displayName || assignedAdmin.username) : 'MASTER'}
                       </td>
                     )}
-                    <td style={{ padding: '0.75rem', color: '#94a3b8', fontSize: '0.78rem' }}>
+                    <td style={{ padding: '0.7rem 0.75rem', color: '#94a3b8', fontSize: '0.78rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {c.createdAt ? new Date(c.createdAt).toLocaleDateString('pt-BR') : '—'}
                     </td>
-                    <td style={{ padding: '0.75rem', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <td style={{ padding: '0.7rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div className="mgr-cust-actions">
                         {!isSelfServiceOnly && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className={`focusable-item mgr-cust-icon-btn ${isExpanded ? 'mgr-cust-icon-btn--inspect-open' : 'mgr-cust-icon-btn--inspect'}`}
                             onClick={() => handleInspect(c.customerId)}
                             disabled={sourceBusy || inspectLoading}
-                            style={{
-                              padding: '0.4rem 0.8rem',
-                              backgroundColor: isExpanded ? '#0369a1' : '#0284c7',
-                              color: '#ffffff',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                            }}
+                            title={isExpanded ? `Fechar detalhes de ${c.nickname}` : `Inspecionar ${c.nickname}`}
+                            aria-label={isExpanded ? `Fechar detalhes de ${c.nickname}` : `Inspecionar ${c.nickname}`}
+                            aria-expanded={isExpanded}
                           >
-                            {isExpanded ? 'Fechar detalhes' : 'Inspecionar'}
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              {isExpanded ? (
+                                <path d="M6 6l12 12M18 6L6 18" />
+                              ) : (
+                                <>
+                                  <circle cx="11" cy="11" r="7" />
+                                  <path d="M21 21l-4.35-4.35" />
+                                </>
+                              )}
+                            </svg>
                           </button>
                         )}
 
                         {!isSelfServiceOnly && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className="focusable-item mgr-cust-icon-btn mgr-cust-icon-btn--status"
                             onClick={() => handleOpenStatusModal(c)}
                             disabled={sourceBusy}
-                            style={{
-                              padding: '0.4rem 0.8rem',
-                              backgroundColor: '#334155',
-                              color: '#ffffff',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                            }}
+                            title={`Alterar status de ${c.nickname}`}
+                            aria-label={`Alterar status de ${c.nickname}`}
                           >
-                            Alterar Status
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+                            </svg>
                           </button>
                         )}
 
                         {isMaster && authority?.assignUser && activeAdmins.length > 0 && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className="focusable-item mgr-cust-icon-btn mgr-cust-icon-btn--assign"
                             onClick={() => openAssignModal(c.customerId, c.nickname)}
                             disabled={sourceBusy || actionBusy}
-                            style={{
-                              padding: '0.4rem 0.8rem',
-                              backgroundColor: '#6d28d9',
-                              color: '#ffffff',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                            }}
+                            title={`Atribuir ${c.nickname} a revendedor (ADMIN)`}
+                            aria-label={`Atribuir ${c.nickname} a revendedor (ADMIN)`}
                           >
-                            Atribuir ADMIN
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                              <circle cx="8.5" cy="7" r="4" />
+                              <path d="M17 11l2 2 4-4" />
+                            </svg>
                           </button>
                         )}
 
                         {authority?.allowAdditionalSignalDevice && eligibleSelfServiceLicenses.length > 0 && (
                           <button
                             type="button"
-                            className="focusable-item"
+                            className="focusable-item mgr-cust-icon-btn mgr-cust-icon-btn--extra"
                             onClick={() => openExtraDeviceModal(c.customerId, c.nickname, eligibleSelfServiceLicenses)}
                             disabled={sourceBusy || actionBusy}
-                            style={{
-                              padding: '0.4rem 0.8rem',
-                              backgroundColor: '#059669',
-                              color: '#ffffff',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                            }}
+                            title={`Liberar dispositivo adicional para ${c.nickname}`}
+                            aria-label={`Liberar dispositivo adicional para ${c.nickname}`}
                           >
-                            Dispositivo extra
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="2" y="4" width="20" height="13" rx="2" />
+                              <path d="M8 21h8M12 17v4M12 8v5M9.5 10.5h5" />
+                            </svg>
                           </button>
                         )}
                       </div>

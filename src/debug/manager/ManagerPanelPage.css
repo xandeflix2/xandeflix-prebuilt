@@ -390,6 +390,60 @@
   background: rgba(27, 39, 64, 0.55);
 }
 
+/* Compact solid borderless icon actions in Clientes */
+.manager-panel-page .mgr-cust-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+}
+
+.manager-panel-page .mgr-cust-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  color: #ffffff;
+  cursor: pointer;
+  flex: 0 0 34px;
+  transition: background-color var(--mgr-transition), opacity var(--mgr-transition);
+}
+
+.manager-panel-page .mgr-cust-icon-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.manager-panel-page .mgr-cust-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.manager-panel-page .mgr-cust-icon-btn--inspect { background: #0284c7; }
+.manager-panel-page .mgr-cust-icon-btn--inspect:hover:not(:disabled) { background: #0369a1; }
+
+.manager-panel-page .mgr-cust-icon-btn--inspect-open { background: #0369a1; }
+.manager-panel-page .mgr-cust-icon-btn--inspect-open:hover:not(:disabled) { background: #075985; }
+
+.manager-panel-page .mgr-cust-icon-btn--status { background: #334155; }
+.manager-panel-page .mgr-cust-icon-btn--status:hover:not(:disabled) { background: #475569; }
+
+.manager-panel-page .mgr-cust-icon-btn--assign { background: #6d28d9; }
+.manager-panel-page .mgr-cust-icon-btn--assign:hover:not(:disabled) { background: #5b21b6; }
+
+.manager-panel-page .mgr-cust-icon-btn--extra { background: #059669; }
+.manager-panel-page .mgr-cust-icon-btn--extra:hover:not(:disabled) { background: #047857; }
+
 /* Device link view */
 .manager-link-view {
   padding: 1.5rem;
@@ -605,6 +659,18 @@
 
   .manager-panel-page .manager-content button {
     min-height: 42px;
+  }
+
+  .manager-panel-page .mgr-cust-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-top: 0.35rem;
+  }
+
+  .manager-panel-page .mgr-cust-icon-btn {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
   }
 
   .manager-panel-page [role="dialog"] {
