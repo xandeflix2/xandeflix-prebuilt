@@ -46,6 +46,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CustomerStatus>('ALL');
+  const [inspectedCustomerId, setInspectedCustomerId] = useState<string | null>(null);
   const [inspectedCustomer, setInspectedCustomer] = useState<ManagerCustomerDetail | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
   const [modalCustomer, setModalCustomer] = useState<ManagerCustomerListItem | null>(null);
@@ -198,11 +199,25 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
 
   const handleInspect = async (customerId: string) => {
     if (sourceBusy) return;
+    if (inspectedCustomerId === customerId && !inspectLoading) {
+      setInspectedCustomerId(null);
+      setInspectedCustomer(null);
+      setSourceTarget(null);
+      return;
+    }
     setSourceTarget(null);
+    setInspectedCustomerId(customerId);
+    setInspectedCustomer(null);
     setInspectLoading(true);
     try {
       const detail = await onInspectCustomer(customerId);
-      setInspectedCustomer(detail);
+      if (detail) {
+        setInspectedCustomer(detail);
+      } else {
+        setInspectedCustomerId(null);
+      }
+    } catch {
+      setInspectedCustomerId(null);
     } finally {
       setInspectLoading(false);
     }
@@ -341,8 +356,10 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                 const eligibleSelfServiceLicenses =
                   consumerInfo?.licenses.filter((lic) => lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status)) || [];
                 const isSelfServiceOnly = Boolean((c as { selfServiceOnly?: boolean }).selfServiceOnly);
+                const isExpanded = inspectedCustomerId === c.customerId;
                 return (
-                  <tr key={c.customerId} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <React.Fragment key={c.customerId}>
+                  <tr style={{ borderBottom: isExpanded ? 'none' : '1px solid rgba(255,255,255,0.05)' }}>
                     <td style={{ padding: '0.75rem', fontWeight: 600, color: '#f8fafc' }}>
                       {c.nickname}
                       {consumerInfo?.kind === 'SELF_SERVICE' && (
@@ -390,7 +407,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                             disabled={sourceBusy || inspectLoading}
                             style={{
                               padding: '0.4rem 0.8rem',
-                              backgroundColor: '#0284c7',
+                              backgroundColor: isExpanded ? '#0369a1' : '#0284c7',
                               color: '#ffffff',
                               border: 'none',
                               borderRadius: '6px',
@@ -399,7 +416,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                               fontWeight: 600,
                             }}
                           >
-                            Inspecionar
+                            {isExpanded ? 'Fechar detalhes' : 'Inspecionar'}
                           </button>
                         )}
 
@@ -468,180 +485,183 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                       </div>
                     </td>
                   </tr>
+                  {isExpanded && (
+                    <tr className="customer-inspect-row" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                      <td colSpan={isMaster ? 7 : 6} style={{ padding: '0.35rem 0.75rem 1rem' }}>
+                        {inspectLoading ? (
+                          <div style={{ padding: '1rem', backgroundColor: '#151d30', borderRadius: '8px', textAlign: 'center', color: '#38bdf8' }}>
+                            Carregando detalhes do cliente...
+                          </div>
+                        ) : inspectedCustomer && inspectedCustomer.customer.customerId === c.customerId ? (
+                          <div style={{ padding: '1.25rem', backgroundColor: '#0c111e', borderRadius: '8px', border: '1px solid #38bdf8' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                              <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#38bdf8', fontWeight: 700 }}>
+                                Detalhes do Cliente: {inspectedCustomer.customer.nickname}
+                              </h3>
+                              <button
+                                type="button"
+                                className="focusable-item"
+                                disabled={sourceBusy}
+                                onClick={() => { setInspectedCustomerId(null); setInspectedCustomer(null); setSourceTarget(null); }}
+                                style={{ padding: '0.35rem 0.75rem', backgroundColor: '#334155', border: 'none', borderRadius: '6px', color: '#ffffff', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                              >
+                                Fechar
+                              </button>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.82rem' }}>
+                              <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
+                                <span style={{ color: '#94a3b8', display: 'block' }}>ID Canônico:</span>
+                                <code style={{ color: '#f8fafc' }}>{inspectedCustomer.customer.customerId}</code>
+                              </div>
+                              <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
+                                <span style={{ color: '#94a3b8', display: 'block' }}>Status:</span>
+                                <strong style={{ color: inspectedCustomer.customer.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>
+                                  {inspectedCustomer.customer.status}
+                                </strong>
+                              </div>
+                              <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
+                                <span style={{ color: '#94a3b8', display: 'block' }}>Trial Consumido:</span>
+                                <span style={{ color: '#cbd5e1' }}>
+                                  {inspectedCustomer.customer.trialUsedAt
+                                    ? new Date(inspectedCustomer.customer.trialUsedAt).toLocaleString('pt-BR')
+                                    : 'Não utilizado (Elegível)'}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Licenças Associadas */}
+                            <div style={{ marginBottom: '1rem' }}>
+                              <h4 style={{ fontSize: '0.9rem', color: '#cbd5e1', marginBottom: '0.5rem' }}>
+                                Licenças Associadas ({inspectedCustomer.licenses.length})
+                              </h4>
+                              {inspectedCustomer.licenses.length === 0 ? (
+                                <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>Nenhuma licença associada a este cliente.</p>
+                              ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                  {inspectedCustomer.licenses.map((lic) => (
+                                    <div key={lic.licenseId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', padding: '0.5rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', fontSize: '0.8rem' }}>
+                                      <div>
+                                        <code style={{ color: '#c084fc' }}>{lic.licenseId}</code>
+                                        <span style={{ marginLeft: '0.5rem', color: '#94a3b8' }}>[{lic.mode}]</span>
+                                        {lic.trialEligible && (
+                                          <span style={{ marginLeft: '0.5rem', color: '#fbbf24', fontSize: '0.75rem', fontWeight: 600 }}>Trial</span>
+                                        )}
+                                      </div>
+                                      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <span style={{ color: '#cbd5e1' }}>Dispositivos: {lic.activeDevicesCount} / {lic.maxDevices}</span>
+                                        <span style={{ fontWeight: 700, color: lic.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>{lic.status}</span>
+                                        {authority?.allowAdditionalSignalDevice && lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status) && (
+                                          <button
+                                            type="button"
+                                            className="focusable-item"
+                                            disabled={actionBusy}
+                                            onClick={() =>
+                                              openExtraDeviceModal(inspectedCustomer.customer.customerId, inspectedCustomer.customer.nickname, [
+                                                { licenseId: lic.licenseId, mode: lic.mode, status: lic.status, maxDevices: lic.maxDevices },
+                                              ])
+                                            }
+                                            style={{
+                                              padding: '0.32rem 0.7rem',
+                                              backgroundColor: '#059669',
+                                              color: '#ffffff',
+                                              border: 'none',
+                                              borderRadius: '6px',
+                                              cursor: 'pointer',
+                                              fontSize: '0.75rem',
+                                              fontWeight: 600,
+                                            }}
+                                          >
+                                            Liberar dispositivo adicional
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Dispositivos Vinculados */}
+                            <div style={{ marginBottom: '1rem' }}>
+                              <h4 style={{ fontSize: '0.9rem', color: '#cbd5e1', marginBottom: '0.5rem' }}>
+                                Dispositivos Vinculados ({inspectedCustomer.devices.length})
+                              </h4>
+                              {inspectedCustomer.devices.length === 0 ? (
+                                <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>Nenhum dispositivo ativo vinculado.</p>
+                              ) : (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                  {inspectedCustomer.devices.map((d) => (
+                                    <div key={d.deviceId} style={{ padding: '0.4rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', fontSize: '0.78rem' }}>
+                                      <strong style={{ color: '#38bdf8' }}>{d.displayCode}</strong>
+                                      <span style={{ marginLeft: '0.4rem', color: '#cbd5e1' }}>{d.deviceLabel} ({d.deviceType})</span>
+                                      <span style={{ marginLeft: '0.4rem', color: '#34d399' }}>● {d.status}</span>
+                                      {sourceAuthority && inspectedCustomer.customer.status === 'ACTIVE' && d.status === 'AUTHORIZED'
+                                        && inspectedCustomer.licenses.some(lic => lic.licenseId === d.licenseId && lic.mode === 'MANAGED' && lic.status === 'ACTIVE') && (
+                                        <button
+                                          type="button"
+                                          className="focusable-item btn-secondary"
+                                          disabled={sourceBusy || sourceTarget?.deviceId === d.deviceId}
+                                          style={{ marginLeft: '0.75rem' }}
+                                          onClick={() => setSourceTarget({
+                                            customerId: inspectedCustomer.customer.customerId,
+                                            nickname: inspectedCustomer.customer.nickname,
+                                            deviceId: d.deviceId, displayCode: d.displayCode, licenseId: d.licenseId,
+                                          })}
+                                        >Trocar fonte exclusiva</button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {sourceAuthority && sourceTarget && (
+                              <ExclusiveDeviceSourceForm
+                                key={`${sourceTarget.customerId}:${sourceTarget.deviceId}:${sourceTarget.licenseId}`}
+                                authority={sourceAuthority}
+                                target={sourceTarget}
+                                onBusyChange={setSourceBusy}
+                                onClose={() => setSourceTarget(null)}
+                                onApplied={() => onDeviceSourceApplied?.()}
+                              />
+                            )}
+
+                            {/* Fontes de Autoatendimento do Cliente */}
+                            <div>
+                              <h4 style={{ fontSize: '0.9rem', color: '#cbd5e1', marginBottom: '0.5rem' }}>
+                                Fontes de Autoatendimento do Cliente ({inspectedCustomer.sources.length})
+                              </h4>
+                              {inspectedCustomer.sources.length === 0 ? (
+                                <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>Nenhuma fonte de autoatendimento cadastrada.</p>
+                              ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                  {inspectedCustomer.sources.map((src) => (
+                                    <div key={src.sourceId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.45rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', fontSize: '0.8rem' }}>
+                                      <div>
+                                        <strong style={{ color: '#f8fafc' }}>{src.displayName}</strong>
+                                        <span style={{ marginLeft: '0.5rem', color: '#94a3b8' }}>({src.sourceType} v{src.version})</span>
+                                        <code style={{ marginLeft: '0.5rem', color: '#38bdf8', fontSize: '0.75rem' }}>{src.sourceId}</code>
+                                      </div>
+                                      <div>
+                                        <span style={{ color: src.status === 'ACTIVE' ? '#34d399' : '#f87171', fontWeight: 600 }}>{src.status}</span>
+                                        <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: '#a8b7ce' }}>Credencial cifrada</span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 );
               })}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {/* Modal / Painel de Inspeção de Detalhes do Cliente */}
-      {inspectLoading && (
-        <div style={{ marginTop: '1.5rem', padding: '1rem', backgroundColor: '#151d30', borderRadius: '6px', textAlign: 'center', color: '#38bdf8' }}>
-          Carregando detalhes do cliente...
-        </div>
-      )}
-
-      {inspectedCustomer && !inspectLoading && (
-        <div style={{ marginTop: '1.5rem', padding: '1.25rem', backgroundColor: '#0c111e', borderRadius: '8px', border: '1px solid #38bdf8' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#38bdf8', fontWeight: 700 }}>
-              Detalhes do Cliente: {inspectedCustomer.customer.nickname}
-            </h3>
-            <button
-              type="button"
-              className="focusable-item"
-              disabled={sourceBusy}
-              onClick={() => { setInspectedCustomer(null); setSourceTarget(null); }}
-              style={{ background: 'none', border: 'none', color: '#a8b7ce', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}
-            >
-              Fechar
-            </button>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.82rem' }}>
-            <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
-              <span style={{ color: '#94a3b8', display: 'block' }}>ID Canônico:</span>
-              <code style={{ color: '#f8fafc' }}>{inspectedCustomer.customer.customerId}</code>
-            </div>
-            <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
-              <span style={{ color: '#94a3b8', display: 'block' }}>Status:</span>
-              <strong style={{ color: inspectedCustomer.customer.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>
-                {inspectedCustomer.customer.status}
-              </strong>
-            </div>
-            <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
-              <span style={{ color: '#94a3b8', display: 'block' }}>Trial Consumido:</span>
-              <span style={{ color: '#cbd5e1' }}>
-                {inspectedCustomer.customer.trialUsedAt
-                  ? new Date(inspectedCustomer.customer.trialUsedAt).toLocaleString('pt-BR')
-                  : 'Não utilizado (Elegível)'}
-              </span>
-            </div>
-          </div>
-
-          {/* Licenças Associadas */}
-          <div style={{ marginBottom: '1rem' }}>
-            <h4 style={{ fontSize: '0.9rem', color: '#cbd5e1', marginBottom: '0.5rem' }}>
-              Licenças Associadas ({inspectedCustomer.licenses.length})
-            </h4>
-            {inspectedCustomer.licenses.length === 0 ? (
-              <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>Nenhuma licença associada a este cliente.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {inspectedCustomer.licenses.map((lic) => (
-                  <div key={lic.licenseId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', fontSize: '0.8rem' }}>
-                    <div>
-                      <code style={{ color: '#c084fc' }}>{lic.licenseId}</code>
-                      <span style={{ marginLeft: '0.5rem', color: '#94a3b8' }}>[{lic.mode}]</span>
-                      {lic.trialEligible && (
-                        <span style={{ marginLeft: '0.5rem', color: '#fbbf24', fontSize: '0.75rem', fontWeight: 600 }}>Trial</span>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span style={{ color: '#cbd5e1' }}>Dispositivos: {lic.activeDevicesCount} / {lic.maxDevices}</span>
-                      <span style={{ fontWeight: 700, color: lic.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>{lic.status}</span>
-                      {authority?.allowAdditionalSignalDevice && lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status) && (
-                        <button
-                          type="button"
-                          className="focusable-item"
-                          disabled={actionBusy}
-                          onClick={() =>
-                            openExtraDeviceModal(inspectedCustomer.customer.customerId, inspectedCustomer.customer.nickname, [
-                              { licenseId: lic.licenseId, mode: lic.mode, status: lic.status, maxDevices: lic.maxDevices },
-                            ])
-                          }
-                          style={{
-                            padding: '0.32rem 0.7rem',
-                            backgroundColor: '#059669',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                          }}
-                        >
-                          Liberar dispositivo adicional
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Dispositivos Vinculados */}
-          <div style={{ marginBottom: '1rem' }}>
-            <h4 style={{ fontSize: '0.9rem', color: '#cbd5e1', marginBottom: '0.5rem' }}>
-              Dispositivos Vinculados ({inspectedCustomer.devices.length})
-            </h4>
-            {inspectedCustomer.devices.length === 0 ? (
-              <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>Nenhum dispositivo ativo vinculado.</p>
-            ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                {inspectedCustomer.devices.map((d) => (
-                  <div key={d.deviceId} style={{ padding: '0.4rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', fontSize: '0.78rem' }}>
-                    <strong style={{ color: '#38bdf8' }}>{d.displayCode}</strong>
-                    <span style={{ marginLeft: '0.4rem', color: '#cbd5e1' }}>{d.deviceLabel} ({d.deviceType})</span>
-                    <span style={{ marginLeft: '0.4rem', color: '#34d399' }}>● {d.status}</span>
-                    {sourceAuthority && inspectedCustomer.customer.status === 'ACTIVE' && d.status === 'AUTHORIZED'
-                      && inspectedCustomer.licenses.some(lic => lic.licenseId === d.licenseId && lic.mode === 'MANAGED' && lic.status === 'ACTIVE') && (
-                      <button
-                        type="button"
-                        className="focusable-item btn-secondary"
-                        disabled={sourceBusy || sourceTarget?.deviceId === d.deviceId}
-                        style={{ marginLeft: '0.75rem' }}
-                        onClick={() => setSourceTarget({
-                          customerId: inspectedCustomer.customer.customerId,
-                          nickname: inspectedCustomer.customer.nickname,
-                          deviceId: d.deviceId, displayCode: d.displayCode, licenseId: d.licenseId,
-                        })}
-                      >Trocar fonte exclusiva</button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {sourceAuthority && sourceTarget && (
-            <ExclusiveDeviceSourceForm
-              key={`${sourceTarget.customerId}:${sourceTarget.deviceId}:${sourceTarget.licenseId}`}
-              authority={sourceAuthority}
-              target={sourceTarget}
-              onBusyChange={setSourceBusy}
-              onClose={() => setSourceTarget(null)}
-              onApplied={() => onDeviceSourceApplied?.()}
-            />
-          )}
-
-          {/* Fontes de Autoatendimento do Cliente */}
-          <div>
-            <h4 style={{ fontSize: '0.9rem', color: '#cbd5e1', marginBottom: '0.5rem' }}>
-              Fontes de Autoatendimento do Cliente ({inspectedCustomer.sources.length})
-            </h4>
-            {inspectedCustomer.sources.length === 0 ? (
-              <p style={{ color: '#64748b', fontSize: '0.8rem', margin: 0 }}>Nenhuma fonte de autoatendimento cadastrada.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {inspectedCustomer.sources.map((src) => (
-                  <div key={src.sourceId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.45rem 0.75rem', backgroundColor: '#151d30', borderRadius: '4px', fontSize: '0.8rem' }}>
-                    <div>
-                      <strong style={{ color: '#f8fafc' }}>{src.displayName}</strong>
-                      <span style={{ marginLeft: '0.5rem', color: '#94a3b8' }}>({src.sourceType} v{src.version})</span>
-                      <code style={{ marginLeft: '0.5rem', color: '#38bdf8', fontSize: '0.75rem' }}>{src.sourceId}</code>
-                    </div>
-                    <div>
-                      <span style={{ color: src.status === 'ACTIVE' ? '#34d399' : '#f87171', fontWeight: 600 }}>{src.status}</span>
-                      <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: '#a8b7ce' }}>Credencial cifrada</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       )}
 
