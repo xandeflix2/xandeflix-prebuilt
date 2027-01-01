@@ -8,9 +8,15 @@
  * - ZERO segredos: senhas, hashes internos ou tokens nunca são renderizados.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ExclusiveDeviceSourceForm } from './ExclusiveDeviceSourceForm.tsx';
 import type { ExclusiveSourceAuthority, ExclusiveSourceTarget } from './exclusive-device-source.ts';
+import {
+  sanitizeManagerErrorMessage,
+  type ManagerConsumer,
+  type ManagerStaff,
+  type RemoteManagerControlPlaneAuthority,
+} from '../../control-plane/client/manager-remote-control-plane-authority.ts';
 import type {
   CustomerStatus,
   ManagerCustomerDetail,
@@ -19,6 +25,8 @@ import type {
 
 interface AdminCustomersViewProps {
   customers: ManagerCustomerListItem[];
+  authority?: RemoteManagerControlPlaneAuthority;
+  isMaster?: boolean;
   onInspectCustomer: (customerId: string) => Promise<ManagerCustomerDetail | null>;
   onUpdateCustomerStatus: (customerId: string, status: CustomerStatus, reason?: string) => Promise<boolean>;
   loading?: boolean;
@@ -28,6 +36,8 @@ interface AdminCustomersViewProps {
 
 export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
   customers,
+  authority,
+  isMaster = false,
   onInspectCustomer,
   onUpdateCustomerStatus,
   loading,
@@ -45,13 +55,146 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
   const [sourceTarget, setSourceTarget] = useState<ExclusiveSourceTarget | null>(null);
   const [sourceBusy, setSourceBusy] = useState(false);
 
-  const filtered = customers.filter((c) => {
+  // Consolidated consumer ownership & self-service extra-device state (formerly in Usuários USER)
+  const [consumers, setConsumers] = useState<ManagerConsumer[]>([]);
+  const [staffList, setStaffList] = useState<ManagerStaff[]>([]);
+  const [directoryRev, setDirectoryRev] = useState(0);
+  const [assignModalCustomer, setAssignModalCustomer] = useState<{ customerId: string; nickname: string; currentAdminId: string | null } | null>(null);
+  const [selectedAdminId, setSelectedAdminId] = useState('');
+  const [extraDeviceModal, setExtraDeviceModal] = useState<{
+    customerId: string;
+    nickname: string;
+    licenses: Array<{ licenseId: string; mode: string; status: string; maxDevices: number }>;
+  } | null>(null);
+  const [extraLicenseId, setExtraLicenseId] = useState('');
+  const [extraDisplayCode, setExtraDisplayCode] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!authority) {
+      setConsumers([]);
+      setStaffList([]);
+      return;
+    }
+    void Promise.all([
+      authority.listUsers ? authority.listUsers().catch(() => [] as ManagerConsumer[]) : Promise.resolve([] as ManagerConsumer[]),
+      isMaster && authority.listStaff ? authority.listStaff().catch(() => [] as ManagerStaff[]) : Promise.resolve([] as ManagerStaff[]),
+    ]).then(([nextConsumers, nextStaff]) => {
+      if (!active) return;
+      setConsumers(nextConsumers);
+      setStaffList(nextStaff);
+    });
+    return () => { active = false; };
+  }, [authority, isMaster, customers.length, directoryRev]);
+
+  const consumerById = useMemo(() => {
+    const map = new Map<string, ManagerConsumer>();
+    for (const c of consumers) map.set(c.userId, c);
+    return map;
+  }, [consumers]);
+
+  const staffById = useMemo(() => {
+    const map = new Map<string, ManagerStaff>();
+    for (const s of staffList) map.set(s.userId, s);
+    return map;
+  }, [staffList]);
+
+  const activeAdmins = useMemo(
+    () => staffList.filter((s) => s.role === 'ADMIN' && s.status === 'ACTIVE'),
+    [staffList],
+  );
+
+  // Merge any SELF_SERVICE-only profiles from listUsers() that aren't in customer_accounts
+  const mergedCustomers = useMemo(() => {
+    const seen = new Set(customers.map((c) => c.customerId));
+    const extras: Array<ManagerCustomerListItem & { selfServiceOnly?: boolean }> = [];
+    for (const u of consumers) {
+      if (seen.has(u.userId)) continue;
+      extras.push({
+        customerId: u.userId,
+        nickname: u.name,
+        status: (u.status === 'SUSPENDED' || u.status === 'BLOCKED' ? u.status : 'ACTIVE') as CustomerStatus,
+        licensesCount: u.licenses.length,
+        createdAt: '',
+        updatedAt: '',
+        selfServiceOnly: true,
+      });
+    }
+    return [...customers, ...extras];
+  }, [customers, consumers]);
+
+  const filtered = mergedCustomers.filter((c) => {
     const matchesSearch =
       c.nickname.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.customerId.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  const openAssignModal = (customerId: string, nickname: string) => {
+    const currentAdminId = consumerById.get(customerId)?.adminId ?? null;
+    setAssignModalCustomer({ customerId, nickname, currentAdminId });
+    setSelectedAdminId(currentAdminId && activeAdmins.some((a) => a.userId === currentAdminId) ? currentAdminId : (activeAdmins[0]?.userId || ''));
+    setActionFeedback(null);
+  };
+
+  const handleConfirmAssign = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!assignModalCustomer || !selectedAdminId || !authority?.assignUser || actionBusy) return;
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      await authority.assignUser(assignModalCustomer.customerId, selectedAdminId);
+      const targetAdmin = staffById.get(selectedAdminId);
+      setActionFeedback({
+        text: `Cliente ${assignModalCustomer.nickname} atribuído ao revendedor ${targetAdmin?.displayName || targetAdmin?.username || 'ADMIN'}.`,
+        tone: 'ok',
+      });
+      setAssignModalCustomer(null);
+      setDirectoryRev((n) => n + 1);
+      onDeviceSourceApplied?.();
+    } catch (error) {
+      setActionFeedback({ text: sanitizeManagerErrorMessage(error), tone: 'err' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const openExtraDeviceModal = (
+    customerId: string,
+    nickname: string,
+    eligibleLicenses: Array<{ licenseId: string; mode: string; status: string; maxDevices: number }>,
+  ) => {
+    setExtraDeviceModal({ customerId, nickname, licenses: eligibleLicenses });
+    setExtraLicenseId(eligibleLicenses[0]?.licenseId || '');
+    setExtraDisplayCode('');
+    setActionFeedback(null);
+  };
+
+  const handleConfirmExtraDevice = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const code = extraDisplayCode.trim().toUpperCase();
+    if (!extraDeviceModal || !extraLicenseId || !/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(code) || !authority?.allowAdditionalSignalDevice || actionBusy) return;
+    setActionBusy(true);
+    setActionFeedback(null);
+    try {
+      await authority.allowAdditionalSignalDevice(extraLicenseId, code);
+      setActionFeedback({
+        text: `Dispositivo adicional ${code} liberado para ${extraDeviceModal.nickname}. O usuário deve validar o código e a chave na página pública e informar sua fonte.`,
+        tone: 'ok',
+      });
+      setExtraDeviceModal(null);
+      setExtraDisplayCode('');
+      setDirectoryRev((n) => n + 1);
+      onDeviceSourceApplied?.();
+    } catch (error) {
+      setActionFeedback({ text: sanitizeManagerErrorMessage(error), tone: 'err' });
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const handleInspect = async (customerId: string) => {
     if (sourceBusy) return;
@@ -107,10 +250,10 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#f8fafc' }}>
-            Gestão de Clientes ({customers.length})
+            Gestão de Clientes ({mergedCustomers.length})
           </h2>
           <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-            Contas de clientes comerciais, status auditável e inspeção de relacionamentos de licença.
+            Contas gerenciadas e self-service, status auditável, atribuição a revendedores e liberação de dispositivos adicionais.
           </p>
         </div>
 
@@ -153,6 +296,22 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
         </div>
       </div>
 
+      {actionFeedback && (
+        <div
+          role="status"
+          style={{
+            marginBottom: '1rem',
+            padding: '0.7rem 0.9rem',
+            borderRadius: '8px',
+            fontSize: '0.84rem',
+            backgroundColor: actionFeedback.tone === 'ok' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)',
+            color: actionFeedback.tone === 'ok' ? '#a7f3d0' : '#fecaca',
+          }}
+        >
+          {actionFeedback.text}
+        </div>
+      )}
+
       {/* Lista de Clientes */}
       {loading ? (
         <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>Carregando clientes...</div>
@@ -169,6 +328,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                 <th style={{ padding: '0.6rem 0.75rem' }}>ID do Cliente</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Licenças</th>
+                {isMaster && <th style={{ padding: '0.6rem 0.75rem' }}>Responsável</th>}
                 <th style={{ padding: '0.6rem 0.75rem' }}>Criado em</th>
                 <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
               </tr>
@@ -176,10 +336,20 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
             <tbody>
               {filtered.map((c) => {
                 const badge = statusBadgeColor(c.status);
+                const consumerInfo = consumerById.get(c.customerId);
+                const assignedAdmin = consumerInfo?.adminId ? staffById.get(consumerInfo.adminId) : undefined;
+                const eligibleSelfServiceLicenses =
+                  consumerInfo?.licenses.filter((lic) => lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status)) || [];
+                const isSelfServiceOnly = Boolean((c as { selfServiceOnly?: boolean }).selfServiceOnly);
                 return (
                   <tr key={c.customerId} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                     <td style={{ padding: '0.75rem', fontWeight: 600, color: '#f8fafc' }}>
                       {c.nickname}
+                      {consumerInfo?.kind === 'SELF_SERVICE' && (
+                        <span style={{ marginLeft: '0.45rem', padding: '0.12rem 0.42rem', borderRadius: '4px', backgroundColor: 'rgba(14, 165, 233, 0.18)', color: '#7dd3fc', fontSize: '0.68rem', fontWeight: 700 }}>
+                          SELF-SERVICE
+                        </span>
+                      )}
                     </td>
                     <td style={{ padding: '0.75rem', fontFamily: 'monospace', color: '#38bdf8', fontSize: '0.78rem' }}>
                       {c.customerId}
@@ -202,48 +372,99 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                     <td style={{ padding: '0.75rem', color: '#cbd5e1' }}>
                       {c.licensesCount} licença(s)
                     </td>
+                    {isMaster && (
+                      <td style={{ padding: '0.75rem', color: '#cbd5e1', fontSize: '0.78rem' }}>
+                        {assignedAdmin ? (assignedAdmin.displayName || assignedAdmin.username) : 'MASTER'}
+                      </td>
+                    )}
                     <td style={{ padding: '0.75rem', color: '#94a3b8', fontSize: '0.78rem' }}>
-                      {new Date(c.createdAt).toLocaleDateString('pt-BR')}
+                      {c.createdAt ? new Date(c.createdAt).toLocaleDateString('pt-BR') : '—'}
                     </td>
                     <td style={{ padding: '0.75rem', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '0.4rem' }}>
-                        <button
-                          type="button"
-                          className="focusable-item"
-                          onClick={() => handleInspect(c.customerId)}
-                          disabled={sourceBusy || inspectLoading}
-                          style={{
-                            padding: '0.4rem 0.8rem',
-                            backgroundColor: '#0284c7',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontSize: '0.78rem',
-                            fontWeight: 600,
-                          }}
-                        >
-                          Inspecionar
-                        </button>
+                      <div style={{ display: 'inline-flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {!isSelfServiceOnly && (
+                          <button
+                            type="button"
+                            className="focusable-item"
+                            onClick={() => handleInspect(c.customerId)}
+                            disabled={sourceBusy || inspectLoading}
+                            style={{
+                              padding: '0.4rem 0.8rem',
+                              backgroundColor: '#0284c7',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Inspecionar
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          className="focusable-item"
-                          onClick={() => handleOpenStatusModal(c)}
-                          disabled={sourceBusy}
-                          style={{
-                            padding: '0.4rem 0.8rem',
-                            backgroundColor: '#334155',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontSize: '0.78rem',
-                            fontWeight: 600,
-                          }}
-                        >
-                          Alterar Status
-                        </button>
+                        {!isSelfServiceOnly && (
+                          <button
+                            type="button"
+                            className="focusable-item"
+                            onClick={() => handleOpenStatusModal(c)}
+                            disabled={sourceBusy}
+                            style={{
+                              padding: '0.4rem 0.8rem',
+                              backgroundColor: '#334155',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Alterar Status
+                          </button>
+                        )}
+
+                        {isMaster && authority?.assignUser && activeAdmins.length > 0 && (
+                          <button
+                            type="button"
+                            className="focusable-item"
+                            onClick={() => openAssignModal(c.customerId, c.nickname)}
+                            disabled={sourceBusy || actionBusy}
+                            style={{
+                              padding: '0.4rem 0.8rem',
+                              backgroundColor: '#6d28d9',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Atribuir ADMIN
+                          </button>
+                        )}
+
+                        {authority?.allowAdditionalSignalDevice && eligibleSelfServiceLicenses.length > 0 && (
+                          <button
+                            type="button"
+                            className="focusable-item"
+                            onClick={() => openExtraDeviceModal(c.customerId, c.nickname, eligibleSelfServiceLicenses)}
+                            disabled={sourceBusy || actionBusy}
+                            style={{
+                              padding: '0.4rem 0.8rem',
+                              backgroundColor: '#059669',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Dispositivo extra
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -317,9 +538,33 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                         <span style={{ marginLeft: '0.5rem', color: '#fbbf24', fontSize: '0.75rem', fontWeight: 600 }}>Trial</span>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
                       <span style={{ color: '#cbd5e1' }}>Dispositivos: {lic.activeDevicesCount} / {lic.maxDevices}</span>
                       <span style={{ fontWeight: 700, color: lic.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>{lic.status}</span>
+                      {authority?.allowAdditionalSignalDevice && lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status) && (
+                        <button
+                          type="button"
+                          className="focusable-item"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            openExtraDeviceModal(inspectedCustomer.customer.customerId, inspectedCustomer.customer.nickname, [
+                              { licenseId: lic.licenseId, mode: lic.mode, status: lic.status, maxDevices: lic.maxDevices },
+                            ])
+                          }
+                          style={{
+                            padding: '0.32rem 0.7rem',
+                            backgroundColor: '#059669',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                          }}
+                        >
+                          Liberar dispositivo adicional
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -488,7 +733,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                   backgroundColor: '#334155',
                   color: '#fff',
                   border: 'none',
-                  borderRadius: '4px',
+                  borderRadius: '6px',
                   cursor: 'pointer',
                   fontSize: '0.85rem',
                 }}
@@ -506,7 +751,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                   backgroundColor: targetStatus === 'BLOCKED' ? '#dc2626' : targetStatus === 'SUSPENDED' ? '#d97706' : '#16a34a',
                   color: '#fff',
                   border: 'none',
-                  borderRadius: '4px',
+                  borderRadius: '6px',
                   cursor: mutating ? 'wait' : 'pointer',
                   fontSize: '0.85rem',
                   fontWeight: 700,
@@ -516,6 +761,177 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal: Atribuir Cliente a Revendedor (ADMIN) — MASTER only */}
+      {assignModalCustomer && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(4, 7, 15, 0.78)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '1rem',
+          }}
+        >
+          <form
+            onSubmit={(e) => void handleConfirmAssign(e)}
+            style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '10px', border: '1px solid #7c3aed', maxWidth: '460px', width: '100%' }}
+          >
+            <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: '#f8fafc', fontWeight: 700 }}>
+              Atribuir Cliente ao Revendedor
+            </h3>
+            <p style={{ fontSize: '0.84rem', color: '#94a3b8', margin: '0 0 1rem 0' }}>
+              Cliente: <strong style={{ color: '#fff' }}>{assignModalCustomer.nickname}</strong> ({assignModalCustomer.customerId})
+            </p>
+            <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '1rem' }}>
+              Revendedor responsável (ADMIN ativo):
+              <select
+                className="focusable-item"
+                required
+                value={selectedAdminId}
+                disabled={actionBusy}
+                onChange={(e) => setSelectedAdminId(e.target.value)}
+                style={{
+                  marginTop: '0.4rem',
+                  width: '100%',
+                  padding: '0.55rem',
+                  backgroundColor: '#151d30',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: '6px',
+                  fontSize: '0.88rem',
+                }}
+              >
+                <option value="">Selecione o revendedor</option>
+                {activeAdmins.map((admin) => (
+                  <option key={admin.userId} value={admin.userId}>
+                    {admin.displayName ? `${admin.displayName} (${admin.username})` : admin.username}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem' }}>
+              <button
+                type="button"
+                className="focusable-item"
+                disabled={actionBusy}
+                onClick={() => setAssignModalCustomer(null)}
+                style={{ padding: '0.5rem 1rem', backgroundColor: '#334155', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="focusable-item"
+                disabled={actionBusy || !selectedAdminId}
+                style={{ padding: '0.5rem 1.15rem', backgroundColor: '#6d28d9', color: '#fff', border: 'none', borderRadius: '6px', cursor: actionBusy ? 'wait' : 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
+              >
+                {actionBusy ? 'Salvando...' : 'Confirmar atribuição'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Liberar Dispositivo Adicional (SELF_SERVICE) */}
+      {extraDeviceModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(4, 7, 15, 0.78)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '1rem',
+          }}
+        >
+          <form
+            onSubmit={(e) => void handleConfirmExtraDevice(e)}
+            style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '10px', border: '1px solid #059669', maxWidth: '480px', width: '100%' }}
+          >
+            <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: '#f8fafc', fontWeight: 700 }}>
+              Liberar Dispositivo Adicional (Self-Service)
+            </h3>
+            <p style={{ fontSize: '0.84rem', color: '#94a3b8', margin: '0 0 1rem 0' }}>
+              Cliente: <strong style={{ color: '#fff' }}>{extraDeviceModal.nickname}</strong>. Esta liberação permite adicionar o aparelho à mesma licença sem alterar o limite de reproduções simultâneas.
+            </p>
+            <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.85rem' }}>
+              Licença da fonte:
+              <select
+                className="focusable-item"
+                required
+                value={extraLicenseId}
+                disabled={actionBusy}
+                onChange={(e) => setExtraLicenseId(e.target.value)}
+                style={{
+                  marginTop: '0.4rem',
+                  width: '100%',
+                  padding: '0.55rem',
+                  backgroundColor: '#151d30',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: '6px',
+                  fontSize: '0.85rem',
+                }}
+              >
+                {extraDeviceModal.licenses.map((lic) => (
+                  <option key={lic.licenseId} value={lic.licenseId}>
+                    {lic.licenseId} · limite {lic.maxDevices}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '1rem' }}>
+              Código ID do novo dispositivo:
+              <input
+                type="text"
+                className="focusable-item"
+                required
+                autoComplete="off"
+                placeholder="XF-XXXX-XXXX"
+                value={extraDisplayCode}
+                disabled={actionBusy}
+                onChange={(e) => setExtraDisplayCode(e.target.value.trim().toUpperCase())}
+                style={{
+                  marginTop: '0.4rem',
+                  width: '100%',
+                  padding: '0.55rem',
+                  backgroundColor: '#151d30',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: '6px',
+                  fontSize: '0.88rem',
+                  fontFamily: 'monospace',
+                }}
+              />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem' }}>
+              <button
+                type="button"
+                className="focusable-item"
+                disabled={actionBusy}
+                onClick={() => setExtraDeviceModal(null)}
+                style={{ padding: '0.5rem 1rem', backgroundColor: '#334155', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="focusable-item"
+                disabled={actionBusy || !extraLicenseId || !/^XF-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(extraDisplayCode.trim().toUpperCase())}
+                style={{ padding: '0.5rem 1.15rem', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '6px', cursor: actionBusy ? 'wait' : 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
+              >
+                {actionBusy ? 'Liberando...' : 'Liberar dispositivo'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

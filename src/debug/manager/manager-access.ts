@@ -22,9 +22,9 @@ export const MANAGER_PERMISSION_DEFINITIONS: ReadonlyArray<ManagerPermissionDefi
   },
   {
     key: 'canManageCustomers',
-    label: 'Gerenciar clientes e usuários',
+    label: 'Gerenciar clientes',
     shortLabel: 'Clientes',
-    description: 'Visualizar clientes/usuários USER, alterar status e liberar dispositivo adicional.',
+    description: 'Visualizar clientes, alterar status e liberar dispositivo adicional em licenças self-service.',
   },
   {
     key: 'canManageLicenses',
@@ -139,7 +139,7 @@ export function normalizePermissionToggle(
   return next;
 }
 
-export type ManagerSection = 'ATIVACAO' | 'USUARIOS' | 'GESTORES' | 'CLIENTES' | 'LICENCAS' | 'INSTALACOES' | 'DISPOSITIVOS' | 'FONTES' | 'AUDITORIA' | 'SISTEMA' | 'ATUALIZACOES';
+export type ManagerSection = 'ATIVACAO' | 'GESTORES' | 'CLIENTES' | 'LICENCAS' | 'INSTALACOES' | 'DISPOSITIVOS' | 'FONTES' | 'AUDITORIA' | 'SISTEMA' | 'ATUALIZACOES';
 export const MANAGER_SECTIONS: ReadonlyArray<{
   id: ManagerSection;
   label: string;
@@ -147,7 +147,6 @@ export const MANAGER_SECTIONS: ReadonlyArray<{
   permission?: ManagerPermissionKey;
 }> = [
   { id: 'ATIVACAO', label: 'Ativar dispositivo', permission: 'canActivateDevices' },
-  { id: 'USUARIOS', label: 'Usuários USER', permission: 'canManageCustomers' },
   { id: 'GESTORES', label: 'Gestores', masterOnly: true },
   { id: 'CLIENTES', label: 'Clientes', permission: 'canManageCustomers' },
   { id: 'LICENCAS', label: 'Licenças', permission: 'canManageLicenses' },

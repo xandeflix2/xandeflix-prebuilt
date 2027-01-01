@@ -50,10 +50,11 @@ async function test(name, fn) {
   console.log(`PASS ${name}`);
 }
 
-await test('MASTER_SEES_ALL_11_SECTIONS_AND_PERMISSIONS', () => {
+await test('MASTER_SEES_ALL_10_SECTIONS_AND_PERMISSIONS', () => {
   const master = { userId: 'u-master', role: 'MASTER' };
   const sections = managerSections(master).map((s) => s.id);
-  assert.equal(sections.length, 11);
+  assert.equal(sections.length, 10);
+  assert.ok(!sections.includes('USUARIOS'));
   assert.ok(sections.includes('GESTORES'));
   assert.ok(sections.includes('ATUALIZACOES'));
   assert.ok(sections.includes('SISTEMA'));
@@ -65,7 +66,8 @@ await test('MASTER_SEES_ALL_11_SECTIONS_AND_PERMISSIONS', () => {
 await test('LEGACY_ADMIN_WITHOUT_PERMISSIONS_OBJECT_KEEPS_BACKWARD_COMPAT', () => {
   const legacyAdmin = { userId: 'u-admin', role: 'ADMIN' };
   const sections = managerSections(legacyAdmin).map((s) => s.id);
-  assert.equal(sections.length, 8);
+  assert.equal(sections.length, 7);
+  assert.ok(!sections.includes('USUARIOS'));
   assert.ok(!sections.includes('GESTORES'));
   assert.ok(!sections.includes('ATUALIZACOES'));
   assert.ok(!sections.includes('SISTEMA'));
@@ -76,7 +78,7 @@ await test('GRANULAR_ADMIN_SEES_ONLY_PERMITTED_SECTIONS', () => {
   assert.ok(activationPreset);
   const restricted = { userId: 'u-reseller', role: 'ADMIN', permissions: activationPreset.permissions };
   const sections = managerSections(restricted).map((s) => s.id);
-  assert.deepEqual(sections, ['ATIVACAO', 'USUARIOS', 'CLIENTES', 'INSTALACOES', 'DISPOSITIVOS']);
+  assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'INSTALACOES', 'DISPOSITIVOS']);
   assert.equal(hasManagerPermission(restricted, 'canManageLicenses'), false);
   assert.equal(hasManagerPermission(restricted, 'canSuspendRevokeLicenses'), false);
   assert.equal(hasManagerPermission(restricted, 'canManageSources'), false);

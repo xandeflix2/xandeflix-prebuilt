@@ -1555,8 +1555,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             </nav>
             <div className="manager-content">
         {activeTab === 'ATUALIZACOES' && managerProfile.role === 'MASTER' && <ManagerAppUpdates key={managerProfile.userId} />}
-        {managerRemote && (activeTab === 'USUARIOS' || (activeTab === 'GESTORES' && managerProfile.role === 'MASTER')) &&
-          <ManagerUsersView key={`${managerProfile.userId}:${managerProfile.role}:${activeTab}`} authority={managerRemote} profile={managerProfile} staffOnly={activeTab === 'GESTORES'} />}
+        {managerRemote && activeTab === 'GESTORES' && managerProfile.role === 'MASTER' &&
+          <ManagerUsersView key={`${managerProfile.userId}:${managerProfile.role}:GESTORES`} authority={managerRemote} profile={managerProfile} staffOnly={true} />}
         {managerRemote && activeTab === 'ATIVACAO' && activationSection === 'LINK' && <ManagerDeviceLinkView licenses={managerLicenses} authority={managerRemote} isMaster={managerProfile.role === 'MASTER'} onUpdated={refreshData} />}
         {managerSession && activeTab === 'ATIVACAO' && activationSection === 'ACTIVATE' && (
           <section
@@ -1936,6 +1936,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
         {activeTab === 'CLIENTES' && (
           <AdminCustomersView
             customers={customers}
+            authority={managerRemote ?? undefined}
+            isMaster={managerProfile?.role === 'MASTER'}
             loading={dataLoading}
             onInspectCustomer={handleInspectCustomer}
             onUpdateCustomerStatus={handleUpdateCustomerStatus}
