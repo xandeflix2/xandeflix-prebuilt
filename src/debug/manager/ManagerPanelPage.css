@@ -444,6 +444,36 @@
 .manager-panel-page .mgr-cust-icon-btn--extra { background: #059669; }
 .manager-panel-page .mgr-cust-icon-btn--extra:hover:not(:disabled) { background: #047857; }
 
+.manager-panel-page .mgr-cust-icon-btn--reactivate { background: #16a34a; }
+.manager-panel-page .mgr-cust-icon-btn--reactivate:hover:not(:disabled) { background: #15803d; }
+
+.manager-panel-page .mgr-sweep-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.42rem 0.85rem;
+  border: none;
+  border-radius: 7px;
+  background: #b45309;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--mgr-transition), opacity var(--mgr-transition);
+}
+
+.manager-panel-page .mgr-sweep-btn:hover:not(:disabled) {
+  background: #d97706;
+}
+
+.manager-panel-page .mgr-sweep-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 /* Device link view */
 .manager-link-view {
   padding: 1.5rem;

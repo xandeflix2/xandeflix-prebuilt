@@ -40,6 +40,39 @@ function licenseDeviceRows(license: ManagerLicenseListItem) {
     ...(children.get(device.deviceId) || []).map(child => ({ device: child, parent: device, children: [] as ManagerLicenseDetailDeviceItem[] }))]);
 }
 
+const LICENSE_INACTIVE_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+function isTimestampOlderThan30Days(iso?: string | null): boolean {
+  if (!iso) return false;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) && Date.now() - parsed >= LICENSE_INACTIVE_DAYS_MS;
+}
+
+function isLicenseInactiveOver30Days(license: ManagerLicenseListItem): boolean {
+  if (license.status === 'SUSPENDED' && license.inactivationReason === 'AUTO_INACTIVE_30D') return true;
+  if (license.customerInactivationReason === 'AUTO_INACTIVE_30D') return true;
+  if (typeof license.inactiveOver30Days === 'boolean') return license.inactiveOver30Days;
+  const latestDeviceMs = (license.devices || []).reduce((maxMs, dev) => {
+    const ms = dev.lastSeenAt ? Date.parse(dev.lastSeenAt) : Number.NaN;
+    return Number.isFinite(ms) && ms > maxMs ? ms : maxMs;
+  }, Number.NEGATIVE_INFINITY);
+  const custSeenMs = license.customerLastSeenAt ? Date.parse(license.customerLastSeenAt) : Number.NaN;
+  const createdMs = license.createdAt ? Date.parse(license.createdAt) : Number.NaN;
+  const baseMs = Number.isFinite(latestDeviceMs)
+    ? latestDeviceMs
+    : Number.isFinite(custSeenMs)
+      ? custSeenMs
+      : createdMs;
+  const reactMs = license.customerReactivatedAt ? Date.parse(license.customerReactivatedAt) : Number.NaN;
+  const effectiveMs =
+    Number.isFinite(baseMs) && Number.isFinite(reactMs)
+      ? Math.max(baseMs, reactMs)
+      : Number.isFinite(reactMs)
+        ? reactMs
+        : baseMs;
+  return Number.isFinite(effectiveMs) && Date.now() - effectiveMs >= LICENSE_INACTIVE_DAYS_MS;
+}
+
 interface AdminLicensesViewProps {
   authority?: RemoteManagerControlPlaneAuthority;
   isMaster?: boolean;
@@ -53,6 +86,7 @@ interface AdminLicensesViewProps {
   onSuspendLicense: (licenseId: string, reason?: string) => Promise<boolean>;
   onRevokeLicense: (licenseId: string, reason?: string) => Promise<boolean>;
   onActivateLicense?: (licenseId: string, reason: string, validUntil?: string | null) => Promise<boolean>;
+  onReactivateCustomer?: (customerId: string, reason?: string) => Promise<boolean>;
   loading?: boolean;
 }
 
@@ -64,12 +98,16 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
   onSuspendLicense,
   onRevokeLicense,
   onActivateLicense,
+  onReactivateCustomer,
   loading,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [editor, setEditor] = useState<{ license: ManagerLicenseListItem; mode: 'EDIT' | 'DELETE' } | null>(null);
   const [deviceDeletion, setDeviceDeletion] = useState<{ license: ManagerLicenseListItem; device: ManagerLicenseDetailDeviceItem } | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | LicenseStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'INACTIVE_30D' | LicenseStatus>('ALL');
+  const [reactivateModal, setReactivateModal] = useState<ManagerLicenseListItem | null>(null);
+  const [reactivateReason, setReactivateReason] = useState('Reativação manual após inatividade >30 dias');
+  const [reactivateBusy, setReactivateBusy] = useState(false);
   const [modeFilter, setModeFilter] = useState<'ALL' | LicenseMode>('ALL');
   const [showEmptyLicenses, setShowEmptyLicenses] = useState(false);
   const [expandedDevices, setExpandedDevices] = useState<Record<string, boolean>>({});
@@ -95,17 +133,39 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
   const [activationBusy, setActivationBusy] = useState(false);
 
   const emptyLicenseCount = licenses.filter(l => l.activeDeviceCount === 0 && l.devices?.length === 0).length;
+  const inactive30dCount = licenses.filter((l) => isLicenseInactiveOver30Days(l)).length;
   const filtered = licenses.filter((l) => {
-    if (!showEmptyLicenses && l.activeDeviceCount === 0 && l.devices?.length === 0) return false;
+    if (!showEmptyLicenses && statusFilter !== 'INACTIVE_30D' && l.activeDeviceCount === 0 && l.devices?.length === 0) return false;
     const matchesSearch =
       l.licenseId.toLowerCase().includes(searchTerm.toLowerCase()) ||
       l.devices?.some(d => `${d.displayCode} ${d.deviceLabel}`.toLowerCase().includes(searchTerm.toLowerCase())) ||
       (l.customerNickname && l.customerNickname.toLowerCase().includes(searchTerm.toLowerCase())) ||
       (l.customerId === null && 'legacy managed'.includes(searchTerm.toLowerCase()));
-    const matchesStatus = statusFilter === 'ALL' || l.status === statusFilter;
+    const matchesStatus =
+      statusFilter === 'ALL'
+        ? true
+        : statusFilter === 'INACTIVE_30D'
+          ? isLicenseInactiveOver30Days(l)
+          : l.status === statusFilter;
     const matchesMode = modeFilter === 'ALL' || l.mode === modeFilter;
     return matchesSearch && matchesStatus && matchesMode;
   });
+
+  const handleConfirmReactivateCustomer = async () => {
+    if (!reactivateModal?.customerId || !onReactivateCustomer || reactivateBusy) return;
+    setReactivateBusy(true);
+    try {
+      const ok = await onReactivateCustomer(
+        reactivateModal.customerId,
+        reactivateReason.trim() || 'Reativação manual após inatividade >30 dias',
+      );
+      if (ok) {
+        setReactivateModal(null);
+      }
+    } finally {
+      setReactivateBusy(false);
+    }
+  };
 
   const handleInspect = async (licenseId: string) => {
     setInspectLoading(true);
@@ -254,6 +314,7 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
             }}
           >
             <option value="ALL">Todos os Status</option>
+            <option value="INACTIVE_30D">Inativos (&gt;30d) ({inactive30dCount})</option>
             <option value="ACTIVE">ACTIVE</option>
             <option value="TRIAL">TRIAL</option>
             <option value="SUSPENDED">SUSPENDED</option>
@@ -357,25 +418,44 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
                       </div> : '—'}
                     </td>
                     <td data-label="Visto pela última vez" style={{ padding: '0.75rem' }}>
-                      {d ? d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString('pt-BR') : 'Não informado' : '—'}
+                      {(() => {
+                        const seenIso = d?.lastSeenAt || l.customerLastSeenAt || null;
+                        const staleRow = isLicenseInactiveOver30Days(l) || isTimestampOlderThan30Days(seenIso);
+                        return (
+                          <div style={{ color: staleRow ? '#fbbf24' : undefined, fontWeight: staleRow ? 600 : 400 }}>
+                            {seenIso ? new Date(seenIso).toLocaleString('pt-BR') : d ? 'Não informado' : 'Nunca conectou'}
+                            {staleRow && (
+                              <small style={{ display: 'block', color: '#f59e0b', fontSize: '0.7rem', fontWeight: 600 }}>
+                                {typeof l.inactiveDays === 'number' && l.inactiveDays >= 30 ? `Há ${l.inactiveDays}d` : '>30d inativo'}
+                              </small>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td data-label="Modo" style={{ padding: '0.75rem', color: '#94a3b8', fontSize: '0.78rem' }}>
                       {l.mode === 'SELF_SERVICE' ? <>SELF_<wbr />SERVICE</> : l.mode}
                     </td>
                     <td data-label="Status" style={{ padding: '0.75rem' }}>
-                      <span
-                        style={{
-                          backgroundColor: badge.bg,
-                          color: badge.text,
-                          border: `1px solid ${badge.border}`,
-                          padding: '0.2rem 0.55rem',
-                          borderRadius: '4px',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {l.status}
-                      </span>
+                      {(() => {
+                        const isAutoInactive = l.status === 'SUSPENDED' && l.inactivationReason === 'AUTO_INACTIVE_30D';
+                        return (
+                          <span
+                            title={isAutoInactive ? 'Suspensa automaticamente por inatividade superior a 30 dias. Reative manualmente para restaurar o acesso.' : undefined}
+                            style={{
+                              backgroundColor: badge.bg,
+                              color: isAutoInactive ? '#fde68a' : badge.text,
+                              border: `1px solid ${badge.border}`,
+                              padding: '0.2rem 0.55rem',
+                              borderRadius: '4px',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            {isAutoInactive ? 'INATIVO (>30d)' : l.status}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td data-label="Slots (Disp.)" style={{ padding: '0.75rem', color: '#cbd5e1' }}>
                       {index === 0 && <><strong>{l.activeDeviceCount}</strong> / {l.maxDevices}</>}
@@ -401,6 +481,21 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
                         </button>
+
+{canSuspendRevoke && onReactivateCustomer && l.status === 'SUSPENDED' && l.inactivationReason === 'AUTO_INACTIVE_30D' && l.customerId && (
+                          <button
+                            type="button"
+                            className="focusable-item mgr-act--activate"
+                            onClick={() => {
+                              setReactivateModal(l);
+                              setReactivateReason('Reativação manual após inatividade >30 dias');
+                            }}
+                            aria-label="Reativar cliente e licença"
+                            title="Reativar cliente e licença (inativo >30d)"
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+                          </button>
+                        )}
 
 {canSuspendRevoke && onActivateLicense && (l.status === 'TRIAL' || l.status === 'EXPIRED' || l.status === 'ACTIVE') && (
                           <button
@@ -634,6 +729,76 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
                 }}
               >
                 {actionBusy ? 'Processando...' : actionModal.action === 'REVOKE' ? 'Confirmar Revogação' : 'Confirmar Suspensão'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Reativação Pós-Inatividade (>30d) */}
+      {reactivateModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.82)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '1rem',
+          }}
+        >
+          <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', border: '1px solid #10b981', maxWidth: '460px', width: '100%' }}>
+            <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.15rem', color: '#34d399', fontWeight: 700 }}>
+              Reativar Cliente e Licença
+            </h3>
+            <p style={{ fontSize: '0.85rem', color: '#cbd5e1', margin: '0 0 1rem 0' }}>
+              Cliente: <strong style={{ color: '#fff' }}>{reactivateModal.customerNickname || reactivateModal.customerId}</strong>
+            </p>
+            <div style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(52, 211, 153, 0.38)', padding: '0.75rem 0.9rem', borderRadius: '8px', marginBottom: '1rem' }}>
+              <span style={{ fontSize: '0.8rem', color: '#d1fae5', display: 'block', lineHeight: 1.5 }}>
+                Esta ação reativa o cliente para <strong>ACTIVE</strong>, restaura automaticamente a licença suspensa por inatividade (&gt;30d) e concede uma nova janela de 30 dias.
+              </span>
+            </div>
+            <div style={{ marginBottom: '1.25rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.4rem' }}>
+                Motivo / Justificativa (Auditável):
+              </label>
+              <input
+                type="text"
+                className="focusable-item"
+                value={reactivateReason}
+                onChange={(e) => setReactivateReason(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.5rem',
+                  backgroundColor: '#151d30',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: '4px',
+                  fontSize: '0.85rem',
+                }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <button
+                type="button"
+                className="focusable-item"
+                disabled={reactivateBusy}
+                onClick={() => setReactivateModal(null)}
+                style={{ padding: '0.5rem 1rem', backgroundColor: '#334155', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem' }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="focusable-item"
+                disabled={reactivateBusy}
+                onClick={() => void handleConfirmReactivateCustomer()}
+                style={{ padding: '0.5rem 1.25rem', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '6px', cursor: reactivateBusy ? 'wait' : 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
+              >
+                {reactivateBusy ? 'Reativando...' : 'Confirmar Reativação'}
               </button>
             </div>
           </div>

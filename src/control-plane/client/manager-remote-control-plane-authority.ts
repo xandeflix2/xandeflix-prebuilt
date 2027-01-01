@@ -14,6 +14,7 @@ import type {
   CustomerStatus,
   DeviceEntity,
   DeviceSourceBindingEntity,
+  InactivitySweepResult,
   LicenseDeviceBindingEntity,
   LicenseEntity,
   ManagerAuditLogItem,
@@ -380,6 +381,7 @@ export interface RemoteManagerControlPlaneAuthority {
   activateLicenseManual?(licenseId: string, reason: string, validUntil?: string | null, idempotencyKey?: string | null): Promise<ManualActivateLicenseResult>;
   getCustomerDetail?(customerId: string): Promise<ManagerCustomerDetail>;
   updateCustomerStatus?(customerId: string, status: CustomerStatus, reason?: string): Promise<UpdateCustomerStatusResult>;
+  runInactivitySweep?(): Promise<InactivitySweepResult>;
   listCustomerSources?(): Promise<ManagerCustomerSourceListItem[]>;
   listAuditLogs?(limit?: number): Promise<ManagerAuditLogItem[]>;
   listDeviceActivationEvents?(limit?: number): Promise<ManagerDeviceActivationEvent[]>;
@@ -817,6 +819,12 @@ function normalizeCustomers(data: unknown): ManagerCustomerListItem[] {
       createdAt,
       updatedAt,
       licensesCount,
+      ...(entry.lastSeenAt === null || typeof entry.lastSeenAt === 'string' ? { lastSeenAt: entry.lastSeenAt } : {}),
+      ...(entry.inactivationReason === null || typeof entry.inactivationReason === 'string' ? { inactivationReason: entry.inactivationReason } : {}),
+      ...(entry.inactivatedAt === null || typeof entry.inactivatedAt === 'string' ? { inactivatedAt: entry.inactivatedAt } : {}),
+      ...(entry.reactivatedAt === null || typeof entry.reactivatedAt === 'string' ? { reactivatedAt: entry.reactivatedAt } : {}),
+      ...(typeof entry.inactiveDays === 'number' && Number.isFinite(entry.inactiveDays) ? { inactiveDays: entry.inactiveDays } : {}),
+      ...(typeof entry.inactiveOver30Days === 'boolean' ? { inactiveOver30Days: entry.inactiveOver30Days } : {}),
     });
   }
 
@@ -896,6 +904,14 @@ function normalizeLicenses(data: unknown): ManagerLicenseListItem[] {
       licenseId,
       customerId,
       customerNickname,
+      ...(entry.customerStatus === null || typeof entry.customerStatus === 'string' ? { customerStatus: entry.customerStatus } : {}),
+      ...(entry.customerInactivationReason === null || typeof entry.customerInactivationReason === 'string' ? { customerInactivationReason: entry.customerInactivationReason } : {}),
+      ...(entry.customerLastSeenAt === null || typeof entry.customerLastSeenAt === 'string' ? { customerLastSeenAt: entry.customerLastSeenAt } : {}),
+      ...(entry.customerReactivatedAt === null || typeof entry.customerReactivatedAt === 'string' ? { customerReactivatedAt: entry.customerReactivatedAt } : {}),
+      ...(entry.inactivationReason === null || typeof entry.inactivationReason === 'string' ? { inactivationReason: entry.inactivationReason } : {}),
+      ...(entry.inactivatedAt === null || typeof entry.inactivatedAt === 'string' ? { inactivatedAt: entry.inactivatedAt } : {}),
+      ...(typeof entry.inactiveDays === 'number' && Number.isFinite(entry.inactiveDays) ? { inactiveDays: entry.inactiveDays } : {}),
+      ...(typeof entry.inactiveOver30Days === 'boolean' ? { inactiveOver30Days: entry.inactiveOver30Days } : {}),
       mode,
       status,
       trialEligible,
@@ -1038,6 +1054,8 @@ function normalizeCustomerDetail(data: unknown): ManagerCustomerDetail {
         licenseId: typeof l.licenseId === 'string' ? l.licenseId : '',
         mode: l.mode === 'SELF_SERVICE' ? 'SELF_SERVICE' : 'MANAGED',
         status: typeof l.status === 'string' ? l.status as any : 'ACTIVE',
+        ...(l.inactivationReason === null || typeof l.inactivationReason === 'string' ? { inactivationReason: l.inactivationReason } : {}),
+        ...(l.inactivatedAt === null || typeof l.inactivatedAt === 'string' ? { inactivatedAt: l.inactivatedAt } : {}),
         trialEligible: l.trialEligible === true,
         trialStartedAt: typeof l.trialStartedAt === 'string' ? l.trialStartedAt : null,
         trialExpiresAt: typeof l.trialExpiresAt === 'string' ? l.trialExpiresAt : null,
@@ -1095,6 +1113,10 @@ function normalizeCustomerDetail(data: unknown): ManagerCustomerDetail {
       nickname,
       status,
       trialUsedAt,
+      ...(c.lastSeenAt === null || typeof c.lastSeenAt === 'string' ? { lastSeenAt: c.lastSeenAt } : {}),
+      ...(c.inactivationReason === null || typeof c.inactivationReason === 'string' ? { inactivationReason: c.inactivationReason } : {}),
+      ...(c.inactivatedAt === null || typeof c.inactivatedAt === 'string' ? { inactivatedAt: c.inactivatedAt } : {}),
+      ...(c.reactivatedAt === null || typeof c.reactivatedAt === 'string' ? { reactivatedAt: c.reactivatedAt } : {}),
       createdAt,
       updatedAt,
     },
@@ -2351,7 +2373,23 @@ export class SupabaseManagerRemoteControlPlaneAuthority implements RemoteManager
       customerId: typeof data.customerId === 'string' ? data.customerId : customerId,
       status: typeof data.status === 'string' ? data.status as CustomerStatus : status,
       previousStatus: typeof data.previousStatus === 'string' ? data.previousStatus as CustomerStatus : undefined,
+      restoredLicenses: typeof data.restoredLicenses === 'number' ? data.restoredLicenses : undefined,
       updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
+    };
+  }
+
+  async runInactivitySweep(): Promise<InactivitySweepResult> {
+    const data = await this.call('rpc_manager_run_inactivity_sweep', {});
+    if (!isRecord(data) || data.success !== true) {
+      throw new Error('REMOTE_MANAGER_MUTATION_FAILED');
+    }
+    return {
+      success: true,
+      inactivityDays: typeof data.inactivityDays === 'number' ? data.inactivityDays : 30,
+      suspendedCustomers: typeof data.suspendedCustomers === 'number' ? data.suspendedCustomers : 0,
+      suspendedLicenses: typeof data.suspendedLicenses === 'number' ? data.suspendedLicenses : 0,
+      closedSessions: typeof data.closedSessions === 'number' ? data.closedSessions : 0,
+      ranAt: typeof data.ranAt === 'string' ? data.ranAt : undefined,
     };
   }
 

@@ -650,7 +650,11 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     }
     try {
       const result = await managerRemote.updateCustomerStatus(customerId, status, reason);
-      showFeedback(`Status do cliente alterado para ${result.status} com sucesso.`, 'success');
+      const restoredNote =
+        result.restoredLicenses && result.restoredLicenses > 0
+          ? ` (${result.restoredLicenses} licença(s) restaurada(s))`
+          : '';
+      showFeedback(`Status do cliente alterado para ${result.status}${restoredNote} com sucesso.`, 'success');
       await refreshData();
       return true;
     } catch (error) {
@@ -1962,6 +1966,9 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             onSuspendLicense={handleSuspendLicense}
             onRevokeLicense={handleRevokeLicense}
             onActivateLicense={handleActivateLicense}
+            onReactivateCustomer={(customerId, reason) =>
+              handleUpdateCustomerStatus(customerId, 'ACTIVE', reason || 'Reativação manual após inatividade >30 dias')
+            }
           />
         )}
 

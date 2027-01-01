@@ -34,6 +34,33 @@ interface AdminCustomersViewProps {
   onDeviceSourceApplied?: () => void;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function computeCustomerInactiveDays(c: ManagerCustomerListItem): number | null {
+  if (typeof c.inactiveDays === 'number' && Number.isFinite(c.inactiveDays)) {
+    return c.inactiveDays;
+  }
+  const baseMs = c.lastSeenAt ? Date.parse(c.lastSeenAt) : c.createdAt ? Date.parse(c.createdAt) : Number.NaN;
+  const reactMs = c.reactivatedAt ? Date.parse(c.reactivatedAt) : Number.NaN;
+  const effectiveMs =
+    Number.isFinite(baseMs) && Number.isFinite(reactMs)
+      ? Math.max(baseMs, reactMs)
+      : Number.isFinite(reactMs)
+        ? reactMs
+        : Number.isFinite(baseMs)
+          ? baseMs
+          : Number.NaN;
+  if (!Number.isFinite(effectiveMs)) return null;
+  return Math.max(0, Math.floor((Date.now() - effectiveMs) / DAY_MS));
+}
+
+function isCustomerInactiveOver30Days(c: ManagerCustomerListItem): boolean {
+  if (c.status === 'SUSPENDED' && c.inactivationReason === 'AUTO_INACTIVE_30D') return true;
+  if (typeof c.inactiveOver30Days === 'boolean') return c.inactiveOver30Days;
+  const days = computeCustomerInactiveDays(c);
+  return typeof days === 'number' && days >= 30;
+}
+
 export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
   customers,
   authority,
@@ -45,7 +72,8 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
   onDeviceSourceApplied,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | CustomerStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'INACTIVE_30D' | CustomerStatus>('ALL');
+  const [sweepBusy, setSweepBusy] = useState(false);
   const [inspectedCustomerId, setInspectedCustomerId] = useState<string | null>(null);
   const [inspectedCustomer, setInspectedCustomer] = useState<ManagerCustomerDetail | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
@@ -126,13 +154,45 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
     return [...customers, ...extras];
   }, [customers, consumers]);
 
+  const inactive30dCount = useMemo(
+    () => mergedCustomers.filter((c) => isCustomerInactiveOver30Days(c)).length,
+    [mergedCustomers],
+  );
+
   const filtered = mergedCustomers.filter((c) => {
     const matchesSearch =
       c.nickname.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.customerId.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
+    const matchesStatus =
+      statusFilter === 'ALL'
+        ? true
+        : statusFilter === 'INACTIVE_30D'
+          ? isCustomerInactiveOver30Days(c)
+          : c.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  const handleRunInactivitySweep = async () => {
+    if (!authority?.runInactivitySweep || sweepBusy) return;
+    setSweepBusy(true);
+    setActionFeedback(null);
+    try {
+      const res = await authority.runInactivitySweep();
+      setActionFeedback({
+        text:
+          res.suspendedCustomers > 0
+            ? `Verificação concluída: ${res.suspendedCustomers} cliente(s) e ${res.suspendedLicenses} licença(s) inativados por mais de ${res.inactivityDays} dias sem acesso.`
+            : `Verificação concluída: nenhum cliente ativo com mais de ${res.inactivityDays} dias de inatividade.`,
+        tone: 'ok',
+      });
+      setDirectoryRev((n) => n + 1);
+      onDeviceSourceApplied?.();
+    } catch (error) {
+      setActionFeedback({ text: sanitizeManagerErrorMessage(error), tone: 'err' });
+    } finally {
+      setSweepBusy(false);
+    }
+  };
 
   const openAssignModal = (customerId: string, nickname: string) => {
     const currentAdminId = consumerById.get(customerId)?.adminId ?? null;
@@ -223,10 +283,14 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
     }
   };
 
-  const handleOpenStatusModal = (customer: ManagerCustomerListItem) => {
+  const handleOpenStatusModal = (
+    customer: ManagerCustomerListItem,
+    presetStatus?: CustomerStatus,
+    presetReason?: string,
+  ) => {
     setModalCustomer(customer);
-    setTargetStatus(customer.status);
-    setStatusReason('');
+    setTargetStatus(presetStatus ?? customer.status);
+    setStatusReason(presetReason ?? '');
   };
 
   const handleConfirmStatus = async () => {
@@ -304,10 +368,23 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
             }}
           >
             <option value="ALL">Todos os Status</option>
+            <option value="INACTIVE_30D">Inativos (&gt;30d) ({inactive30dCount})</option>
             <option value="ACTIVE">ACTIVE (Ativos)</option>
             <option value="SUSPENDED">SUSPENDED (Suspensos)</option>
             <option value="BLOCKED">BLOCKED (Bloqueados)</option>
           </select>
+
+          {isMaster && authority?.runInactivitySweep && (
+            <button
+              type="button"
+              className="focusable-item mgr-sweep-btn"
+              disabled={sweepBusy || loading}
+              onClick={() => void handleRunInactivitySweep()}
+              title="Verificar clientes ativos sem acesso há mais de 30 dias e suspender automaticamente"
+            >
+              {sweepBusy ? 'Verificando...' : 'Verificar inativos (>30d)'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -342,6 +419,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                 <th style={{ padding: '0.6rem 0.75rem' }}>Apelido</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>ID do Cliente</th>
                 <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+                <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Visto pela última vez</th>
                 <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Licenças</th>
                 {isMaster && <th style={{ padding: '0.6rem 0.75rem' }}>Responsável</th>}
                 <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Criado em</th>
@@ -357,6 +435,9 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                   consumerInfo?.licenses.filter((lic) => lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status)) || [];
                 const isSelfServiceOnly = Boolean((c as { selfServiceOnly?: boolean }).selfServiceOnly);
                 const isExpanded = inspectedCustomerId === c.customerId;
+                const isAutoInactive = c.status === 'SUSPENDED' && c.inactivationReason === 'AUTO_INACTIVE_30D';
+                const inactiveDays = computeCustomerInactiveDays(c);
+                const staleOver30d = isCustomerInactiveOver30Days(c);
                 return (
                   <React.Fragment key={c.customerId}>
                   <tr style={{ borderBottom: isExpanded ? 'none' : '1px solid rgba(255,255,255,0.05)' }}>
@@ -373,9 +454,10 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                     </td>
                     <td style={{ padding: '0.7rem 0.75rem', whiteSpace: 'nowrap' }}>
                       <span
+                        title={isAutoInactive ? 'Suspenso automaticamente por mais de 30 dias sem acesso. Reative manualmente para restaurar o acesso.' : undefined}
                         style={{
                           backgroundColor: badge.bg,
-                          color: badge.text,
+                          color: isAutoInactive ? '#fde68a' : badge.text,
                           border: `1px solid ${badge.border}`,
                           padding: '0.18rem 0.55rem',
                           borderRadius: '4px',
@@ -383,8 +465,18 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                           fontWeight: 700,
                         }}
                       >
-                        {c.status}
+                        {isAutoInactive ? 'INATIVO (>30d)' : c.status}
                       </span>
+                    </td>
+                    <td style={{ padding: '0.7rem 0.75rem', fontSize: '0.78rem', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                      <div style={{ color: staleOver30d ? '#fbbf24' : '#cbd5e1', fontWeight: staleOver30d ? 600 : 400 }}>
+                        {c.lastSeenAt ? new Date(c.lastSeenAt).toLocaleString('pt-BR') : 'Nunca conectou'}
+                      </div>
+                      {typeof inactiveDays === 'number' && inactiveDays >= 30 && (
+                        <small style={{ display: 'block', color: '#f59e0b', fontSize: '0.7rem' }}>
+                          Há {inactiveDays}d sem acesso
+                        </small>
+                      )}
                     </td>
                     <td style={{ padding: '0.7rem 0.75rem', color: '#cbd5e1', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                       {c.licensesCount} {c.licensesCount === 1 ? 'licença' : 'licenças'}
@@ -399,6 +491,20 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                     </td>
                     <td style={{ padding: '0.7rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div className="mgr-cust-actions">
+                        {isAutoInactive && !isSelfServiceOnly && (
+                          <button
+                            type="button"
+                            className="focusable-item mgr-cust-icon-btn mgr-cust-icon-btn--reactivate"
+                            onClick={() => handleOpenStatusModal(c, 'ACTIVE', 'Reativação manual após inatividade >30 dias')}
+                            disabled={sourceBusy}
+                            title={`Reativar ${c.nickname} e restaurar licença`}
+                            aria-label={`Reativar ${c.nickname} e restaurar licença`}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M20 6L9 17l-5-5" />
+                            </svg>
+                          </button>
+                        )}
                         {!isSelfServiceOnly && (
                           <button
                             type="button"
@@ -474,7 +580,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                   </tr>
                   {isExpanded && (
                     <tr className="customer-inspect-row" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                      <td colSpan={isMaster ? 7 : 6} style={{ padding: '0.35rem 0.75rem 1rem' }}>
+                      <td colSpan={isMaster ? 8 : 7} style={{ padding: '0.35rem 0.75rem 1rem' }}>
                         {inspectLoading ? (
                           <div style={{ padding: '1rem', backgroundColor: '#151d30', borderRadius: '8px', textAlign: 'center', color: '#38bdf8' }}>
                             Carregando detalhes do cliente...
@@ -506,6 +612,19 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                                 <strong style={{ color: inspectedCustomer.customer.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>
                                   {inspectedCustomer.customer.status}
                                 </strong>
+                              </div>
+                              <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
+                                <span style={{ color: '#94a3b8', display: 'block' }}>Visto pela última vez:</span>
+                                <span style={{ color: staleOver30d ? '#fbbf24' : '#cbd5e1', fontWeight: staleOver30d ? 600 : 400 }}>
+                                  {inspectedCustomer.customer.lastSeenAt
+                                    ? new Date(inspectedCustomer.customer.lastSeenAt).toLocaleString('pt-BR')
+                                    : 'Nunca conectou'}
+                                </span>
+                                {inspectedCustomer.customer.inactivationReason === 'AUTO_INACTIVE_30D' && inspectedCustomer.customer.inactivatedAt && (
+                                  <span style={{ display: 'block', marginTop: '0.2rem', color: '#f59e0b', fontSize: '0.74rem' }}>
+                                    Inativado automaticamente em {new Date(inspectedCustomer.customer.inactivatedAt).toLocaleString('pt-BR')}
+                                  </span>
+                                )}
                               </div>
                               <div style={{ backgroundColor: '#151d30', padding: '0.6rem', borderRadius: '4px' }}>
                                 <span style={{ color: '#94a3b8', display: 'block' }}>Trial Consumido:</span>
@@ -722,6 +841,14 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                 }}
               />
             </div>
+
+            {modalCustomer.inactivationReason === 'AUTO_INACTIVE_30D' && targetStatus === 'ACTIVE' && (
+              <div style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', padding: '0.75rem 0.9rem', borderRadius: '8px', marginBottom: '1rem', border: '1px solid rgba(52, 211, 153, 0.4)' }}>
+                <span style={{ fontSize: '0.78rem', color: '#d1fae5', display: 'block', lineHeight: 1.5 }}>
+                  <strong>Reativação pós-inatividade:</strong> As licenças suspensas automaticamente por mais de 30 dias sem acesso serão restauradas junto com o cliente, concedendo uma nova janela de 30 dias.
+                </span>
+              </div>
+            )}
 
             <div style={{ backgroundColor: 'rgba(124, 58, 237, 0.12)', padding: '0.75rem 0.9rem', borderRadius: '8px', marginBottom: '1.25rem', border: '1px solid rgba(167, 139, 250, 0.35)' }}>
               <span style={{ fontSize: '0.78rem', color: '#ddd6fe', display: 'block', lineHeight: 1.5 }}>
