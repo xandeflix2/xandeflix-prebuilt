@@ -29,6 +29,7 @@ interface AdminCustomersViewProps {
   isMaster?: boolean;
   onInspectCustomer: (customerId: string) => Promise<ManagerCustomerDetail | null>;
   onUpdateCustomerStatus: (customerId: string, status: CustomerStatus, reason?: string) => Promise<boolean>;
+  onOpenLicense?: (customerNickname: string, licenseId: string) => void;
   loading?: boolean;
   sourceAuthority?: ExclusiveSourceAuthority;
   onDeviceSourceApplied?: () => void;
@@ -67,6 +68,7 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
   isMaster = false,
   onInspectCustomer,
   onUpdateCustomerStatus,
+  onOpenLicense,
   loading,
   sourceAuthority,
   onDeviceSourceApplied,
@@ -657,6 +659,25 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                                       <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
                                         <span style={{ color: '#cbd5e1' }}>Dispositivos: {lic.activeDevicesCount} / {lic.maxDevices}</span>
                                         <span style={{ fontWeight: 700, color: lic.status === 'ACTIVE' ? '#34d399' : '#f87171' }}>{lic.status}</span>
+                                        {onOpenLicense && (
+                                          <button
+                                            type="button"
+                                            className="focusable-item"
+                                            onClick={() => onOpenLicense(inspectedCustomer.customer.nickname, lic.licenseId)}
+                                            style={{
+                                              padding: '0.32rem 0.7rem',
+                                              backgroundColor: '#5b21b6',
+                                              color: '#ffffff',
+                                              border: 'none',
+                                              borderRadius: '6px',
+                                              cursor: 'pointer',
+                                              fontSize: '0.75rem',
+                                              fontWeight: 600,
+                                            }}
+                                          >
+                                            Abrir em Licenças
+                                          </button>
+                                        )}
                                         {authority?.allowAdditionalSignalDevice && lic.mode === 'SELF_SERVICE' && ['ACTIVE', 'TRIAL'].includes(lic.status) && (
                                           <button
                                             type="button"

@@ -139,29 +139,88 @@ export function normalizePermissionToggle(
   return next;
 }
 
-export type ManagerSection = 'ATIVACAO' | 'GESTORES' | 'CLIENTES' | 'LICENCAS' | 'INSTALACOES' | 'DISPOSITIVOS' | 'FONTES' | 'AUDITORIA' | 'SISTEMA' | 'ATUALIZACOES';
-export const MANAGER_SECTIONS: ReadonlyArray<{
+export type ManagerSection = 'ATIVACAO' | 'CLIENTES' | 'DISPOSITIVOS' | 'AUDITORIA' | 'SISTEMA';
+
+export type ManagerActivationSubTab = 'ACTIVATE' | 'LINK' | 'REACTIVATIONS';
+export type ManagerCustomersSubTab = 'CONTAS' | 'LICENCAS';
+export type ManagerDevicesSubTab = 'APARELHOS' | 'INSTALACOES' | 'FONTES';
+export type ManagerAuditSubTab = 'COMERCIAL' | 'ATIVACOES';
+export type ManagerSystemSubTab = 'GESTORES' | 'ATUALIZACOES' | 'CONFIGURACOES';
+
+export interface ManagerSectionConfig {
   id: ManagerSection;
   label: string;
   masterOnly?: boolean;
   permission?: ManagerPermissionKey;
-}> = [
-  { id: 'ATIVACAO', label: 'Ativar dispositivo', permission: 'canActivateDevices' },
-  { id: 'GESTORES', label: 'Gestores', masterOnly: true },
-  { id: 'CLIENTES', label: 'Clientes', permission: 'canManageCustomers' },
-  { id: 'LICENCAS', label: 'Licenças', permission: 'canManageLicenses' },
-  { id: 'INSTALACOES', label: 'Instalações', permission: 'canViewDevicesInstallations' },
-  { id: 'DISPOSITIVOS', label: 'Dispositivos', permission: 'canViewDevicesInstallations' },
-  { id: 'FONTES', label: 'Fontes', permission: 'canManageSources' },
+  anyPermissions?: ReadonlyArray<ManagerPermissionKey>;
+}
+
+export interface ManagerSubsectionConfig<T extends string = string> {
+  id: T;
+  label: string;
+  masterOnly?: boolean;
+  permission?: ManagerPermissionKey;
+}
+
+export const MANAGER_SECTIONS: ReadonlyArray<ManagerSectionConfig> = [
+  { id: 'ATIVACAO', label: 'Ativação', permission: 'canActivateDevices' },
+  { id: 'CLIENTES', label: 'Clientes e Licenças', anyPermissions: ['canManageCustomers', 'canManageLicenses'] },
+  { id: 'DISPOSITIVOS', label: 'Dispositivos e Fontes', anyPermissions: ['canViewDevicesInstallations', 'canManageSources'] },
   { id: 'AUDITORIA', label: 'Auditoria', permission: 'canViewAudit' },
-  { id: 'ATUALIZACOES', label: 'Atualizações', masterOnly: true },
   { id: 'SISTEMA', label: 'Sistema', masterOnly: true },
 ];
+
+export const MANAGER_SUBSECTIONS: {
+  ATIVACAO: ReadonlyArray<ManagerSubsectionConfig<ManagerActivationSubTab>>;
+  CLIENTES: ReadonlyArray<ManagerSubsectionConfig<ManagerCustomersSubTab>>;
+  DISPOSITIVOS: ReadonlyArray<ManagerSubsectionConfig<ManagerDevicesSubTab>>;
+  AUDITORIA: ReadonlyArray<ManagerSubsectionConfig<ManagerAuditSubTab>>;
+  SISTEMA: ReadonlyArray<ManagerSubsectionConfig<ManagerSystemSubTab>>;
+} = {
+  ATIVACAO: [
+    { id: 'ACTIVATE', label: 'Código + Chave', permission: 'canActivateDevices' },
+    { id: 'LINK', label: 'Vincular secundário', permission: 'canActivateDevices' },
+    { id: 'REACTIVATIONS', label: 'Reativações', permission: 'canActivateDevices' },
+  ],
+  CLIENTES: [
+    { id: 'CONTAS', label: 'Clientes', permission: 'canManageCustomers' },
+    { id: 'LICENCAS', label: 'Licenças', permission: 'canManageLicenses' },
+  ],
+  DISPOSITIVOS: [
+    { id: 'APARELHOS', label: 'Aparelhos', permission: 'canViewDevicesInstallations' },
+    { id: 'INSTALACOES', label: 'Instalações', permission: 'canViewDevicesInstallations' },
+    { id: 'FONTES', label: 'Fontes', permission: 'canManageSources' },
+  ],
+  AUDITORIA: [
+    { id: 'COMERCIAL', label: 'Trilha Comercial', permission: 'canViewAudit' },
+    { id: 'ATIVACOES', label: 'Ativações A1', permission: 'canViewAudit' },
+  ],
+  SISTEMA: [
+    { id: 'GESTORES', label: 'Gestores', masterOnly: true },
+    { id: 'ATUALIZACOES', label: 'Atualizações', masterOnly: true },
+    { id: 'CONFIGURACOES', label: 'Configurações', masterOnly: true },
+  ],
+};
 
 export function managerSections(profile: ManagerAccessProfile | null) {
   if (!profile || !['MASTER', 'ADMIN'].includes(profile.role)) return [];
   return MANAGER_SECTIONS.filter((section) => {
     if (section.masterOnly && profile.role !== 'MASTER') return false;
+    if (section.anyPermissions && section.anyPermissions.length > 0) {
+      return section.anyPermissions.some((perm) => hasManagerPermission(profile, perm));
+    }
     return hasManagerPermission(profile, section.permission);
+  });
+}
+
+export function managerSubsections<S extends ManagerSection>(
+  profile: ManagerAccessProfile | null,
+  section: S,
+): ReadonlyArray<(typeof MANAGER_SUBSECTIONS)[S][number]> {
+  if (!profile || !['MASTER', 'ADMIN'].includes(profile.role)) return [];
+  const items = MANAGER_SUBSECTIONS[section] as ReadonlyArray<(typeof MANAGER_SUBSECTIONS)[S][number]>;
+  return items.filter((item) => {
+    if (item.masterOnly && profile.role !== 'MASTER') return false;
+    return hasManagerPermission(profile, item.permission);
   });
 }

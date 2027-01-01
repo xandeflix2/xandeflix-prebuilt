@@ -15,7 +15,16 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './ManagerPanelPage.css';
-import { managerSections, type ManagerSection } from './manager-access.ts';
+import {
+  managerSections,
+  managerSubsections,
+  type ManagerSection,
+  type ManagerActivationSubTab,
+  type ManagerCustomersSubTab,
+  type ManagerDevicesSubTab,
+  type ManagerAuditSubTab,
+  type ManagerSystemSubTab,
+} from './manager-access.ts';
 import { ManagerDeviceDeletion } from './ManagerDeviceDeletion.tsx';
 import { ManagerWebPin } from './ManagerWebPin.tsx';
 import { ManagerUsersView } from './ManagerUsersView.tsx';
@@ -163,7 +172,14 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
   const [customers, setCustomers] = useState<ManagerCustomerListItem[]>([]);
   const [activeTab, setActiveTab] = useState<ManagerSection>('CLIENTES');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [activationSection, setActivationSection] = useState<'ACTIVATE' | 'LINK'>('ACTIVATE');
+  const [activationSection, setActivationSection] = useState<ManagerActivationSubTab>('ACTIVATE');
+  const [customersSubTab, setCustomersSubTab] = useState<ManagerCustomersSubTab>('CONTAS');
+  const [devicesSubTab, setDevicesSubTab] = useState<ManagerDevicesSubTab>('APARELHOS');
+  const [auditSubTab, setAuditSubTab] = useState<ManagerAuditSubTab>('COMERCIAL');
+  const [systemSubTab, setSystemSubTab] = useState<ManagerSystemSubTab>('GESTORES');
+  const [licenseSearchSeed, setLicenseSearchSeed] = useState<{ query: string; rev: number } | null>(null);
+  const [deviceSearchTerm, setDeviceSearchTerm] = useState('');
+  const [deviceStatusFilter, setDeviceStatusFilter] = useState<'ALL' | 'AUTHORIZED' | 'PENDING_MANAGER_APPROVAL' | 'REVOKED'>('ALL');
   const [managerLicenses, setManagerLicenses] = useState<ManagerLicenseListItem[]>([]);
   const [customerSources, setCustomerSources] = useState<ManagerCustomerSourceListItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<ManagerAuditLogItem[]>([]);
@@ -264,6 +280,14 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
       if (allowedSections.some(s => s.id === current)) return current;
       return allowedSections[0]?.id || 'CLIENTES';
     });
+    const allowedCustomerSubs = managerSubsections(profile, 'CLIENTES');
+    setCustomersSubTab(current =>
+      allowedCustomerSubs.some(s => s.id === current) ? current : (allowedCustomerSubs[0]?.id || 'CONTAS'),
+    );
+    const allowedDeviceSubs = managerSubsections(profile, 'DISPOSITIVOS');
+    setDevicesSubTab(current =>
+      allowedDeviceSubs.some(s => s.id === current) ? current : (allowedDeviceSubs[0]?.id || 'APARELHOS'),
+    );
     const canPerm = (key: keyof NonNullable<ManagerAccessProfile['permissions']>) =>
       profile.role === 'MASTER' || !profile.permissions || profile.permissions[key] === true;
     setDataLoading(true);
@@ -317,7 +341,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           setManagerLicenses([]);
         }
         try {
-          if (managerRemote.listCustomerSources && canPerm('canManageCustomers')) {
+          if (managerRemote.listCustomerSources && (canPerm('canManageCustomers') || canPerm('canManageSources'))) {
             { const result = await managerRemote.listCustomerSources(); if (epoch !== refreshEpochRef.current) return undefined; setCustomerSources(result); }
           } else {
             setCustomerSources([]);
@@ -1366,6 +1390,100 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
     refreshData();
   };
 
+  const installationByCode = new Map<string, ManagerInstallationListItem>();
+  for (const inst of installations) {
+    const key = inst.displayCode.trim().toUpperCase();
+    const prev = installationByCode.get(key);
+    if (!prev || (inst.lastSeenAt || '') > (prev.lastSeenAt || '')) {
+      installationByCode.set(key, inst);
+    }
+  }
+  const pendingReactivationsCount = deviceReactivationRequests.filter(
+    (req) => req.status === 'PENDING' && !isReactivationRequestExpired(req),
+  ).length;
+  const unpairedInstallationsCount = installations.filter(
+    (inst) => !inst.deviceCorrelation?.isKnownDevice && inst.status !== 'PAIRED',
+  ).length;
+  const normalizedDeviceSearch = deviceSearchTerm.trim().toLowerCase();
+  const filteredDevices = devices.filter((d) => {
+    if (deviceStatusFilter !== 'ALL' && d.status !== deviceStatusFilter) return false;
+    if (!normalizedDeviceSearch) return true;
+    const inst = installationByCode.get(d.displayCode.trim().toUpperCase());
+    const haystack = [
+      d.displayCode,
+      d.deviceLabel,
+      d.deviceType,
+      inst?.manufacturer,
+      inst?.model,
+      inst?.platform,
+      inst?.appVersion,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedDeviceSearch);
+  });
+
+  const allowedActivationSubs = managerSubsections(managerProfile, 'ATIVACAO');
+  const effectiveActivationSub: ManagerActivationSubTab = allowedActivationSubs.some((s) => s.id === activationSection)
+    ? activationSection
+    : (allowedActivationSubs[0]?.id || 'ACTIVATE');
+
+  const allowedCustomerSubs = managerSubsections(managerProfile, 'CLIENTES');
+  const effectiveCustomerSub: ManagerCustomersSubTab = allowedCustomerSubs.some((s) => s.id === customersSubTab)
+    ? customersSubTab
+    : (allowedCustomerSubs[0]?.id || 'CONTAS');
+
+  const allowedDeviceSubs = managerSubsections(managerProfile, 'DISPOSITIVOS');
+  const effectiveDeviceSub: ManagerDevicesSubTab = allowedDeviceSubs.some((s) => s.id === devicesSubTab)
+    ? devicesSubTab
+    : (allowedDeviceSubs[0]?.id || 'APARELHOS');
+
+  const allowedAuditSubs = managerSubsections(managerProfile, 'AUDITORIA');
+  const effectiveAuditSub: ManagerAuditSubTab = allowedAuditSubs.some((s) => s.id === auditSubTab)
+    ? auditSubTab
+    : (allowedAuditSubs[0]?.id || 'COMERCIAL');
+
+  const allowedSystemSubs = managerSubsections(managerProfile, 'SISTEMA');
+  const effectiveSystemSub: ManagerSystemSubTab = allowedSystemSubs.some((s) => s.id === systemSubTab)
+    ? systemSubTab
+    : (allowedSystemSubs[0]?.id || 'GESTORES');
+
+  const canOpenLicensesFromCustomers = allowedCustomerSubs.some((s) => s.id === 'LICENCAS');
+
+  const renderSubTabs = <T extends string>(
+    label: string,
+    items: ReadonlyArray<{ id: T; label: string; count?: number; tone?: 'warn' }>,
+    current: T,
+    onSelect: (id: T) => void,
+  ) => {
+    if (items.length <= 1) return null;
+    return (
+      <div className="mgr-subtabs" role="tablist" aria-label={label}>
+        {items.map((item) => {
+          const active = item.id === current;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`focusable-item mgr-subtab${active ? ' mgr-subtab--active' : ''}`}
+              onClick={() => onSelect(item.id)}
+            >
+              <span>{item.label}</span>
+              {typeof item.count === 'number' && (
+                <span className={`mgr-subtab__badge${item.tone === 'warn' && item.count > 0 ? ' mgr-subtab__badge--warn' : ''}`}>
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="manager-panel-page">
       <div className="mgr-container">
@@ -1546,23 +1664,207 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           <div className="manager-workspace">
             <nav id="manager-navigation" className={`manager-navigation${mobileNavOpen ? ' manager-navigation--open' : ''}`} aria-label="Funções do gestor">
               <span className="manager-navigation__role">{managerProfile.role}</span>
-              {managerSections(managerProfile).map(section => <React.Fragment key={section.id}><button type="button"
-                className="focusable-item" aria-current={section.id !== 'ATIVACAO' && activeTab === section.id ? 'page' : undefined}
-                aria-expanded={section.id === 'ATIVACAO' ? activeTab === 'ATIVACAO' : undefined}
-                aria-controls={section.id === 'ATIVACAO' ? 'manager-activation-submenu' : undefined}
-                onClick={() => { setActiveTab(section.id); setMobileNavOpen(false); if (section.id === 'ATIVACAO') setActivationSection('ACTIVATE'); }}>{section.label}</button>
-                {section.id === 'ATIVACAO' && activeTab === 'ATIVACAO' && <div id="manager-activation-submenu" className="manager-activation-submenu" role="group" aria-label="Opções de ativação">
-                  <button type="button" className="focusable-item" aria-current={activationSection === 'ACTIVATE' ? 'page' : undefined} onClick={() => setActivationSection('ACTIVATE')}>Ativação por Código + Chave</button>
-                  <button type="button" className="focusable-item" aria-current={activationSection === 'LINK' ? 'page' : undefined} onClick={() => setActivationSection('LINK')}>Vincular dispositivo</button>
-                </div>}
-              </React.Fragment>)}
+              {managerSections(managerProfile).map((section) => {
+                const badgeCount = section.id === 'ATIVACAO' && pendingReactivationsCount > 0
+                  ? pendingReactivationsCount
+                  : section.id === 'DISPOSITIVOS' && unpairedInstallationsCount > 0
+                    ? unpairedInstallationsCount
+                    : 0;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    className="focusable-item manager-navigation__item"
+                    aria-current={activeTab === section.id ? 'page' : undefined}
+                    onClick={() => {
+                      setActiveTab(section.id);
+                      setMobileNavOpen(false);
+                    }}
+                  >
+                    <span>{section.label}</span>
+                    {badgeCount > 0 && (
+                      <span
+                        className={`manager-navigation__badge${section.id === 'ATIVACAO' ? ' manager-navigation__badge--warn' : ''}`}
+                        title={section.id === 'ATIVACAO' ? `${badgeCount} reativação(ões) pendente(s)` : `${badgeCount} instalação(ões) não pareada(s)`}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
             <div className="manager-content">
-        {activeTab === 'ATUALIZACOES' && managerProfile.role === 'MASTER' && <ManagerAppUpdates key={managerProfile.userId} />}
-        {managerRemote && activeTab === 'GESTORES' && managerProfile.role === 'MASTER' &&
-          <ManagerUsersView key={`${managerProfile.userId}:${managerProfile.role}:GESTORES`} authority={managerRemote} profile={managerProfile} staffOnly={true} />}
-        {managerRemote && activeTab === 'ATIVACAO' && activationSection === 'LINK' && <ManagerDeviceLinkView licenses={managerLicenses} authority={managerRemote} isMaster={managerProfile.role === 'MASTER'} onUpdated={refreshData} />}
-        {managerSession && activeTab === 'ATIVACAO' && activationSection === 'ACTIVATE' && (
+        {activeTab === 'ATIVACAO' && renderSubTabs(
+          'Opções de ativação',
+          allowedActivationSubs.map((sub) => ({
+            id: sub.id,
+            label: sub.label,
+            count: sub.id === 'REACTIVATIONS' ? pendingReactivationsCount : undefined,
+            tone: sub.id === 'REACTIVATIONS' ? 'warn' : undefined,
+          })),
+          effectiveActivationSub,
+          (id) => setActivationSection(id),
+        )}
+        {activeTab === 'CLIENTES' && renderSubTabs(
+          'Contas e licenças',
+          allowedCustomerSubs.map((sub) => ({
+            id: sub.id,
+            label: sub.label,
+            count: sub.id === 'CONTAS' ? customers.length : (managerLicenses.length > 0 ? managerLicenses.length : fallbackLocalLicenses.length),
+          })),
+          effectiveCustomerSub,
+          (id) => setCustomersSubTab(id),
+        )}
+        {activeTab === 'DISPOSITIVOS' && renderSubTabs(
+          'Dispositivos, instalações e fontes',
+          allowedDeviceSubs.map((sub) => ({
+            id: sub.id,
+            label: sub.label,
+            count:
+              sub.id === 'APARELHOS'
+                ? devices.length
+                : sub.id === 'INSTALACOES'
+                  ? installations.length
+                  : managedSources.length + customerSources.length,
+          })),
+          effectiveDeviceSub,
+          (id) => setDevicesSubTab(id),
+        )}
+        {activeTab === 'AUDITORIA' && renderSubTabs(
+          'Visões de auditoria',
+          allowedAuditSubs.map((sub) => ({
+            id: sub.id,
+            label: sub.label,
+            count: sub.id === 'COMERCIAL' ? auditLogs.length : deviceActivationEvents.length,
+          })),
+          effectiveAuditSub,
+          (id) => setAuditSubTab(id),
+        )}
+        {activeTab === 'SISTEMA' && managerProfile.role === 'MASTER' && renderSubTabs(
+          'Administração do sistema',
+          allowedSystemSubs.map((sub) => ({
+            id: sub.id,
+            label: sub.label,
+          })),
+          effectiveSystemSub,
+          (id) => setSystemSubTab(id),
+        )}
+
+        {managerRemote && activeTab === 'ATIVACAO' && effectiveActivationSub === 'LINK' && <ManagerDeviceLinkView licenses={managerLicenses} authority={managerRemote} isMaster={managerProfile.role === 'MASTER'} onUpdated={refreshData} />}
+        {managerRemote && managerSession && activeTab === 'ATIVACAO' && effectiveActivationSub === 'REACTIVATIONS' && (
+          <div
+            style={{
+              backgroundColor: '#101624',
+              padding: '1.5rem',
+              borderRadius: '8px',
+              marginBottom: '1rem',
+              border: '1px solid #7c3aed',
+            }}
+          >
+            <div style={{ marginBottom: '1rem' }}>
+              <h2 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 700 }}>
+                Solicitações de reativação ({deviceReactivationRequests.length})
+              </h2>
+              <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
+                Aprove ou cancele solicitações conforme o status. O cancelamento preserva dispositivo, licença, source e binding; nenhum segredo é exibido.
+              </p>
+            </div>
+
+            {deviceReactivationRequests.length === 0 ? (
+              <div
+                style={{
+                  padding: '1rem',
+                  backgroundColor: '#151d30',
+                  borderRadius: '6px',
+                  color: '#94a3b8',
+                  fontSize: '0.85rem',
+                }}
+              >
+                Nenhuma solicitação de reativação registrada.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {deviceReactivationRequests.map((request) => {
+                  const expired = isReactivationRequestExpired(request);
+                  const isBusy = reactivationBusyRequestId === request.requestId;
+
+                  return (
+                    <div
+                      key={request.requestId}
+                      style={{
+                        backgroundColor: '#151d30',
+                        borderRadius: '6px',
+                        padding: '0.9rem 1rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '0.75rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <strong style={{ color: '#f8fafc' }}>
+                          {request.displayCode} — {request.deviceLabel}
+                        </strong>
+                        <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
+                          {request.deviceType} · {request.status} · criada em {new Date(request.createdAtIso).toLocaleString('pt-BR')} · expira em {new Date(request.expiresAtIso).toLocaleString('pt-BR')}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        {request.status === 'PENDING' && !expired ? (
+                          <button
+                            type="button"
+                            className="focusable-item"
+                            disabled={Boolean(reactivationBusyRequestId)}
+                            onClick={() => void handleApproveDeviceReactivation(request)}
+                            style={{
+                              padding: '0.45rem 0.85rem',
+                              backgroundColor: '#7c3aed',
+                              color: '#fff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: isBusy ? 'wait' : 'pointer',
+                              fontWeight: 700,
+                              fontSize: '0.8rem',
+                            }}
+                          >
+                            {isBusy ? 'Aprovando...' : 'Aprovar Reativação'}
+                          </button>
+                        ) : (
+                          <span style={{ color: '#a78bfa', fontSize: '0.8rem', fontWeight: 700 }}>
+                            {reactivationRequestStatusLabel(request, expired)}
+                          </span>
+                        )}
+                        {(request.status === 'PENDING' || request.status === 'APPROVED') && !expired && (
+                          <button
+                            type="button"
+                            className="focusable-item"
+                            disabled={Boolean(reactivationBusyRequestId)}
+                            onClick={() => void handleCancelDeviceReactivation(request)}
+                            style={{
+                              padding: '0.45rem 0.85rem',
+                              backgroundColor: '#b91c1c',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: isBusy ? 'wait' : 'pointer',
+                              fontWeight: 700,
+                              fontSize: '0.8rem',
+                            }}
+                          >
+                            {isBusy ? 'Cancelando...' : 'Cancelar solicitação'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        {managerSession && activeTab === 'ATIVACAO' && effectiveActivationSub === 'ACTIVATE' && (
           <section
             style={{
               backgroundColor: '#101624',
@@ -1622,7 +1924,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </section>
         )}
 
-        {managerSession && (deviceActivationSession || activationNotificationClaim) && activeTab === 'ATIVACAO' && activationSection === 'ACTIVATE' && (
+        {managerSession && (deviceActivationSession || activationNotificationClaim) && activeTab === 'ATIVACAO' && effectiveActivationSub === 'ACTIVATE' && (
           <section
             style={{
               backgroundColor: '#101624',
@@ -1936,8 +2238,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </div>
         )}
 
-        {/* ABA 1: CLIENTES */}
-        {activeTab === 'CLIENTES' && (
+        {/* ABA 1: CLIENTES E LICENÇAS */}
+        {activeTab === 'CLIENTES' && effectiveCustomerSub === 'CONTAS' && (
           <AdminCustomersView
             customers={customers}
             authority={managerRemote ?? undefined}
@@ -1945,13 +2247,23 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             loading={dataLoading}
             onInspectCustomer={handleInspectCustomer}
             onUpdateCustomerStatus={handleUpdateCustomerStatus}
+            onOpenLicense={
+              canOpenLicensesFromCustomers
+                ? (nickname, licenseId) => {
+                    setLicenseSearchSeed((prev) => ({
+                      query: nickname || licenseId,
+                      rev: (prev?.rev || 0) + 1,
+                    }));
+                    setCustomersSubTab('LICENCAS');
+                  }
+                : undefined
+            }
             sourceAuthority={managerSession && managerRemote ? managerRemote : undefined}
             onDeviceSourceApplied={() => { void refreshData(); }}
           />
         )}
 
-        {/* ABA 2: LICENÇAS */}
-        {activeTab === 'LICENCAS' && (
+        {activeTab === 'CLIENTES' && effectiveCustomerSub === 'LICENCAS' && (
           <AdminLicensesView
             authority={managerRemote ?? undefined}
             isMaster={managerProfile?.role === 'MASTER'}
@@ -1960,6 +2272,7 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
             licenses={managerLicenses.length > 0 ? managerLicenses : fallbackLocalLicenses}
             sourceBindings={sourceBindings}
             customerSources={customerSources}
+            initialSearch={licenseSearchSeed}
             loading={dataLoading}
             onInspectLicense={handleInspectLicense}
             onUpdateLimits={handleUpdateLimits}
@@ -1972,221 +2285,74 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           />
         )}
 
-        {/* ABA 3: INSTALAÇÕES */}
-        {activeTab === 'INSTALACOES' && (
+        {/* ABA 2: DISPOSITIVOS E FONTES — INSTALAÇÕES */}
+        {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'INSTALACOES' && (
           <AdminInstallationsView
             installations={installations}
             loading={dataLoading}
           />
         )}
 
-        {/* ABA 4: DISPOSITIVOS */}
-        {activeTab === 'DISPOSITIVOS' && (
+        {/* ABA 2: DISPOSITIVOS E FONTES — APARELHOS REGISTRADOS (ENRIQUECIDOS COM HARDWARE/APP DE INSTALAÇÕES) */}
+        {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'APARELHOS' && (
           <>
-            {/* Solicitações de Reativação */}
-            {managerRemote && managerSession && (
-              <div
-                style={{
-                  backgroundColor: '#101624',
-                  padding: '1.5rem',
-                  borderRadius: '8px',
-                  marginBottom: '1rem',
-                  border: '1px solid #7c3aed',
-                }}
-              >
-                <div style={{ marginBottom: '1rem' }}>
+            {/* Dispositivos Registrados */}
+            <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '2rem', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.85rem' }}>
+                <div>
                   <h2 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 700 }}>
-                    Solicitações de reativação ({deviceReactivationRequests.length})
+                    Aparelhos Registrados ({filteredDevices.length}{filteredDevices.length !== devices.length ? ` de ${devices.length}` : ''})
                   </h2>
                   <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                    Aprove ou cancele solicitações conforme o status. O cancelamento preserva dispositivo, licença, source e binding; nenhum segredo é exibido.
+                    Código, hardware, versão do app, PIN web e fonte ativa reunidos em um único lugar.
                   </p>
                 </div>
 
-                {deviceReactivationRequests.length === 0 ? (
-                  <div
+                <div className="mgr-toolbar-filters">
+                  <input
+                    type="text"
+                    className="focusable-item"
+                    placeholder="Buscar código, apelido ou modelo..."
+                    value={deviceSearchTerm}
+                    onChange={(e) => setDeviceSearchTerm(e.target.value)}
                     style={{
-                      padding: '1rem',
+                      padding: '0.45rem 0.85rem',
                       backgroundColor: '#151d30',
-                      borderRadius: '6px',
-                      color: '#94a3b8',
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      borderRadius: '4px',
+                      fontSize: '0.85rem',
+                      minWidth: '220px',
+                    }}
+                  />
+                  <select
+                    className="focusable-item"
+                    value={deviceStatusFilter}
+                    onChange={(e) => setDeviceStatusFilter(e.target.value as 'ALL' | 'AUTHORIZED' | 'PENDING_MANAGER_APPROVAL' | 'REVOKED')}
+                    style={{
+                      padding: '0.45rem 0.75rem',
+                      backgroundColor: '#151d30',
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.15)',
+                      borderRadius: '4px',
                       fontSize: '0.85rem',
                     }}
                   >
-                    Nenhuma solicitação de reativação registrada.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    {deviceReactivationRequests.map((request) => {
-                      const expired = isReactivationRequestExpired(request);
-                      const isBusy = reactivationBusyRequestId === request.requestId;
-
-                      return (
-                        <div
-                          key={request.requestId}
-                          style={{
-                            backgroundColor: '#151d30',
-                            borderRadius: '6px',
-                            padding: '0.9rem 1rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: '0.75rem',
-                          }}
-                        >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                            <strong style={{ color: '#f8fafc' }}>
-                              {request.displayCode} — {request.deviceLabel}
-                            </strong>
-                            <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
-                              {request.deviceType} · {request.status} · criada em {new Date(request.createdAtIso).toLocaleString('pt-BR')} · expira em {new Date(request.expiresAtIso).toLocaleString('pt-BR')}
-                            </span>
-                          </div>
-                          {request.status === 'PENDING' && !expired ? (
-                            <button
-                              type="button"
-                              className="focusable-item"
-                              disabled={Boolean(reactivationBusyRequestId)}
-                              onClick={() => void handleApproveDeviceReactivation(request)}
-                              style={{
-                                padding: '0.45rem 0.85rem',
-                                backgroundColor: '#7c3aed',
-                                color: '#fff',
-                                border: 'none',
-                                borderRadius: '4px',
-                                cursor: isBusy ? 'wait' : 'pointer',
-                                fontWeight: 700,
-                                fontSize: '0.8rem',
-                              }}
-                            >
-                              {isBusy ? 'Aprovando...' : 'Aprovar Reativação'}
-                            </button>
-                          ) : (
-                            <span style={{ color: '#a78bfa', fontSize: '0.8rem', fontWeight: 700 }}>
-                              {reactivationRequestStatusLabel(request, expired)}
-                            </span>
-                          )}
-                          {(request.status === 'PENDING' || request.status === 'APPROVED') && !expired && (
-                            <button
-                              type="button"
-                              className="focusable-item"
-                              disabled={Boolean(reactivationBusyRequestId)}
-                              onClick={() => void handleCancelDeviceReactivation(request)}
-                              style={{
-                                padding: '0.45rem 0.85rem',
-                                backgroundColor: '#b91c1c',
-                                color: '#ffffff',
-                                border: 'none',
-                                borderRadius: '6px',
-                                cursor: isBusy ? 'wait' : 'pointer',
-                                fontWeight: 700,
-                                fontSize: '0.8rem',
-                              }}
-                            >
-                              {isBusy ? 'Cancelando...' : 'Cancelar solicitação'}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Vincular Fonte a Dispositivo */}
-            <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '2rem' }}>
-              <h2 style={{ fontSize: '1.15rem', marginBottom: '0.5rem', fontWeight: 700 }}>
-                Vincular Fonte a Dispositivo Autorizado (Multi-Device)
-              </h2>
-              <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                A mesma fonte gerenciada pode ser vinculada a múltiplos dispositivos autorizados sob a mesma licença.
-              </p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '0.75rem', alignItems: 'center' }}>
-                <select
-                  className="focusable-item"
-                  value={selectedLicenseId}
-                  onChange={(e) => setSelectedLicenseId(e.target.value)}
-                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                >
-                  <option value="">Selecione a Licença...</option>
-                  {licenses.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.mode} ({l.maxDevices} slots)
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="focusable-item"
-                  value={selectedDeviceId}
-                  onChange={(e) => setSelectedDeviceId(e.target.value)}
-                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                >
-                  <option value="">Selecione o Dispositivo...</option>
-                  {devices
-                    .filter((d) => d.status === 'AUTHORIZED')
-                    .map((d) => (
-                      <option key={d.deviceId} value={d.deviceId}>
-                        {d.displayCode} - {d.deviceLabel}
-                      </option>
-                    ))}
-                </select>
-
-                <select
-                  className="focusable-item"
-                  value={selectedSourceId}
-                  onChange={(e) => setSelectedSourceId(e.target.value)}
-                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
-                >
-                  <option value="">Selecione a Fonte...</option>
-                  {managedSources.map((s) => (
-                    <option key={s.id} value={s.sourceId}>
-                      {s.name} (v{s.version || 1} - {s.sourceType})
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  className="focusable-item"
-                  onClick={() => handleBindDeviceToSource(selectedLicenseId, selectedDeviceId, selectedSourceId)}
-                  style={{
-                    padding: '0.5rem 1.25rem',
-                    backgroundColor: '#16a34a',
-                    color: '#fff',
-                    fontWeight: 600,
-                    border: 'none',
-                    borderRadius: '5px',
-                    cursor: 'pointer',
-                    fontSize: '0.85rem',
-                  }}
-                >
-                  Vincular
-                </button>
-              </div>
-            </div>
-
-            {/* Dispositivos Registrados */}
-            <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '2rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <div>
-                  <h2 style={{ fontSize: '1.15rem', margin: 0, fontWeight: 700 }}>
-                    Dispositivos Registrados ({devices.length})
-                  </h2>
-                  <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
-                    Cada dispositivo possui zero ou uma fonte ativa vinculada por vez. Trocar de fonte preserva a licença e a autorização.
-                  </p>
+                    <option value="ALL">Todos os Status</option>
+                    <option value="AUTHORIZED">AUTHORIZED</option>
+                    <option value="PENDING_MANAGER_APPROVAL">PENDING_MANAGER_APPROVAL</option>
+                    <option value="REVOKED">REVOKED</option>
+                  </select>
                 </div>
               </div>
 
-              {devices.length === 0 ? (
-                <p style={{ color: '#64748b', fontSize: '0.9rem', margin: 0 }}>Nenhum dispositivo registrou ativação ainda.</p>
+              {filteredDevices.length === 0 ? (
+                <p style={{ color: '#64748b', fontSize: '0.9rem', margin: 0 }}>
+                  {devices.length === 0 ? 'Nenhum dispositivo registrou ativação ainda.' : 'Nenhum aparelho encontrado com os filtros informados.'}
+                </p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                  {devices.map((d) => {
+                  {filteredDevices.map((d) => {
                     const binding = sourceBindings.find((b) => b.deviceId === d.deviceId);
                     const boundSource = binding ? managedSources.find((s) => s.sourceId === binding.sourceId) : null;
                     const isSwitchingThis = switchingDeviceId === d.deviceId;
@@ -2194,6 +2360,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                     const licBinding = licenseBindings.find((lb) => lb.deviceId === d.deviceId && lb.status === 'ACTIVE')
                       || licenseBindings.find((lb) => lb.deviceId === d.deviceId);
                     const licenseId = licBinding?.licenseId;
+                    const correlatedInst = installationByCode.get(d.displayCode.trim().toUpperCase());
+                    const hardwareLabel = correlatedInst && (correlatedInst.manufacturer || correlatedInst.model)
+                      ? `${correlatedInst.manufacturer || ''} ${correlatedInst.model || ''}`.trim()
+                      : null;
 
                     return (
                       <div
@@ -2209,11 +2379,11 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                             <strong style={{ fontSize: '1.05rem', color: '#38bdf8' }}>{d.displayCode}</strong>
                             <span style={{ fontSize: '0.9rem', color: '#f8fafc', fontWeight: 600 }}>{d.deviceLabel}</span>
                             <span style={{ fontSize: '0.75rem', padding: '0.15rem 0.5rem', borderRadius: '4px', backgroundColor: '#1e293b', color: '#94a3b8' }}>
-                              {d.deviceType}
+                              {correlatedInst?.platform ? `${correlatedInst.platform} / ${d.deviceType}` : d.deviceType}
                             </span>
                             <span
                               style={{
@@ -2237,6 +2407,20 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                             </code>
                           </div>
                         </div>
+
+                        {correlatedInst && (
+                          <div className="mgr-device-meta-row">
+                            <span className="mgr-device-meta-chip">
+                              Hardware: <strong>{hardwareLabel || 'Genérico'}</strong>
+                            </span>
+                            <span className="mgr-device-meta-chip">
+                              App: <strong>v{correlatedInst.appVersion}{correlatedInst.buildNumber ? ` (${correlatedInst.buildNumber})` : ''}</strong>
+                            </span>
+                            <span className="mgr-device-meta-chip">
+                              Visto por último: <strong>{correlatedInst.lastSeenAt ? new Date(correlatedInst.lastSeenAt).toLocaleString('pt-BR') : '—'}</strong>
+                            </span>
+                          </div>
+                        )}
 
                         <div
                           style={{
@@ -2515,9 +2699,83 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </>
         )}
 
-        {/* ABA 5: FONTES (GERENCIADAS + CUSTOMER SELF-SERVICE) */}
-        {activeTab === 'FONTES' && (
+        {/* ABA 2: DISPOSITIVOS E FONTES — FONTES (GERENCIADAS + VÍNCULO MULTI-DEVICE + SELF-SERVICE) */}
+        {activeTab === 'DISPOSITIVOS' && effectiveDeviceSub === 'FONTES' && (
           <>
+            {/* Vincular Fonte a Dispositivo (Multi-Device) */}
+            <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '1.5rem', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <h2 style={{ fontSize: '1.15rem', margin: '0 0 0.4rem 0', fontWeight: 700 }}>
+                Vincular Fonte a Dispositivo Autorizado (Multi-Device)
+              </h2>
+              <p style={{ margin: '0 0 1rem 0', fontSize: '0.82rem', color: '#94a3b8' }}>
+                A mesma fonte gerenciada pode ser vinculada a múltiplos dispositivos autorizados sob a mesma licença.
+              </p>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: '0.75rem', alignItems: 'center' }}>
+                <select
+                  className="focusable-item"
+                  value={selectedLicenseId}
+                  onChange={(e) => setSelectedLicenseId(e.target.value)}
+                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                >
+                  <option value="">Selecione a Licença...</option>
+                  {licenses.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.mode} ({l.maxDevices} slots)
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="focusable-item"
+                  value={selectedDeviceId}
+                  onChange={(e) => setSelectedDeviceId(e.target.value)}
+                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                >
+                  <option value="">Selecione o Dispositivo...</option>
+                  {devices
+                    .filter((d) => d.status === 'AUTHORIZED')
+                    .map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.displayCode} - {d.deviceLabel}
+                      </option>
+                    ))}
+                </select>
+
+                <select
+                  className="focusable-item"
+                  value={selectedSourceId}
+                  onChange={(e) => setSelectedSourceId(e.target.value)}
+                  style={{ padding: '0.5rem', backgroundColor: '#151d30', color: '#fff', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}
+                >
+                  <option value="">Selecione a Fonte...</option>
+                  {managedSources.map((s) => (
+                    <option key={s.id} value={s.sourceId}>
+                      {s.name} (v{s.version || 1} - {s.sourceType})
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  className="focusable-item"
+                  onClick={() => handleBindDeviceToSource(selectedLicenseId, selectedDeviceId, selectedSourceId)}
+                  style={{
+                    padding: '0.5rem 1.25rem',
+                    backgroundColor: '#16a34a',
+                    color: '#fff',
+                    fontWeight: 600,
+                    border: 'none',
+                    borderRadius: '5px',
+                    cursor: 'pointer',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  Vincular
+                </button>
+              </div>
+            </div>
+
             {/* Fontes Gerenciadas (R6C) */}
             <div
               style={{
@@ -2967,11 +3225,12 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           </>
         )}
 
-        {/* ABA 6: AUDITORIA */}
+        {/* ABA 3: AUDITORIA */}
         {activeTab === 'AUDITORIA' && (
           <AdminAuditView
             auditLogs={auditLogs}
             deviceActivationEvents={deviceActivationEvents}
+            activeSection={effectiveAuditSub}
             loading={dataLoading}
             onRefresh={async () => {
               await refreshData();
@@ -2979,8 +3238,21 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
           />
         )}
 
-        {/* ABA 7: SISTEMA */}
-        {activeTab === 'SISTEMA' && managerProfile?.role === 'MASTER' && (
+        {/* ABA 4: SISTEMA (MASTER: GESTORES + ATUALIZAÇÕES + CONFIGURAÇÕES) */}
+        {activeTab === 'SISTEMA' && managerProfile?.role === 'MASTER' && effectiveSystemSub === 'GESTORES' && managerRemote && (
+          <ManagerUsersView
+            key={`${managerProfile.userId}:${managerProfile.role}:GESTORES`}
+            authority={managerRemote}
+            profile={managerProfile}
+            staffOnly={true}
+          />
+        )}
+
+        {activeTab === 'SISTEMA' && managerProfile?.role === 'MASTER' && effectiveSystemSub === 'ATUALIZACOES' && (
+          <ManagerAppUpdates key={managerProfile.userId} />
+        )}
+
+        {activeTab === 'SISTEMA' && managerProfile?.role === 'MASTER' && effectiveSystemSub === 'CONFIGURACOES' && (
           <>
           <ManagerMultiDeviceContact key={managerSession?.userId || 'signed-out'} sessionUserId={managerSession?.userId} />
           <div style={{ backgroundColor: '#101624', padding: '1.5rem', borderRadius: '8px', marginBottom: '1.5rem' }}>

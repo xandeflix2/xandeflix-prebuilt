@@ -87,6 +87,7 @@ interface AdminLicensesViewProps {
   onRevokeLicense: (licenseId: string, reason?: string) => Promise<boolean>;
   onActivateLicense?: (licenseId: string, reason: string, validUntil?: string | null) => Promise<boolean>;
   onReactivateCustomer?: (customerId: string, reason?: string) => Promise<boolean>;
+  initialSearch?: { query: string; rev: number } | null;
   loading?: boolean;
 }
 
@@ -99,9 +100,16 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
   onRevokeLicense,
   onActivateLicense,
   onReactivateCustomer,
+  initialSearch,
   loading,
 }) => {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch?.query || '');
+  React.useEffect(() => {
+    if (initialSearch && initialSearch.rev > 0) {
+      setSearchTerm(initialSearch.query);
+      setExpandedDevices({});
+    }
+  }, [initialSearch?.rev, initialSearch?.query]);
   const [editor, setEditor] = useState<{ license: ManagerLicenseListItem; mode: 'EDIT' | 'DELETE' } | null>(null);
   const [deviceDeletion, setDeviceDeletion] = useState<{ license: ManagerLicenseListItem; device: ManagerLicenseDetailDeviceItem } | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'INACTIVE_30D' | LicenseStatus>('ALL');

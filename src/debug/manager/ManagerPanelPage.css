@@ -314,6 +314,11 @@
 }
 
 .manager-panel-page .manager-navigation button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
   text-align: left;
   min-height: 40px;
   padding: 9px 12px;
@@ -329,6 +334,31 @@
   transition: background-color var(--mgr-transition), color var(--mgr-transition);
 }
 
+.manager-panel-page .manager-navigation__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.manager-panel-page .manager-navigation__badge--warn {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.manager-panel-page .manager-navigation button[aria-current="page"] .manager-navigation__badge {
+  background: rgba(15, 23, 42, 0.45);
+  color: #ffffff;
+}
+
 .manager-panel-page .manager-navigation button:hover:not([aria-current="page"]) {
   background: var(--mgr-surface-2);
   color: #ffffff;
@@ -340,22 +370,96 @@
   font-weight: 700;
 }
 
-.manager-panel-page .manager-activation-submenu {
+/* Unified horizontal sub-tabs inside content area */
+.manager-panel-page .mgr-subtabs {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 2px 0 4px 10px;
-  padding: 6px;
-  border-radius: 8px;
-  background: var(--mgr-surface-inset);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+  padding: 0.4rem;
+  border-radius: 10px;
+  background: var(--mgr-surface);
   border: 1px solid var(--mgr-border);
 }
 
-.manager-panel-page .manager-activation-submenu button {
+.manager-panel-page .mgr-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   min-height: 36px;
-  font-size: 0.8rem;
-  padding: 7px 10px;
-  overflow-wrap: anywhere;
+  padding: 0.45rem 0.9rem;
+  border: none;
+  border-radius: 7px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--mgr-transition), color var(--mgr-transition);
+}
+
+.manager-panel-page .mgr-subtab:hover:not(.mgr-subtab--active) {
+  background: #2b3b55;
+  color: #ffffff;
+}
+
+.manager-panel-page .mgr-subtab--active {
+  background: #5b21b6;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.manager-panel-page .mgr-subtab__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.manager-panel-page .mgr-subtab__badge--warn {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.manager-panel-page .mgr-toolbar-filters {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.manager-panel-page .mgr-device-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  align-items: center;
+}
+
+.manager-panel-page .mgr-device-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 5px;
+  background: #0c111e;
+  color: #94a3b8;
+  font-size: 0.76rem;
+}
+
+.manager-panel-page .mgr-device-meta-chip strong {
+  color: #e2e8f0;
+  font-weight: 600;
 }
 
 .manager-panel-page .manager-content {

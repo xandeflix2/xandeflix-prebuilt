@@ -37,6 +37,7 @@ const {
 
 const {
   managerSections,
+  managerSubsections,
   hasManagerPermission,
   normalizePermissionToggle,
   MANAGER_PERMISSION_DEFINITIONS,
@@ -50,14 +51,15 @@ async function test(name, fn) {
   console.log(`PASS ${name}`);
 }
 
-await test('MASTER_SEES_ALL_10_SECTIONS_AND_PERMISSIONS', () => {
+await test('MASTER_SEES_ALL_5_UNIFIED_SECTIONS_SUBSECTIONS_AND_PERMISSIONS', () => {
   const master = { userId: 'u-master', role: 'MASTER' };
   const sections = managerSections(master).map((s) => s.id);
-  assert.equal(sections.length, 10);
-  assert.ok(!sections.includes('USUARIOS'));
-  assert.ok(sections.includes('GESTORES'));
-  assert.ok(sections.includes('ATUALIZACOES'));
-  assert.ok(sections.includes('SISTEMA'));
+  assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'DISPOSITIVOS', 'AUDITORIA', 'SISTEMA']);
+  assert.deepEqual(managerSubsections(master, 'ATIVACAO').map((s) => s.id), ['ACTIVATE', 'LINK', 'REACTIVATIONS']);
+  assert.deepEqual(managerSubsections(master, 'CLIENTES').map((s) => s.id), ['CONTAS', 'LICENCAS']);
+  assert.deepEqual(managerSubsections(master, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES', 'FONTES']);
+  assert.deepEqual(managerSubsections(master, 'AUDITORIA').map((s) => s.id), ['COMERCIAL', 'ATIVACOES']);
+  assert.deepEqual(managerSubsections(master, 'SISTEMA').map((s) => s.id), ['GESTORES', 'ATUALIZACOES', 'CONFIGURACOES']);
   for (const def of MANAGER_PERMISSION_DEFINITIONS) {
     assert.equal(hasManagerPermission(master, def.key), true);
   }
@@ -66,23 +68,34 @@ await test('MASTER_SEES_ALL_10_SECTIONS_AND_PERMISSIONS', () => {
 await test('LEGACY_ADMIN_WITHOUT_PERMISSIONS_OBJECT_KEEPS_BACKWARD_COMPAT', () => {
   const legacyAdmin = { userId: 'u-admin', role: 'ADMIN' };
   const sections = managerSections(legacyAdmin).map((s) => s.id);
-  assert.equal(sections.length, 7);
-  assert.ok(!sections.includes('USUARIOS'));
-  assert.ok(!sections.includes('GESTORES'));
-  assert.ok(!sections.includes('ATUALIZACOES'));
+  assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'DISPOSITIVOS', 'AUDITORIA']);
   assert.ok(!sections.includes('SISTEMA'));
+  assert.deepEqual(managerSubsections(legacyAdmin, 'SISTEMA'), []);
+  assert.deepEqual(managerSubsections(legacyAdmin, 'CLIENTES').map((s) => s.id), ['CONTAS', 'LICENCAS']);
+  assert.deepEqual(managerSubsections(legacyAdmin, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES', 'FONTES']);
 });
 
-await test('GRANULAR_ADMIN_SEES_ONLY_PERMITTED_SECTIONS', () => {
+await test('GRANULAR_ADMIN_SEES_ONLY_PERMITTED_SECTIONS_AND_SUBSECTIONS', () => {
   const activationPreset = MANAGER_PERMISSION_PRESETS.find((p) => p.id === 'ACTIVATION_ONLY');
   assert.ok(activationPreset);
   const restricted = { userId: 'u-reseller', role: 'ADMIN', permissions: activationPreset.permissions };
   const sections = managerSections(restricted).map((s) => s.id);
-  assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'INSTALACOES', 'DISPOSITIVOS']);
+  assert.deepEqual(sections, ['ATIVACAO', 'CLIENTES', 'DISPOSITIVOS']);
+  assert.deepEqual(managerSubsections(restricted, 'CLIENTES').map((s) => s.id), ['CONTAS']);
+  assert.deepEqual(managerSubsections(restricted, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES']);
+  assert.deepEqual(managerSubsections(restricted, 'AUDITORIA'), []);
+  assert.deepEqual(managerSubsections(restricted, 'SISTEMA'), []);
   assert.equal(hasManagerPermission(restricted, 'canManageLicenses'), false);
   assert.equal(hasManagerPermission(restricted, 'canSuspendRevokeLicenses'), false);
   assert.equal(hasManagerPermission(restricted, 'canManageSources'), false);
   assert.equal(hasManagerPermission(restricted, 'canViewAudit'), false);
+
+  const supportPreset = MANAGER_PERMISSION_PRESETS.find((p) => p.id === 'SUPPORT_READONLY');
+  assert.ok(supportPreset);
+  const support = { userId: 'u-support', role: 'ADMIN', permissions: supportPreset.permissions };
+  assert.deepEqual(managerSections(support).map((s) => s.id), ['DISPOSITIVOS', 'AUDITORIA']);
+  assert.deepEqual(managerSubsections(support, 'DISPOSITIVOS').map((s) => s.id), ['APARELHOS', 'INSTALACOES']);
+  assert.deepEqual(managerSubsections(support, 'CLIENTES'), []);
 });
 
 await test('SUSPEND_REVOKE_REQUIRES_MANAGE_LICENSES', () => {
