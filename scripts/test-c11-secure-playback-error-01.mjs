@@ -213,6 +213,7 @@ await test('T5_UI_CONTRACTS_ZERO_USER_NOISE_AND_PRESERVED_BUTTON_LAYOUT', () => 
     'src/ui/components/PhoneMovieDetail.tsx',
     'src/ui/pages/SeriesDetailPage.tsx',
     'src/ui/components/SeriesDetailSections.tsx',
+    'src/ui/components/LiveEpgPanel.tsx',
     'src/ui/pages/LiveTvPage.tsx',
   ];
   for (const rel of userUiFiles) {

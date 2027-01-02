@@ -1826,6 +1826,6 @@ Unificacao dos erros de reproducao no pop-up centralizado sem ruido tecnico ao u
   "schema": 1,
   "gate": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
   "path": "docs/governance/authorizations/XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01.json",
-  "hash": "94a73c0e9e58a748b65bc42e84ddd635f54a7fb2"
+  "hash": "01a1c8da4f231835d2b086e135eaf078d3b7f434"
 }
 ```

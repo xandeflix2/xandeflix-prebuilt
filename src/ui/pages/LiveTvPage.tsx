@@ -51,7 +51,11 @@ import {
 import { AuthorizedRuntimeSourceContextProvider } from '../../playback/runtime-source-context-provider.ts';
 import { DirectStreamResolver } from '../../playback/direct-stream-resolver.ts';
 import { PlaybackError } from '../../playback/playback-errors.ts';
-import { publishPlaybackError } from '../../playback/playback-error-bus.ts';
+import {
+  getCurrentPlaybackError,
+  publishPlaybackError,
+  subscribePlaybackError,
+} from '../../playback/playback-error-bus.ts';
 import { LIVE_FAVORITES_GROUP_ID, resolveLiveFavoriteCategory, favoriteChannelPage } from '../../playback/live-favorite-category.ts';
 import { addNativeLiveActionListener, setNativeLiveControls, type NativeLiveActionEvent, type NativeLiveContext } from '../../playback/native-android-player.bridge.ts';
 import {
@@ -528,16 +532,19 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
     if (previewId && previewChannelId.current === selectedChannel?.id) void setNativeLiveControls(previewId, liveContext).catch(() => {});
   }, [liveContext, controlsReady, selectedChannel?.id]);
 
+  const [playbackErrorOpen, setPlaybackErrorOpen] = useState<boolean>(() => Boolean(getCurrentPlaybackError()));
+  useEffect(() => subscribePlaybackError((next) => setPlaybackErrorOpen(Boolean(next))), []);
+
   useEffect(() => {
     const previewId = previewIdRef.current;
     if (!previewId) return;
-    const obscured = Boolean(parental.prompt) || networkWindowOpen;
+    const obscured = Boolean(parental.prompt) || networkWindowOpen || playbackErrorOpen;
     // Separate from media handoff, which may itself be waiting for this PIN.
     previewVisibility.current = previewVisibility.current.then(async () => {
       if (!previewMounted.current || previewLeaving.current || previewIdRef.current !== previewId) return;
       await updateNativeAndroidPreview({ previewId, obscured });
     }).catch(() => {});
-  }, [parental.prompt?.id, controlsReady, networkWindowOpen]);
+  }, [parental.prompt?.id, controlsReady, networkWindowOpen, playbackErrorOpen]);
 
   // O canal em reprodução independe da categoria, página ou filtro em navegação.
   const hasPreviewSurface = selectedChannel !== null;

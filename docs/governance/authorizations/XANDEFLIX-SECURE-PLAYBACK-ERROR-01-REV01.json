@@ -40,6 +40,7 @@
     "src/debug/manager/ManagerPanelPage.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
     "src/index.css": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
     "src/playback/playback.service.ts": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "src/ui/components/LiveEpgPanel.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
     "src/ui/components/PhoneMovieDetail.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
     "src/ui/components/SeriesDetailSections.tsx": "XANDEFLIX-SERIES-DETAILS-01-REV01",
     "src/ui/pages/LiveTvPage.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV08",
@@ -50,7 +51,7 @@
     {
       "path": "scripts/test-c11-secure-playback-error-01.mjs",
       "before": null,
-      "after": "08e6938befa3b78795f9aea8c3ceae34c788ffe8"
+      "after": "48ba515c2a5c6ffc433d2c0b31cf083e746c2358"
     },
     {
       "path": "scripts/test-canonical-regression.mjs",
@@ -118,6 +119,11 @@
       "after": "8c25b7bd9ed516d09bbccf5ed6fd41e8029f5e9c"
     },
     {
+      "path": "src/ui/components/LiveEpgPanel.tsx",
+      "before": "c50b9de512babfc3f5dcfd79691b2aa892e6b92d",
+      "after": "1495f8ff1b9b54c548808c61ccb37c882e337445"
+    },
+    {
       "path": "src/ui/components/PhoneMovieDetail.tsx",
       "before": "a9cf45cf9d177ab66dabde7f3d500d30c81eb2de",
       "after": "8d5f93a4f1a5eaa629864ac791194d97cf6abf73"
@@ -135,7 +141,7 @@
     {
       "path": "src/ui/pages/LiveTvPage.tsx",
       "before": "2f64ce791bd06217db57c4c1251ccc09848620ea",
-      "after": "9c43cc621ec48a00b2a2012afe899442e5fdc69b"
+      "after": "f26e07e890a8c84e2e379a5eafa61a1095f6a909"
     },
     {
       "path": "src/ui/pages/MovieDetailPage.tsx",
