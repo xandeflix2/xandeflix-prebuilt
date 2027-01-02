@@ -1882,6 +1882,6 @@ Restauracao da configuracao TMDB (`VITE_TMDB_API_KEY`) na compilacao Release And
   "schema": 1,
   "gate": "XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01",
   "path": "docs/governance/authorizations/XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01.json",
-  "hash": "f29e23f2455330680b43bbb9f0d4065e8ba20f0b"
+  "hash": "86ea50f43c6d4e406ebad28022aaeee3ec6186af"
 }
 ```

@@ -17,15 +17,62 @@
  *   explicitly tagging the output as `MODE=NON_OFFICIAL_SYNTHETIC` so it can never be mistaken for an official release.
  */
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const AUTHORIZED_PRODUCTION_SUPABASE_URL = 'https://cujbmyhitgomlgwfkaat.supabase.co';
+export const AUTHORIZED_PRODUCTION_MASTER_KEY_SHA256 =
+  '8c1e3b109386bfae6c938d59686f53acbae1858a3e5199f4caf189eced1ae2c1';
+
+function parseDotEnvFile(filePath) {
+  const out = {};
+  if (!fs.existsSync(filePath)) return out;
+  const raw = fs.readFileSync(filePath, 'utf8');
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    out[key] = val;
+  }
+  return out;
+}
+
+export function loadMergedEnv(cwd = process.cwd(), baseEnv = process.env) {
+  const merged = {
+    ...parseDotEnvFile(path.join(cwd, '.env')),
+    ...parseDotEnvFile(path.join(cwd, '.env.local')),
+  };
+  for (const [k, v] of Object.entries(baseEnv)) {
+    if (v !== undefined) merged[k] = v;
+  }
+  return merged;
+}
 
 export function validateReleaseBuildConfig(env = process.env, options = {}) {
   const official = Boolean(options.official ?? (env.XANDEFLIX_OFFICIAL_RELEASE === '1'));
-  const expectedPubSha256 = (options.expectedPubSha256 || env.XANDEFLIX_EXPECTED_MASTER_PUB_SHA256 || '').trim().toLowerCase();
+  const expectedPubSha256 = (
+    options.expectedPubSha256 ||
+    env.XANDEFLIX_EXPECTED_MASTER_PUB_SHA256 ||
+    (official ? AUTHORIZED_PRODUCTION_MASTER_KEY_SHA256 : '')
+  ).trim().toLowerCase();
+  const expectedSupabaseUrl = (
+    options.expectedSupabaseUrl ||
+    env.XANDEFLIX_EXPECTED_SUPABASE_URL ||
+    (official ? AUTHORIZED_PRODUCTION_SUPABASE_URL : '')
+  ).trim().toLowerCase();
   const errors = [];
   const checks = {};
 
   const supaUrl = String(env.VITE_SUPABASE_URL || '').trim();
-  const supaUrlOk = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supaUrl);
+  const supaUrlOk =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supaUrl) &&
+    (!expectedSupabaseUrl || supaUrl.toLowerCase() === expectedSupabaseUrl);
   checks.VITE_SUPABASE_URL = supaUrlOk ? 'OK' : 'MISSING_OR_INVALID';
   if (!supaUrlOk) errors.push('VITE_SUPABASE_URL_MISSING_OR_INVALID');
 
@@ -80,7 +127,8 @@ export function validateReleaseBuildConfig(env = process.env, options = {}) {
 const isCli = process.argv[1] && process.argv[1].endsWith('verify-release-build-config.mjs');
 if (isCli) {
   const official = process.argv.includes('--official-release') || process.env.XANDEFLIX_OFFICIAL_RELEASE === '1';
-  const result = validateReleaseBuildConfig(process.env, { official });
+  const mergedEnv = loadMergedEnv(process.cwd(), process.env);
+  const result = validateReleaseBuildConfig(mergedEnv, { official });
   console.log(JSON.stringify(result));
   if (!result.ok) {
     process.exit(1);

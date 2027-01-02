@@ -1,7 +1,27 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+
+function officialReleasePreflightPlugin(mode: string): Plugin {
+  return {
+    name: 'xandeflix-official-release-preflight',
+    apply: 'build',
+    buildStart() {
+      const isOfficial =
+        process.env.XANDEFLIX_OFFICIAL_RELEASE === '1' ||
+        mode === 'release';
+      if (!isOfficial) return;
+      const scriptPath = path.resolve(__dirname, 'scripts', 'verify-release-build-config.mjs');
+      execFileSync(process.execPath, [scriptPath, '--official-release'], {
+        cwd: __dirname,
+        stdio: 'inherit',
+        env: process.env,
+      });
+    },
+  };
+}
 
 function controlPlaneApiPlugin(): Plugin {
   const stateFilePath = path.resolve(__dirname, 'tmp', 'control-plane-state.json');
@@ -62,7 +82,7 @@ function controlPlaneApiPlugin(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'web' ? [] : [controlPlaneApiPlugin()])],
+  plugins: [officialReleasePreflightPlugin(mode), react(), ...(mode === 'web' ? [] : [controlPlaneApiPlugin()])],
   define: {
     __XANDEFLIX_WEB_VALIDATION__: JSON.stringify(mode === 'web' || mode === 'development'),
     __XANDEFLIX_DEBUG_BUILD__: JSON.stringify(

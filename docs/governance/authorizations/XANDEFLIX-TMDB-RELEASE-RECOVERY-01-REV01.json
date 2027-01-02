@@ -54,7 +54,7 @@
     {
       "path": "android/app/build.gradle",
       "before": "1cef47fa13e17563f1f8243e4768abed94148a5a",
-      "after": "b8eecb186b47dfda705b6ab366445bc72f3a3304"
+      "after": "6f3dffda4d51cdf817b286bac7b9eceede554bbe"
     },
     {
       "path": "scripts/test-c11-secure-playback-error-01.mjs",
@@ -69,12 +69,12 @@
     {
       "path": "scripts/test-release-build-config-preflight.mjs",
       "before": null,
-      "after": "dbc95e17ffbb3527d03e6600d0ea6d1dec068444"
+      "after": "e00efa1ad0672ce486e49b79795c9aabbdf6cf83"
     },
     {
       "path": "scripts/verify-release-build-config.mjs",
       "before": null,
-      "after": "0fae568877723c2035aef741aa90557ad1acfdd9"
+      "after": "e98d48083ed709633c93b6e3d7dbcb3a018bb21f"
     },
     {
       "path": "src/control-plane/client/playback-error-report.service.ts",
@@ -85,6 +85,11 @@
       "path": "src/playback/playback-action-history.ts",
       "before": "41e2435a6674d4c34d236381b7a2051ae1cced87",
       "after": "6fae9bd66a83237205286d35c43aa4220caeecd6"
+    },
+    {
+      "path": "vite.config.ts",
+      "before": "14bdb4b44d3f0f18a9e367c08b274e42732bc61a",
+      "after": "5cf939a8b070b779314bf3a6b08e16cf945e5e8d"
     }
   ]
 }

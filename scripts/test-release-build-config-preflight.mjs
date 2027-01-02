@@ -43,11 +43,29 @@ assert.equal(r4.ok, false);
 assert.ok(r4.errors.includes('VITE_DIAGNOSTIC_MASTER_PUBLIC_KEY_SPKI_MISSING_OR_INVALID'));
 console.log('PASS T4_MISSING_MASTER_PUBLIC_KEY_BLOCKS_OFFICIAL_RELEASE');
 
-// 5. Non-official synthetic run stays allowed but explicitly tagged NON_OFFICIAL_SYNTHETIC
+// 5. Wrong Supabase project URL blocked in official release
+const rWrongSupa = validateReleaseBuildConfig(
+  { ...validEnv, VITE_SUPABASE_URL: 'https://other-unauthorized-ref.supabase.co' },
+  { official: true, expectedPubSha256: spkiSha },
+);
+assert.equal(rWrongSupa.ok, false);
+assert.ok(rWrongSupa.errors.includes('VITE_SUPABASE_URL_MISSING_OR_INVALID'));
+console.log('PASS T5_WRONG_SUPABASE_PROJECT_BLOCKS_OFFICIAL_RELEASE');
+
+// 6. Wrong MASTER public key fingerprint blocked in official release
+const rWrongFp = validateReleaseBuildConfig(validEnv, {
+  official: true,
+  expectedPubSha256: '0000000000000000000000000000000000000000000000000000000000000000',
+});
+assert.equal(rWrongFp.ok, false);
+assert.ok(rWrongFp.errors.includes('VITE_DIAGNOSTIC_MASTER_PUBLIC_KEY_SPKI_MISSING_OR_INVALID'));
+console.log('PASS T6_WRONG_MASTER_FINGERPRINT_BLOCKS_OFFICIAL_RELEASE');
+
+// 7. Non-official synthetic run stays allowed but explicitly tagged NON_OFFICIAL_SYNTHETIC
 const r5 = validateReleaseBuildConfig({}, { official: false });
 assert.equal(r5.ok, true);
 assert.equal(r5.strictPass, false);
 assert.equal(r5.mode, 'NON_OFFICIAL_SYNTHETIC');
-console.log('PASS T5_SYNTHETIC_NON_OFFICIAL_MODE_PRESERVED_AND_TAGGED');
+console.log('PASS T7_SYNTHETIC_NON_OFFICIAL_MODE_PRESERVED_AND_TAGGED');
 
-console.log('RELEASE_CONFIG_PREFLIGHT_TESTS=5/5_PASS');
+console.log('RELEASE_CONFIG_PREFLIGHT_TESTS=7/7_PASS');
