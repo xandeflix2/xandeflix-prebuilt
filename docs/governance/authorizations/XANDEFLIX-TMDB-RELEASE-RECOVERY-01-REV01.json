@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "CHAT_MESTRE_EXPLICIT_GATE_XANDEFLIX_TMDB_RELEASE_RECOVERY_01_REV01",
+  "authorizationRequestSha256": "e25e5bf038e1a50381872c609b8283d0311d24be5011aefcd08f8d21b5fafc4b",
+  "reason": "Restauracao do enriquecimento TMDB na compilacao Release Android 1.0.62 (versionCode 62) com preflight obrigatorio de configuracao para impedir builds oficiais sem VITE_TMDB_API_KEY ou chave publica MASTER.",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Hotfix Android 1.0.62 (versionCode 62) autorizado para instalacao in-place exclusivamente no tablet SM-X610 para validar restauracao de sinopses e metadados TMDB no Hero.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_TMDB_RELEASE_RECOVERY_01_REV01.md",
+  "compatibilityRisk": "LOW — mantem applicationId com.xandeflix.prebuilt, certificado historico de assinatura e chave publica MASTER prod-master-2027-v1; recuperacao por build corretivo versionCode >= 63.",
+  "gitCommitAuthorized": true,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false,
+  "testChangesReviewed": true,
+  "amendment": "XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01",
+  "restrictions": [
+    "NO_MAIN_MERGE",
+    "NO_REMOTE_PUSH",
+    "NO_VERCEL_DEPLOY",
+    "NO_SUPABASE_WRITE",
+    "NO_GENERAL_APK_DISTRIBUTION",
+    "NO_SECRET_LOGGING"
+  ],
+  "supersedes": {
+    "android/app/build.gradle": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02",
+    "scripts/test-c11-secure-playback-error-01.mjs": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
+    "src/control-plane/client/playback-error-report.service.ts": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
+    "src/playback/playback-action-history.ts": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02"
+  },
+  "changes": [
+    {
+      "path": "android/app/build.gradle",
+      "before": "1cef47fa13e17563f1f8243e4768abed94148a5a",
+      "after": "b8eecb186b47dfda705b6ab366445bc72f3a3304"
+    },
+    {
+      "path": "scripts/test-c11-secure-playback-error-01.mjs",
+      "before": "2cabd81b6c845f27be4dd8aef9e4a54612b4a8d7",
+      "after": "12e66409ab4da2fbf8c688c60159313528b9ce20"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "8feccf91b8484c2bdb8f898e4ea396af82e691fd",
+      "after": "e0b176a37fdf216f095b1b2b2e7be44f158e27f6"
+    },
+    {
+      "path": "scripts/test-release-build-config-preflight.mjs",
+      "before": null,
+      "after": "dbc95e17ffbb3527d03e6600d0ea6d1dec068444"
+    },
+    {
+      "path": "scripts/verify-release-build-config.mjs",
+      "before": null,
+      "after": "0fae568877723c2035aef741aa90557ad1acfdd9"
+    },
+    {
+      "path": "src/control-plane/client/playback-error-report.service.ts",
+      "before": "8a55ded1232ac16ef4456edc7a14b469fedb20b0",
+      "after": "8ac7fb07c34d41b43ac8c2a11d6c2eb3f2254795"
+    },
+    {
+      "path": "src/playback/playback-action-history.ts",
+      "before": "41e2435a6674d4c34d236381b7a2051ae1cced87",
+      "after": "6fae9bd66a83237205286d35c43aa4220caeecd6"
+    }
+  ]
+}

@@ -1871,3 +1871,17 @@ Compatibilidade nativa do painel MASTER com o cofre criptografado `XANDEFLIX_MAS
   "hash": "b345d3d88d4500c486ea1cf7cfe8c8201056ddfd"
 }
 ```
+
+## XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01 — 2027-01-02
+
+Restauracao da configuracao TMDB (`VITE_TMDB_API_KEY`) na compilacao Release Android `1.0.62` (`versionCode 62`) e preflight obrigatorio de configuracao de release (`scripts/verify-release-build-config.mjs`). Evidencia em `docs/evidence/XANDEFLIX_TMDB_RELEASE_RECOVERY_01_REV01.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-TMDB-RELEASE-RECOVERY-01-REV01.json",
+  "hash": "f29e23f2455330680b43bbb9f0d4065e8ba20f0b"
+}
+```
