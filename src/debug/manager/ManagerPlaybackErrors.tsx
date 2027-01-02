@@ -193,7 +193,11 @@ export function ManagerPlaybackErrors({
         data-detail-modal
         className="modal-content manager-playback-inbox"
         aria-labelledby="manager-errors-title"
-        onKeyDown={(event) => navigateErrorControls(event, close)}
+        onKeyDown={(event) => {
+          const tag = (event.target as HTMLElement | null)?.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          navigateErrorControls(event, close);
+        }}
         onCancel={(event) => { event.preventDefault(); close(); }}
         onClose={() => setOpen(false)}
       >
@@ -297,16 +301,18 @@ export function ManagerPlaybackErrors({
                             </button>
                           </div>
                         )}
-                        <label style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                          Ou informar chave privada PKCS#8 base64 diretamente em memória:
+                        <details style={{ marginTop: '0.25rem' }}>
+                          <summary style={{ fontSize: '0.78rem', color: '#94a3b8', cursor: 'pointer' }}>
+                            Modo avançado: informar chave privada PKCS#8 base64 diretamente
+                          </summary>
                           <input
                             type="password"
                             value={masterPrivateKey}
                             onChange={(e) => setMasterPrivateKey(e.target.value)}
                             placeholder="Chave privada MASTER (PKCS#8 base64)"
-                            style={{ width: '100%', marginTop: '0.3rem', padding: '0.5rem', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
+                            style={{ width: '100%', marginTop: '0.35rem', padding: '0.5rem', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
                           />
-                        </label>
+                        </details>
                       </>
                     )}
                     <button

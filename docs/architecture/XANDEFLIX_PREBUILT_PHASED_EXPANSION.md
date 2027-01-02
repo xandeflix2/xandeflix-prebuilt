@@ -1868,6 +1868,6 @@ Compatibilidade nativa do painel MASTER com o cofre criptografado `XANDEFLIX_MAS
   "schema": 1,
   "gate": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
   "path": "docs/governance/authorizations/XANDEFLIX-INTEGRATED-RELEASE-01-REV03.json",
-  "hash": "fa3edf50a05439ba3b56b098b7fa90d37123e9bf"
+  "hash": "b345d3d88d4500c486ea1cf7cfe8c8201056ddfd"
 }
 ```
