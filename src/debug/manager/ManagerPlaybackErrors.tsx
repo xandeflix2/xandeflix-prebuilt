@@ -6,6 +6,7 @@ import {
 } from '../../control-plane/client/playback-error-report.service.ts';
 import {
   decryptPlaybackDiagnosticV2,
+  unwrapMasterDiagnosticVaultV1,
   type PlaybackDiagnosticPayloadV2,
 } from '../../playback/playback-diagnostic-crypto.ts';
 import { copyDiagnostic } from '../../ui/components/PlaybackErrorNotice.tsx';
@@ -34,6 +35,11 @@ export function ManagerPlaybackErrors({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [masterPrivateKey, setMasterPrivateKey] = useState('');
+  const [vaultRawJson, setVaultRawJson] = useState('');
+  const [vaultFileName, setVaultFileName] = useState('');
+  const [vaultPassphrase, setVaultPassphrase] = useState('');
+  const [vaultMeta, setVaultMeta] = useState<{ keyId: string; keyVersion: number; publicKeySha256: string } | null>(null);
+  const [unlockingVault, setUnlockingVault] = useState(false);
   const [decryptedByReport, setDecryptedByReport] = useState<Record<string, PlaybackDiagnosticPayloadV2>>({});
   const [decryptError, setDecryptError] = useState('');
 
@@ -101,6 +107,46 @@ export function ManagerPlaybackErrors({
       if (epoch === generation.current) setFeedback('Não foi possível marcar como lido. Tente abrir o relato novamente.');
     } finally {
       if (epoch === generation.current) { actionPending.current = false; setBusy(false); }
+    }
+  };
+
+  const handleVaultFileSelect = async (file: File | null) => {
+    setDecryptError('');
+    if (!file) {
+      setVaultRawJson('');
+      setVaultFileName('');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { schema?: string; keyId?: string; keyVersion?: number };
+      if (parsed?.schema !== 'XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1') {
+        setDecryptError('Arquivo inválido: selecione um cofre XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1 (.private.enc.json).');
+        return;
+      }
+      setVaultRawJson(text);
+      setVaultFileName(file.name);
+    } catch {
+      setDecryptError('Não foi possível ler o arquivo de cofre selecionado.');
+    }
+  };
+
+  const handleUnlockVault = async () => {
+    if (!vaultRawJson || !vaultPassphrase) {
+      setDecryptError('Selecione o arquivo do cofre (.private.enc.json) e informe a passphrase local.');
+      return;
+    }
+    setUnlockingVault(true);
+    setDecryptError('');
+    try {
+      const unlocked = await unwrapMasterDiagnosticVaultV1(vaultRawJson, vaultPassphrase);
+      setMasterPrivateKey(unlocked.privateKeyPkcs8B64);
+      setVaultMeta({ keyId: unlocked.keyId, keyVersion: unlocked.keyVersion, publicKeySha256: unlocked.publicKeySha256 });
+      setVaultPassphrase('');
+    } catch {
+      setDecryptError('Falha ao desbloquear o cofre: passphrase incorreta ou arquivo adulterado.');
+    } finally {
+      setUnlockingVault(false);
     }
   };
 
@@ -202,17 +248,67 @@ export function ManagerPlaybackErrors({
                   <code>{detail.encryptedEnvelope.algorithm}</code>
                 </p>
                 {!decryptedDetail ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.6rem' }}>
-                    <label style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
-                      Chave privada MASTER (PKCS#8 base64 — mantida apenas em memória):
-                      <input
-                        type="password"
-                        value={masterPrivateKey}
-                        onChange={(e) => setMasterPrivateKey(e.target.value)}
-                        placeholder="Cole a chave privada MASTER para descriptografar"
-                        style={{ width: '100%', marginTop: '0.35rem', padding: '0.5rem', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
-                      />
-                    </label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', marginTop: '0.6rem' }}>
+                    {vaultMeta ? (
+                      <p style={{ fontSize: '0.8rem', color: '#34d399', margin: 0 }}>
+                        Cofre desbloqueado em memória: <code>{vaultMeta.keyId}</code> (v{vaultMeta.keyVersion}) ·{' '}
+                        <button
+                          type="button"
+                          className="focusable-item btn-secondary"
+                          style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
+                          onClick={() => {
+                            setMasterPrivateKey('');
+                            setVaultMeta(null);
+                            setVaultRawJson('');
+                            setVaultFileName('');
+                            setVaultPassphrase('');
+                          }}
+                        >
+                          Limpar chave da memória
+                        </button>
+                      </p>
+                    ) : (
+                      <>
+                        <label style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
+                          Carregar cofre criptografado MASTER (<code>.private.enc.json</code> — processado localmente em memória):
+                          <input
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={(e) => { void handleVaultFileSelect(e.target.files?.[0] ?? null); }}
+                            style={{ display: 'block', marginTop: '0.35rem', fontSize: '0.8rem', color: '#cbd5e1' }}
+                          />
+                        </label>
+                        {vaultFileName && (
+                          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                              type="password"
+                              value={vaultPassphrase}
+                              onChange={(e) => setVaultPassphrase(e.target.value)}
+                              placeholder={`Passphrase do cofre (${vaultFileName})`}
+                              style={{ flex: 1, minWidth: '220px', padding: '0.5rem', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
+                            />
+                            <button
+                              type="button"
+                              className="focusable-item btn-secondary"
+                              disabled={unlockingVault}
+                              onClick={() => { void handleUnlockVault(); }}
+                            >
+                              {unlockingVault ? 'Desbloqueando…' : 'Desbloquear cofre'}
+                            </button>
+                          </div>
+                        )}
+                        <label style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                          Ou informar chave privada PKCS#8 base64 diretamente em memória:
+                          <input
+                            type="password"
+                            value={masterPrivateKey}
+                            onChange={(e) => setMasterPrivateKey(e.target.value)}
+                            placeholder="Chave privada MASTER (PKCS#8 base64)"
+                            style={{ width: '100%', marginTop: '0.3rem', padding: '0.5rem', background: '#0f172a', color: '#fff', border: '1px solid #334155', borderRadius: '6px' }}
+                          />
+                        </label>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="focusable-item btn-primary"

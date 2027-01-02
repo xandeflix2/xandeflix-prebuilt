@@ -1857,3 +1857,17 @@ Preparacao canonica da versao `1.0.61` (`versionCode 61`), remocao da orientacao
   "hash": "38e6b2c84c01f244d02d2ef64bf6f25b1a936a47"
 }
 ```
+
+## XANDEFLIX-INTEGRATED-RELEASE-01-REV03 — 2027-01-01
+
+Compatibilidade nativa do painel MASTER com o cofre criptografado `XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1` (`scrypt` RFC 7914 + `AES-256-GCM` em memoria), compilacao definitiva `1.0.61` (`versionCode 61`) com a chave publica de producao `prod-master-2027-v1` e evidencia em `docs/evidence/XANDEFLIX_INTEGRATED_RELEASE_01_REV03_EVIDENCE.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
+  "path": "docs/governance/authorizations/XANDEFLIX-INTEGRATED-RELEASE-01-REV03.json",
+  "hash": "fa3edf50a05439ba3b56b098b7fa90d37123e9bf"
+}
+```

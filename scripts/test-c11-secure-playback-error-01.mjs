@@ -12,6 +12,7 @@
  */
 
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,7 @@ const {
   encryptPlaybackDiagnosticV2,
   decryptPlaybackDiagnosticV2,
   isEncryptedDiagnosticEnvelopeV2,
+  unwrapMasterDiagnosticVaultV1,
 } = await import(
   new URL('../src/playback/playback-diagnostic-crypto.ts', import.meta.url)
 );
@@ -235,9 +237,85 @@ await test('T5_UI_CONTRACTS_ZERO_USER_NOISE_AND_PRESERVED_BUTTON_LAYOUT', () => 
   const mgrSrc = fs.readFileSync(path.join(root, 'src/debug/manager/ManagerPlaybackErrors.tsx'), 'utf8');
   assert.match(mgrSrc, /isMaster/);
   assert.match(mgrSrc, /decryptPlaybackDiagnosticV2/);
+  assert.match(mgrSrc, /unwrapMasterDiagnosticVaultV1/);
 
   const panelSrc = fs.readFileSync(path.join(root, 'src/debug/manager/ManagerPanelPage.tsx'), 'utf8');
   assert.match(panelSrc, /isMaster=\{managerProfile\?\.role === 'MASTER'\}/);
+});
+
+await test('T6_MASTER_VAULT_V1_SCRYPT_UNWRAP_AND_DECRYPT_ROUNDTRIP', async () => {
+  // Encrypt a synthetic RSA keypair using the EXACT Node scrypt(N=32768,r=8,p=1)+AES-256-GCM format
+  // produced by scripts/provision-diagnostic-master-keys.mjs and unlock it with pure browser WebCrypto scrypt!
+  const synth = await generateSyntheticMasterKeyPair('synthetic-vault-compat-01', 1);
+  const pkcs8Der = Buffer.from(synth.privateKeyPkcs8B64, 'base64');
+  const spkiDer = Buffer.from(synth.publicKeySpkiB64, 'base64');
+  const pubSha = crypto.createHash('sha256').update(spkiDer).digest('hex');
+  const passphrase = 'Synthetic-Vault-Passphrase-2027!';
+  const salt = crypto.randomBytes(32);
+  const iv = crypto.randomBytes(12);
+  const kek = crypto.scryptSync(passphrase, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  const cipher = crypto.createCipheriv('aes-256-gcm', kek, iv);
+  const ct = Buffer.concat([cipher.update(pkcs8Der), cipher.final()]);
+  const tag = cipher.getAuthTag();
+
+  const vault = {
+    schema: 'XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1',
+    algorithm: 'RSA-OAEP-256',
+    modulusBits: 2048,
+    keyId: synth.keyId,
+    keyVersion: 1,
+    publicKeySha256: pubSha,
+    createdAtIso: new Date().toISOString(),
+    encryptedPrivateKey: {
+      kdf: 'scrypt',
+      kdfParams: { N: 32768, r: 8, p: 1, keyLen: 32 },
+      cipher: 'aes-256-gcm',
+      saltB64: salt.toString('base64'),
+      ivB64: iv.toString('base64'),
+      tagB64: tag.toString('base64'),
+      ciphertextB64: ct.toString('base64'),
+    },
+  };
+
+  // Wrong passphrase MUST fail
+  await assert.rejects(unwrapMasterDiagnosticVaultV1(vault, 'Wrong-Passphrase-999!'), /VAULT_UNLOCK_FAILED/);
+
+  // Correct passphrase MUST unwrap exact PKCS#8 DER bit-for-bit
+  const unlocked = await unwrapMasterDiagnosticVaultV1(JSON.stringify(vault), passphrase);
+  assert.equal(unlocked.keyId, synth.keyId);
+  assert.equal(unlocked.publicKeySha256, pubSha);
+  assert.equal(unlocked.privateKeyPkcs8B64, synth.privateKeyPkcs8B64);
+
+  // Full roundtrip: encrypt V2 with public key -> decrypt with vault-unlocked private key
+  const env = await encryptPlaybackDiagnosticV2(
+    {
+      schemaVersion: DIAGNOSTIC_SCHEMA_V2,
+      packageName: 'com.xandeflix.prebuilt',
+      appVersion: '1.0.61',
+      deviceId: 'dev-vault-compat',
+      capturedAtIso: new Date().toISOString(),
+      screen: 'movie-detail',
+      failureClass: 'SOURCE_UNBOUND_OR_DISABLED',
+      failureStage: 'VOD_MOVIE',
+      technicalCode: 'DIRECTORY_SOURCE_NOT_AUTHORIZED',
+      httpStatus: 403,
+      playerEngine: 'NATIVE_MEDIA3',
+      history: {
+        appVersion: '1.0.61',
+        deviceId: 'dev-vault-compat',
+        capturedAtIso: new Date().toISOString(),
+        failureClass: 'SOURCE_UNBOUND_OR_DISABLED',
+        failureStage: 'VOD_MOVIE',
+        technicalCode: 'DIRECTORY_SOURCE_NOT_AUTHORIZED',
+        httpStatus: 403,
+        playerEngine: 'NATIVE_MEDIA3',
+        events: [],
+      },
+    },
+    { keyId: synth.keyId, keyVersion: 1, publicKeySpkiB64: synth.publicKeySpkiB64 },
+  );
+  const dec = await decryptPlaybackDiagnosticV2(env, unlocked.privateKeyPkcs8B64);
+  assert.equal(dec.technicalCode, 'DIRECTORY_SOURCE_NOT_AUTHORIZED');
 });
 
 console.log(`ALL_SECURE_PLAYBACK_ERROR_01_TESTS_PASS=${passed}/${passed}`);

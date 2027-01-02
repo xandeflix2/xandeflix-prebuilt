@@ -271,3 +271,192 @@ export function isEncryptedDiagnosticEnvelopeV2(value: unknown): value is Encryp
     /^[a-f0-9]{64}$/.test(v.dedupHash)
   );
 }
+
+export interface MasterDiagnosticVaultV1 {
+  schema: 'XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1';
+  algorithm: 'RSA-OAEP-256';
+  modulusBits: number;
+  keyId: string;
+  keyVersion: number;
+  publicKeySha256: string;
+  createdAtIso: string;
+  encryptedPrivateKey: {
+    kdf: 'scrypt';
+    kdfParams: { N: number; r: number; p: number; keyLen: number };
+    cipher: 'aes-256-gcm';
+    saltB64: string;
+    ivB64: string;
+    tagB64: string;
+    ciphertextB64: string;
+  };
+}
+
+function salsa208Core(b: Uint32Array): void {
+  const x = new Uint32Array(b);
+  for (let i = 0; i < 8; i += 2) {
+    let t: number;
+    t = (x[0] + x[12]) | 0; x[4] ^= (t << 7) | (t >>> 25);
+    t = (x[4] + x[0]) | 0; x[8] ^= (t << 9) | (t >>> 23);
+    t = (x[8] + x[4]) | 0; x[12] ^= (t << 13) | (t >>> 19);
+    t = (x[12] + x[8]) | 0; x[0] ^= (t << 18) | (t >>> 14);
+    t = (x[5] + x[1]) | 0; x[9] ^= (t << 7) | (t >>> 25);
+    t = (x[9] + x[5]) | 0; x[13] ^= (t << 9) | (t >>> 23);
+    t = (x[13] + x[9]) | 0; x[1] ^= (t << 13) | (t >>> 19);
+    t = (x[1] + x[13]) | 0; x[5] ^= (t << 18) | (t >>> 14);
+    t = (x[10] + x[6]) | 0; x[14] ^= (t << 7) | (t >>> 25);
+    t = (x[14] + x[10]) | 0; x[2] ^= (t << 9) | (t >>> 23);
+    t = (x[2] + x[14]) | 0; x[6] ^= (t << 13) | (t >>> 19);
+    t = (x[6] + x[2]) | 0; x[10] ^= (t << 18) | (t >>> 14);
+    t = (x[15] + x[11]) | 0; x[3] ^= (t << 7) | (t >>> 25);
+    t = (x[3] + x[15]) | 0; x[7] ^= (t << 9) | (t >>> 23);
+    t = (x[7] + x[3]) | 0; x[11] ^= (t << 13) | (t >>> 19);
+    t = (x[11] + x[7]) | 0; x[15] ^= (t << 18) | (t >>> 14);
+
+    t = (x[0] + x[3]) | 0; x[1] ^= (t << 7) | (t >>> 25);
+    t = (x[1] + x[0]) | 0; x[2] ^= (t << 9) | (t >>> 23);
+    t = (x[2] + x[1]) | 0; x[3] ^= (t << 13) | (t >>> 19);
+    t = (x[3] + x[2]) | 0; x[0] ^= (t << 18) | (t >>> 14);
+    t = (x[5] + x[4]) | 0; x[6] ^= (t << 7) | (t >>> 25);
+    t = (x[6] + x[5]) | 0; x[7] ^= (t << 9) | (t >>> 23);
+    t = (x[7] + x[6]) | 0; x[4] ^= (t << 13) | (t >>> 19);
+    t = (x[4] + x[7]) | 0; x[5] ^= (t << 18) | (t >>> 14);
+    t = (x[10] + x[9]) | 0; x[11] ^= (t << 7) | (t >>> 25);
+    t = (x[11] + x[10]) | 0; x[8] ^= (t << 9) | (t >>> 23);
+    t = (x[8] + x[11]) | 0; x[9] ^= (t << 13) | (t >>> 19);
+    t = (x[9] + x[8]) | 0; x[10] ^= (t << 18) | (t >>> 14);
+    t = (x[15] + x[14]) | 0; x[12] ^= (t << 7) | (t >>> 25);
+    t = (x[12] + x[15]) | 0; x[13] ^= (t << 9) | (t >>> 23);
+    t = (x[13] + x[12]) | 0; x[14] ^= (t << 13) | (t >>> 19);
+    t = (x[14] + x[13]) | 0; x[15] ^= (t << 18) | (t >>> 14);
+  }
+  for (let i = 0; i < 16; i++) b[i] = (b[i] + x[i]) >>> 0;
+}
+
+function scryptBlockMix(b: Uint32Array, r: number, y: Uint32Array, x: Uint32Array): void {
+  const twoR = 2 * r;
+  x.set(b.subarray((twoR - 1) * 16, twoR * 16));
+  for (let i = 0; i < twoR; i++) {
+    const off = i * 16;
+    for (let j = 0; j < 16; j++) x[j] ^= b[off + j];
+    salsa208Core(x);
+    const dst = ((i & 1) === 0 ? (i >>> 1) : (r + (i >>> 1))) * 16;
+    y.set(x, dst);
+  }
+  b.set(y);
+}
+
+async function pbkdf2HmacSha256(password: Uint8Array, salt: Uint8Array, dkLen: number): Promise<Uint8Array> {
+  const baseKey = await crypto.subtle.importKey('raw', toArrayBuffer(password), { name: 'PBKDF2' }, false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: toArrayBuffer(salt), iterations: 1, hash: 'SHA-256' },
+    baseKey,
+    dkLen * 8,
+  );
+  return new Uint8Array(bits);
+}
+
+async function scryptDeriveKey(
+  passphrase: string,
+  salt: Uint8Array,
+  N: number,
+  r: number,
+  p: number,
+  dkLen: number,
+): Promise<Uint8Array> {
+  if (!Number.isInteger(N) || N < 2 || (N & (N - 1)) !== 0 || N > 131072 || r < 1 || r > 16 || p < 1 || p > 8) {
+    throw new Error('VAULT_KDF_PARAMS_INVALID');
+  }
+  const passBytes = new TextEncoder().encode(passphrase);
+  const blockBytes = 128 * r;
+  const bBytes = await pbkdf2HmacSha256(passBytes, salt, p * blockBytes);
+  const blockWords = 32 * r;
+  const v = new Uint32Array(N * blockWords);
+  const bWords = new Uint32Array(blockWords);
+  const y = new Uint32Array(blockWords);
+  const x = new Uint32Array(16);
+  const view = new DataView(bBytes.buffer, bBytes.byteOffset, bBytes.byteLength);
+
+  for (let i = 0; i < p; i++) {
+    const baseOff = i * blockBytes;
+    for (let w = 0; w < blockWords; w++) bWords[w] = view.getUint32(baseOff + w * 4, true);
+    for (let k = 0; k < N; k++) {
+      v.set(bWords, k * blockWords);
+      scryptBlockMix(bWords, r, y, x);
+    }
+    const nMask = N - 1;
+    for (let k = 0; k < N; k++) {
+      const j = (bWords[(2 * r - 1) * 16] & nMask) >>> 0;
+      const vOff = j * blockWords;
+      for (let w = 0; w < blockWords; w++) bWords[w] ^= v[vOff + w];
+      scryptBlockMix(bWords, r, y, x);
+    }
+    for (let w = 0; w < blockWords; w++) view.setUint32(baseOff + w * 4, bWords[w], true);
+  }
+  v.fill(0);
+  bWords.fill(0);
+  y.fill(0);
+  x.fill(0);
+  const derived = await pbkdf2HmacSha256(passBytes, bBytes, dkLen);
+  passBytes.fill(0);
+  bBytes.fill(0);
+  return derived;
+}
+
+/**
+ * Desbloqueia exclusivamente em memória o cofre criptografado XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1
+ * gerado localmente pelo proprietário via scripts/provision-diagnostic-master-keys.mjs.
+ */
+export async function unwrapMasterDiagnosticVaultV1(
+  vaultInput: string | MasterDiagnosticVaultV1,
+  passphrase: string,
+): Promise<{ keyId: string; keyVersion: number; publicKeySha256: string; privateKeyPkcs8B64: string }> {
+  const vault = (typeof vaultInput === 'string' ? JSON.parse(vaultInput) : vaultInput) as MasterDiagnosticVaultV1;
+  if (
+    !vault ||
+    vault.schema !== 'XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1' ||
+    vault.algorithm !== 'RSA-OAEP-256' ||
+    !vault.encryptedPrivateKey ||
+    vault.encryptedPrivateKey.kdf !== 'scrypt' ||
+    vault.encryptedPrivateKey.cipher !== 'aes-256-gcm'
+  ) {
+    throw new Error('VAULT_FORMAT_INVALID');
+  }
+  if (!passphrase || passphrase.length < 1) {
+    throw new Error('VAULT_PASSPHRASE_REQUIRED');
+  }
+  const { kdfParams, saltB64, ivB64, tagB64, ciphertextB64 } = vault.encryptedPrivateKey;
+  const kekBytes = await scryptDeriveKey(
+    passphrase,
+    b64ToBytes(saltB64),
+    kdfParams.N,
+    kdfParams.r,
+    kdfParams.p,
+    kdfParams.keyLen,
+  );
+  try {
+    const kek = await crypto.subtle.importKey('raw', toArrayBuffer(kekBytes), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const ct = b64ToBytes(ciphertextB64);
+    const tag = b64ToBytes(tagB64);
+    const combined = new Uint8Array(ct.length + tag.length);
+    combined.set(ct, 0);
+    combined.set(tag, ct.length);
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: toArrayBuffer(b64ToBytes(ivB64)) },
+      kek,
+      toArrayBuffer(combined),
+    );
+    const pkcs8Bytes = new Uint8Array(plainBuf);
+    const privateKeyPkcs8B64 = bytesToB64(pkcs8Bytes);
+    pkcs8Bytes.fill(0);
+    return {
+      keyId: vault.keyId,
+      keyVersion: vault.keyVersion,
+      publicKeySha256: vault.publicKeySha256,
+      privateKeyPkcs8B64,
+    };
+  } catch {
+    throw new Error('VAULT_UNLOCK_FAILED');
+  } finally {
+    kekBytes.fill(0);
+  }
+}

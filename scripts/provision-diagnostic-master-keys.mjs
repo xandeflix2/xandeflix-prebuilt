@@ -101,6 +101,47 @@ function decryptPrivateKey(enc, passphrase) {
 
 const args = parseArgs(process.argv.slice(2));
 
+if (args['decrypt-envelope']) {
+  const envFile = path.resolve(String(args['decrypt-envelope']));
+  const vaultFile = path.resolve(String(args.vault || ''));
+  if (!args.vault) {
+    console.error('Usage: node scripts/provision-diagnostic-master-keys.mjs --decrypt-envelope <ENVELOPE_JSON> --vault <VAULT_ENC_JSON>');
+    process.exit(1);
+  }
+  const envelope = JSON.parse(fs.readFileSync(envFile, 'utf8'));
+  const rawVault = JSON.parse(fs.readFileSync(vaultFile, 'utf8'));
+  const pass = await promptHidden('Enter vault passphrase to decrypt V2 envelope locally: ');
+  const pkcs8Der = decryptPrivateKey(rawVault.encryptedPrivateKey, pass);
+  const rsaPriv = crypto.createPrivateKey({ key: pkcs8Der, format: 'der', type: 'pkcs8' });
+  const rawDek = crypto.privateDecrypt(
+    { key: rsaPriv, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+    Buffer.from(envelope.wrappedKeyB64, 'base64'),
+  );
+  pkcs8Der.fill(0);
+  const combined = Buffer.from(envelope.ciphertextB64, 'base64');
+  const tag = combined.subarray(combined.length - 16);
+  const ciphertext = combined.subarray(0, combined.length - 16);
+  const aad = Buffer.from(`${envelope.schemaVersion}|${envelope.keyDomain}|${envelope.keyId}|${envelope.keyVersion}`, 'utf8');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', rawDek, Buffer.from(envelope.ivB64, 'base64'));
+  decipher.setAAD(aad);
+  decipher.setAuthTag(tag);
+  const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  rawDek.fill(0);
+  const payload = JSON.parse(plain.toString('utf8'));
+  console.log(JSON.stringify({
+    roundtripVerified: true,
+    keyId: envelope.keyId,
+    keyVersion: envelope.keyVersion,
+    schemaVersion: payload.schemaVersion,
+    appVersion: payload.appVersion,
+    failureClass: payload.failureClass,
+    technicalCode: payload.technicalCode,
+    httpStatus: payload.httpStatus,
+    historyEvents: payload.history?.events?.length ?? 0,
+  }, null, 2));
+  process.exit(0);
+}
+
 if (args.verify) {
   const vaultFile = path.resolve(String(args.verify));
   const raw = JSON.parse(fs.readFileSync(vaultFile, 'utf8'));
