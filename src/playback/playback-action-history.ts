@@ -16,7 +16,7 @@ import type { PlaybackFailureClass, PlaybackFailureStage } from './playback-erro
 
 export const ACTION_HISTORY_MAX_EVENTS = 30;
 export const ACTION_HISTORY_WINDOW_MS = 5 * 60 * 1000;
-export const CURRENT_APP_VERSION = '1.0.60';
+export const CURRENT_APP_VERSION = '1.0.61';
 
 export interface PlaybackActionEventInput {
   module: string;

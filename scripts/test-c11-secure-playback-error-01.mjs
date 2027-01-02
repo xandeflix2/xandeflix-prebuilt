@@ -129,7 +129,7 @@ await test('T3_ACTION_HISTORY_RING_BUFFER_30_EVENTS_5_MINUTES_AND_SANITIZATION',
   assert.equal(frozen.events[29].action, 'STEP_35');
   assert.equal(frozen.events[29].authState, undefined, 'Credential-like field must be stripped');
   assert.equal(frozen.events[29].licenseState, 'ACTIVE');
-  assert.equal(frozen.appVersion, '1.0.60');
+  assert.equal(frozen.appVersion, '1.0.61');
   assert.equal(Object.isFrozen(frozen.events), true);
 });
 
@@ -151,7 +151,7 @@ await test('T4_HYBRID_ENCRYPTION_V2_ROUNDTRIP_TAMPER_AND_WRONG_KEY_REJECTION', a
   const payload = {
     schemaVersion: DIAGNOSTIC_SCHEMA_V2,
     packageName: 'com.xandeflix.prebuilt',
-    appVersion: '1.0.60',
+    appVersion: '1.0.61',
     deviceId: 'dev-tablet-synthetic',
     capturedAtIso: history.capturedAtIso,
     screen: 'movie-detail',

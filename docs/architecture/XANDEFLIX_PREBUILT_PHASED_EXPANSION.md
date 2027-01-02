@@ -1843,3 +1843,17 @@ Unificacao dos erros de reproducao no pop-up centralizado sem ruido tecnico ao u
   "hash": "5e674c929412469348404bcc712f7dbaa6875f0e"
 }
 ```
+
+## XANDEFLIX-INTEGRATED-RELEASE-01-REV02 — 2027-01-01
+
+Preparacao canonica da versao `1.0.61` (`versionCode 61`), remocao da orientacao residual de copiar diagnostico em `LiveTvPage.tsx`, ferramenta local auditavel de provisionamento de chaves MASTER (`scripts/provision-diagnostic-master-keys.mjs`) e changelog consolidado em `docs/evidence/XANDEFLIX_INTEGRATED_RELEASE_01_REV02_CHANGELOG.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02",
+  "path": "docs/governance/authorizations/XANDEFLIX-INTEGRATED-RELEASE-01-REV02.json",
+  "hash": "38e6b2c84c01f244d02d2ef64bf6f25b1a936a47"
+}
+```

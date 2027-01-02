@@ -770,7 +770,7 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
       setLiveDiagnosticCopied(false);
       if (consecutiveAutoSwitches.current >= MAX_CONSECUTIVE_AUTO_SWITCHES) {
         setStreamError('LIVE_PREVIEW_PLAYBACK_FAILED');
-        setLiveMessage('Sinal interrompido após múltiplas tentativas. Selecione outro canal ou copie o diagnóstico.');
+        setLiveMessage('Sinal interrompido após múltiplas tentativas. Selecione outro canal ou envie um relato ao gestor.');
         void cleanup(false).catch(() => {});
         return;
       }
