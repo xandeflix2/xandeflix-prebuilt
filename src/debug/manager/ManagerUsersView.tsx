@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { VirtualizedManagerTable } from './VirtualizedManagerTable.tsx';
 import {
   FULL_MANAGER_PERMISSIONS,
   sanitizeManagerErrorMessage,
@@ -351,8 +352,14 @@ export function ManagerUsersView({ authority, profile, staffOnly = false }: Prop
           <p role="status">Carregando gestores…</p>
         ) : (
           <div className="mgr-staff-table-wrap">
-            <table className="mgr-staff-table">
-              <thead>
+            <VirtualizedManagerTable
+              items={staff}
+              getRowKey={(item) => item.userId}
+              colCount={6}
+              estimatedRowHeight={64}
+              ariaLabel="Gestores e revendedores"
+              tableClassName="mgr-staff-table"
+              header={
                 <tr>
                   <th>Gestor</th>
                   <th>Perfil</th>
@@ -361,9 +368,8 @@ export function ManagerUsersView({ authority, profile, staffOnly = false }: Prop
                   <th>Privilégios</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
                 </tr>
-              </thead>
-              <tbody>
-                {staff.map((item) => {
+              }
+              renderItem={(item) => {
                   const isMasterRow = item.role === 'MASTER' || item.userId === profile.userId;
                   const permLabels = summarizePermissions(item);
                   const customerCount = item.customerCount ?? 0;
@@ -489,9 +495,8 @@ export function ManagerUsersView({ authority, profile, staffOnly = false }: Prop
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
+              }}
+            />
             {!staff.length && <p>Nenhum gestor disponível.</p>}
           </div>
         )}
@@ -890,25 +895,29 @@ export function ManagerUsersView({ authority, profile, staffOnly = false }: Prop
         <p role="status">Carregando usuários…</p>
       ) : (
         <>
-          <div style={{ overflowX: 'auto', marginBottom: 20 }}>
-            <table style={{ width: '100%', textAlign: 'left' }}>
-              <thead>
+          <div style={{ marginBottom: 20 }}>
+            <VirtualizedManagerTable
+              items={users}
+              getRowKey={(item) => item.userId}
+              colCount={3}
+              estimatedRowHeight={46}
+              ariaLabel="Usuários consumidores"
+              tableStyle={{ width: '100%', textAlign: 'left' }}
+              header={
                 <tr>
                   <th>Nome</th>
                   <th>Perfil</th>
                   <th>Status</th>
                 </tr>
-              </thead>
-              <tbody>
-                {users.map((item) => (
-                  <tr key={item.userId}>
-                    <td>{item.name}</td>
-                    <td>USER</td>
-                    <td>{item.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              }
+              renderItem={(item) => (
+                <tr>
+                  <td>{item.name}</td>
+                  <td>USER</td>
+                  <td>{item.status}</td>
+                </tr>
+              )}
+            />
             {!users.length && <p>Nenhum usuário disponível.</p>}
           </div>
           <div style={{ display: 'grid', gap: 16 }}>

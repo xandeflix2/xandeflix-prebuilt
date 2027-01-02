@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from 'react';
+import { VirtualizedManagerTable } from './VirtualizedManagerTable.tsx';
 import type { ManagerInstallationListItem } from '../../control-plane/control-plane.types.ts';
 
 interface AdminInstallationsViewProps {
@@ -120,21 +121,25 @@ export const AdminInstallationsView: React.FC<AdminInstallationsViewProps> = ({
           Nenhuma instalação encontrada com os filtros informados.
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Código</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Plataforma / Tipo</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Hardware (Fabricante/Modelo)</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Versão App</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Correlação de Aparelho</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Visto pela última vez</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((inst) => (
+        <VirtualizedManagerTable
+          items={filtered}
+          getRowKey={(inst) => inst.installationId}
+          colCount={7}
+          estimatedRowHeight={62}
+          ariaLabel="Registro de instalações"
+          tableStyle={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}
+          header={
+            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Código</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Plataforma / Tipo</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Hardware (Fabricante/Modelo)</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Versão App</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Correlação de Aparelho</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Visto pela última vez</th>
+            </tr>
+          }
+          renderItem={(inst) => (
                 <tr key={inst.installationId} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                   <td style={{ padding: '0.75rem' }}>
                     <strong style={{ color: '#38bdf8' }}>{inst.displayCode}</strong>
@@ -181,10 +186,8 @@ export const AdminInstallationsView: React.FC<AdminInstallationsViewProps> = ({
                     {inst.lastSeenAt ? new Date(inst.lastSeenAt).toLocaleString('pt-BR') : '-'}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          )}
+        />
       )}
     </div>
   );
