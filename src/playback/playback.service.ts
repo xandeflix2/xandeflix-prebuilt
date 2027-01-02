@@ -18,6 +18,9 @@ import type {
   ResolvedPlaybackRequest,
 } from './playback.types.ts';
 import { PlaybackError } from './playback-errors.ts';
+import { playbackActionHistory, type PlaybackActionEventInput } from './playback-action-history.ts';
+import { clearPlaybackError, publishPlaybackError } from './playback-error-bus.ts';
+import type { ClassifyPlaybackErrorInput } from './playback-error-classifier.ts';
 import { copyDiagnosticText, formatPlaybackFailureDiagnostic } from './live-playback-diagnostic.ts';
 import { type RuntimeSourceContext } from './source-runtime-context.ts';
 import { type StreamResolver } from './stream-resolver.interface.ts';
@@ -632,6 +635,24 @@ export class PlaybackService {
       state: 'NATIVE_PLAYER_ERROR',
       errorMessage,
     };
+  }
+
+  recordPlaybackAction(input: PlaybackActionEventInput): void {
+    playbackActionHistory.record(input);
+  }
+
+  publishPlaybackError(
+    input: ClassifyPlaybackErrorInput & {
+      screen: string;
+      deviceId?: string | null;
+      legacyV1Diagnostic?: string | null;
+    },
+  ): void {
+    publishPlaybackError(input);
+  }
+
+  clearPlaybackError(): void {
+    clearPlaybackError();
   }
 
   private async releaseSession(reason: string): Promise<void> {

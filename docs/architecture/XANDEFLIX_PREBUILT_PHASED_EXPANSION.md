@@ -1829,3 +1829,17 @@ Virtualizacao vertical reutilizavel das tabelas e listas administrativas do Pain
   "hash": "0598d8b467ab7016ed8f88177e67b3e10254b7cd"
 }
 ```
+
+## XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01 — 2027-01-01
+
+Unificacao dos erros de reproducao no pop-up centralizado sem ruido tecnico ao usuario, historico tecnico em buffer circular (30 eventos/5 min), criptografia hibrida autenticada V2, restricao MASTER-only no backend e homologacao fisica no tablet SM-X610 (consolidado com XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01 no GATE XANDEFLIX-INTEGRATED-RELEASE-01 — REV01). Evidencia em `docs/evidence/XANDEFLIX_SECURE_PLAYBACK_ERROR_01_REV01.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01.json",
+  "hash": "5e674c929412469348404bcc712f7dbaa6875f0e"
+}
+```

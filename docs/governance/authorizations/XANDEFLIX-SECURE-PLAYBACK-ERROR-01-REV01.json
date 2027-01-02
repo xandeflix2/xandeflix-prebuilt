@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_GATE_SECURE_PLAYBACK_ERROR_01_REV01",
+  "reason": "Unify pre-player and post-player playback errors into centered PlaybackErrorNotice modal without user-visible technical noise, add 30-event/5-min sanitized action history buffer, implement V2 hybrid authenticated encryption (RSA-OAEP-256 + AES-256-GCM) with MASTER-only backend enforcement, and prepare experimental tablet homologation APK (versionCode 60 / 1.0.60).",
+  "physicalImpact": "REQUIRED",
+  "physicalImpactJustification": "Homologacao fisica autorizada exclusivamente no tablet Samsung SM-X610 (XF-3PNU-8AAS) via instalacao in-place mantendo versionCode 60, assinatura historica e rollback garantido para o APK original 1.0.60.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run security:check",
+    "npm run playback:check",
+    "npm run c11:new-device:lock",
+    "node scripts/test-c11-secure-playback-error-01.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_SECURE_PLAYBACK_ERROR_01_REV01.md",
+  "compatibilityRisk": "LOW_PLAYBACK_ERROR_UI_AND_ADDITIVE_MIGRATION",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01",
+    "scripts/test-live-playback-epg-01.mjs": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "scripts/test-series-episode-return.mjs": "XANDEFLIX-TEST-TEMP-HYGIENE-01",
+    "src/App.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV07",
+    "src/debug/manager/ManagerPanelPage.tsx": "XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01",
+    "src/index.css": "XANDEFLIX-UI-REFINEMENT-04-CONSOLIDATION-01",
+    "src/playback/playback.service.ts": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "src/ui/components/LiveEpgPanel.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "src/ui/components/PhoneMovieDetail.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "src/ui/components/SeriesDetailSections.tsx": "XANDEFLIX-SERIES-DETAILS-01-REV01",
+    "src/ui/pages/LiveTvPage.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV08",
+    "src/ui/pages/MovieDetailPage.tsx": "XANDEFLIX-LIVE-PLAYBACK-EPG-01-REV05",
+    "src/ui/pages/SeriesDetailPage.tsx": "XANDEFLIX-SERIES-DETAILS-01-REV01"
+  },
+  "changes": [
+    {
+      "path": "scripts/test-c11-secure-playback-error-01.mjs",
+      "before": null,
+      "after": "48ba515c2a5c6ffc433d2c0b31cf083e746c2358"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "444ed24c3bd931e8cc47388961456a4f289447f9",
+      "after": "acb256f87ff1db8c1d20df97934ba3fe90d932b5"
+    },
+    {
+      "path": "scripts/test-live-playback-epg-01.mjs",
+      "before": "d41bc0492d0c7391fba21f4724d7fd213ee20669",
+      "after": "c47548746c3b19dbcccde25d69ee83c3a834611b"
+    },
+    {
+      "path": "scripts/test-series-episode-return.mjs",
+      "before": "5413da5078f8ce5b449652fb9bd4ca80596f2463",
+      "after": "153e7348a161fdff1eecea162f4b83b24d603aa2"
+    },
+    {
+      "path": "src/App.tsx",
+      "before": "5d168da9175aea552411709f05639ee2bee6d561",
+      "after": "964fa5aa96587adce84909dc7859528e4c4fa7aa"
+    },
+    {
+      "path": "src/control-plane/client/playback-error-report.service.ts",
+      "before": "6683bd9eb29ccfd9d7871357997cbe2fcda5b411",
+      "after": "8a55ded1232ac16ef4456edc7a14b469fedb20b0"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.tsx",
+      "before": "daf923cee6d4e829a4a75d0815c2229d77774496",
+      "after": "788de2d9aacc9cdd0acbc0109024998f6fa20479"
+    },
+    {
+      "path": "src/debug/manager/ManagerPlaybackErrors.tsx",
+      "before": "dcb9e8ebd55764c211a98626d4d1aa801f1db232",
+      "after": "b729c629f1f955ff37aa47ec52a2165b9997a289"
+    },
+    {
+      "path": "src/index.css",
+      "before": "a6b31c6147116425d54f69e72a631bd30b97e6cd",
+      "after": "6b4bab306e99a4833bf8c8b25b970cde55be64ee"
+    },
+    {
+      "path": "src/playback/playback-action-history.ts",
+      "before": null,
+      "after": "2e45f8fa146a87e67b0dad6157274f36bf6a54d5"
+    },
+    {
+      "path": "src/playback/playback-diagnostic-crypto.ts",
+      "before": null,
+      "after": "d912dbd30b9288d29958a02230b176abe86983aa"
+    },
+    {
+      "path": "src/playback/playback-error-bus.ts",
+      "before": null,
+      "after": "bb9bdefed52f60cd47aa5f57b698f3474f598b95"
+    },
+    {
+      "path": "src/playback/playback-error-classifier.ts",
+      "before": null,
+      "after": "3b1612fa2d742c4ee68cdf1dcee803b05a5cc4a7"
+    },
+    {
+      "path": "src/playback/playback.service.ts",
+      "before": "a560a243c3f56bbee76afd0f587610df9136f1d6",
+      "after": "8c25b7bd9ed516d09bbccf5ed6fd41e8029f5e9c"
+    },
+    {
+      "path": "src/ui/components/LiveEpgPanel.tsx",
+      "before": "c50b9de512babfc3f5dcfd79691b2aa892e6b92d",
+      "after": "1495f8ff1b9b54c548808c61ccb37c882e337445"
+    },
+    {
+      "path": "src/ui/components/PhoneMovieDetail.tsx",
+      "before": "a9cf45cf9d177ab66dabde7f3d500d30c81eb2de",
+      "after": "8d5f93a4f1a5eaa629864ac791194d97cf6abf73"
+    },
+    {
+      "path": "src/ui/components/PlaybackErrorNotice.tsx",
+      "before": "957f093573f849ff196716877f913569d04ba6b3",
+      "after": "319862dbc866ddbfda163af628b357766cf9443d"
+    },
+    {
+      "path": "src/ui/components/SeriesDetailSections.tsx",
+      "before": "2173d768aa86dfada5f3b7ecdf2a410c91c27cac",
+      "after": "395de95c944f8bddc929a9610d37b7e71f8fd1d9"
+    },
+    {
+      "path": "src/ui/pages/LiveTvPage.tsx",
+      "before": "2f64ce791bd06217db57c4c1251ccc09848620ea",
+      "after": "bbb47b3265226e7718fbc2f310323addd5cd656a"
+    },
+    {
+      "path": "src/ui/pages/MovieDetailPage.tsx",
+      "before": "b369cb18f9f33bcd3d687204377a18545cdbf6d6",
+      "after": "fc2f6d0dfc99d64db1184d46c5a7f29645d6fc55"
+    },
+    {
+      "path": "src/ui/pages/SeriesDetailPage.tsx",
+      "before": "8c19c7e3449b759bd2e43a64155cb9d8df2f57f0",
+      "after": "c8969597daeb86f0566044b5beecbca0ba00ea57"
+    },
+    {
+      "path": "supabase/migrations/20270101120000_c11_secure_playback_error_v2_master_only.sql",
+      "before": null,
+      "after": "0f6806d1d9e35a19bf858084379734623cc47298"
+    }
+  ]
+}
