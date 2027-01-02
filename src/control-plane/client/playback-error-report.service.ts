@@ -56,12 +56,12 @@ export function createPlaybackReportRequestId(): string {
  */
 export function resolveDiagnosticRecipientKey(): DiagnosticRecipientKeyMeta | null {
   try {
-    const env = (import.meta as unknown as { env?: Record<string, unknown> })?.env;
-    const keyId = typeof env?.VITE_DIAGNOSTIC_MASTER_KEY_ID === 'string' ? env.VITE_DIAGNOSTIC_MASTER_KEY_ID.trim() : '';
-    const keyVersion = Number(env?.VITE_DIAGNOSTIC_MASTER_KEY_VERSION || '0');
-    const publicKeySpkiB64 = typeof env?.VITE_DIAGNOSTIC_MASTER_PUBLIC_KEY_SPKI === 'string'
-      ? env.VITE_DIAGNOSTIC_MASTER_PUBLIC_KEY_SPKI.trim()
-      : '';
+    const rawKeyId = import.meta.env?.VITE_DIAGNOSTIC_MASTER_KEY_ID;
+    const rawKeyVersion = import.meta.env?.VITE_DIAGNOSTIC_MASTER_KEY_VERSION;
+    const rawSpki = import.meta.env?.VITE_DIAGNOSTIC_MASTER_PUBLIC_KEY_SPKI;
+    const keyId = typeof rawKeyId === 'string' ? rawKeyId.trim() : '';
+    const keyVersion = Number(rawKeyVersion || '0');
+    const publicKeySpkiB64 = typeof rawSpki === 'string' ? rawSpki.trim() : '';
     if (!keyId || !Number.isInteger(keyVersion) || keyVersion < 1 || publicKeySpkiB64.length < 64) {
       return null;
     }
