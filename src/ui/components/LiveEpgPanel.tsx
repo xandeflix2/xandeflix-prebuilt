@@ -5,7 +5,6 @@ import {
   liveEpgService,
   type LiveEpgResult,
 } from '../../catalog/live/live-epg.service.ts';
-import { copyDiagnosticText } from '../../playback/live-playback-diagnostic.ts';
 
 interface LiveEpgPanelProps {
   channel: LiveChannel;
@@ -20,17 +19,15 @@ function EpgSchedule({ channel, browsing = false }: { channel: LiveChannel; brow
   const [result, setResult] = useState<LiveEpgResult | null>(null);
   const [now, setNow] = useState(Date.now);
   const [retry, setRetry] = useState(0);
-  const [diagnosticCopied, setDiagnosticCopied] = useState(false);
   useEffect(() => {
     let disposed = false, controller: AbortController | undefined;
     const refresh = async () => {
       controller?.abort(); controller = new AbortController();
       const request = controller;
       const next = await liveEpgService.load(channel, request.signal);
-      if (!disposed && !request.signal.aborted) { setNow(Date.now()); setDiagnosticCopied(false); setResult(next); }
+      if (!disposed && !request.signal.aborted) { setNow(Date.now()); setResult(next); }
     };
     setResult(null);
-    setDiagnosticCopied(false);
     const pending = browsing ? setTimeout(() => { void refresh(); }, 250) : undefined;
     if (!browsing) void refresh();
     const timer = setInterval(() => { void refresh(); }, 60000);
@@ -41,12 +38,11 @@ function EpgSchedule({ channel, browsing = false }: { channel: LiveChannel; brow
   const current = programs.find(p => p.start <= now && now < p.end);
   const format = (date: number) => new Date(date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const date = (time: number) => new Date(time).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  const epgDiagnostic = result && result.status !== 'ready' ? result.diagnostic : undefined;
   return <>
     <h3 className="live-epg-channel-name">{browsing ? 'Programação: ' : ''}{channel.name}</h3>
     {!result ? <p className="live-epg-message" role="status"><span className="live-epg-spinner" aria-hidden="true"/>Carregando programação…</p>
-      : result.status === 'error' ? <div className="live-epg-message" role="status"><p>{formatLiveEpgUnavailableMessage(result)}</p><button type="button" className="focusable-item live-epg-retry" onClick={() => setRetry(v => v + 1)}>Tentar novamente</button>{epgDiagnostic && <button type="button" className="focusable-item live-epg-retry" onClick={() => { void copyDiagnosticText(epgDiagnostic).then(ok => { if (ok) setDiagnosticCopied(true); }); }}>{diagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}</button>}</div>
-      : !programs.length ? <div className="live-epg-message" role="status"><p>{formatLiveEpgUnavailableMessage(result)}</p>{epgDiagnostic && <button type="button" className="focusable-item live-epg-retry" onClick={() => { void copyDiagnosticText(epgDiagnostic).then(ok => { if (ok) setDiagnosticCopied(true); }); }}>{diagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}</button>}</div>
+      : result.status === 'error' ? <div className="live-epg-message" role="status"><p>{formatLiveEpgUnavailableMessage(result)}</p><button type="button" className="focusable-item live-epg-retry" onClick={() => setRetry(v => v + 1)}>Tentar novamente</button></div>
+      : !programs.length ? <div className="live-epg-message" role="status"><p>{formatLiveEpgUnavailableMessage(result)}</p></div>
       : <>
         {!current && <p className="live-epg-message">A fonte não informou o programa atual.</p>}
         <ol className="live-epg-programs">{programs.map(program => {

@@ -10,6 +10,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExclusiveDeviceSourceForm } from './ExclusiveDeviceSourceForm.tsx';
+import { VirtualizedManagerTable } from './VirtualizedManagerTable.tsx';
 import type { ExclusiveSourceAuthority, ExclusiveSourceTarget } from './exclusive-device-source.ts';
 import {
   sanitizeManagerErrorMessage,
@@ -414,22 +415,27 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
           Nenhum cliente encontrado com os filtros informados.
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Apelido</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>ID do Cliente</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Visto pela última vez</th>
-                <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Licenças</th>
-                {isMaster && <th style={{ padding: '0.6rem 0.75rem' }}>Responsável</th>}
-                <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Criado em</th>
-                <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((c) => {
+        <VirtualizedManagerTable
+          items={filtered}
+          getRowKey={(c) => c.customerId}
+          colCount={isMaster ? 8 : 7}
+          estimatedRowHeight={62}
+          ariaLabel="Lista de clientes"
+          layoutVersion={`${inspectedCustomerId || ''}:${inspectLoading ? '1' : '0'}:${inspectedCustomer?.customer.customerId || ''}:${sourceTarget?.deviceId || ''}`}
+          tableStyle={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}
+          header={
+            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Apelido</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>ID do Cliente</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+              <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Visto pela última vez</th>
+              <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Licenças</th>
+              {isMaster && <th style={{ padding: '0.6rem 0.75rem' }}>Responsável</th>}
+              <th style={{ padding: '0.6rem 0.75rem', whiteSpace: 'nowrap' }}>Criado em</th>
+              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Ações</th>
+            </tr>
+          }
+          renderItem={(c) => {
                 const badge = statusBadgeColor(c.status);
                 const consumerInfo = consumerById.get(c.customerId);
                 const assignedAdmin = consumerInfo?.adminId ? staffById.get(consumerInfo.adminId) : undefined;
@@ -786,10 +792,8 @@ export const AdminCustomersView: React.FC<AdminCustomersViewProps> = ({
                   )}
                   </React.Fragment>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
+          }}
+        />
       )}
 
       {/* Modal de Alteração de Status com Confirmação Explícita */}

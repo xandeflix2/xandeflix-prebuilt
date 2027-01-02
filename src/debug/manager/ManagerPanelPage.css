@@ -1,5 +1,6 @@
 @import './manager-theme.css';
 @import './ManagerUsersView.css';
+@import './VirtualizedManagerTable.css';
 
 .manager-panel-page {
   box-sizing: border-box;

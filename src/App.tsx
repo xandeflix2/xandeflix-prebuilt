@@ -76,6 +76,7 @@ import { canUseSourceCatalog, finishSourceRestart } from './bootstrap/source-rep
 import { GoogleCast, hasGoogleCast } from './playback/google-cast.ts';
 import { handleNativePlayerReturn, getNativePlaybackErrorNotice } from './playback/native-playback-error-notice.ts';
 import { capturePlaybackSupportDiagnostic } from './playback/playback-support-diagnostic.ts';
+import { clearPlaybackError, publishPlaybackError } from './playback/playback-error-bus.ts';
 import { InstallationRegistryService } from './control-plane/client/installation-registry.service.ts';
 import { DeviceIdentityService } from './device/device-identity.service.ts';
 import { bootTelemetry } from './diagnostics/boot-telemetry.ts';
@@ -393,8 +394,21 @@ export default function App(): React.JSX.Element {
     void addNativePlayerResumeListener((event) => {
       if (disposed) return;
       void handleNativePlayerReturn(event, (reason) => defaultPlaybackService.stopPlayback(reason), (notice) => {
-        setPlaybackSupportDiagnostic(notice ? capturePlaybackSupportDiagnostic(event, routeStateRef.current.current.view) : null);
+        const legacyDiag = notice ? capturePlaybackSupportDiagnostic(event, routeStateRef.current.current.view) : null;
+        setPlaybackSupportDiagnostic(legacyDiag);
         setNativePlaybackErrorNotice(notice);
+        if (notice) {
+          publishPlaybackError({
+            rawCode: event.errorCode || 'NATIVE_ERROR',
+            errorCategory: event.errorCategory || 'MEDIA_ERROR',
+            rawMessage: notice,
+            httpStatus: typeof event.httpStatus === 'number' ? event.httpStatus : null,
+            failureStage: 'PLAYER_RUNTIME',
+            screen: routeStateRef.current.current.view,
+            playerEngine: 'NATIVE_MEDIA3',
+            legacyV1Diagnostic: legacyDiag,
+          });
+        }
       });
     })
       .then((handle) => {
@@ -426,11 +440,25 @@ export default function App(): React.JSX.Element {
 
   // A new attempt clears only the prior playback notice, not activation/catalog state.
   useEffect(() => defaultPlaybackService.subscribe((session) => {
-    if (session.state === 'RESOLVING') setNativePlaybackErrorNotice(null);
+    if (session.state === 'RESOLVING') {
+      setNativePlaybackErrorNotice(null);
+      clearPlaybackError();
+    }
     if (session.state === 'ERROR' && session.nativeErrorCode) {
       const event = { errorCode: session.nativeErrorCode };
-      setPlaybackSupportDiagnostic(capturePlaybackSupportDiagnostic(event, routeStateRef.current.current.view));
-      setNativePlaybackErrorNotice(getNativePlaybackErrorNotice(event));
+      const legacyDiag = capturePlaybackSupportDiagnostic(event, routeStateRef.current.current.view);
+      const notice = getNativePlaybackErrorNotice(event);
+      setPlaybackSupportDiagnostic(legacyDiag);
+      setNativePlaybackErrorNotice(notice);
+      publishPlaybackError({
+        rawCode: session.nativeErrorCode,
+        errorCategory: 'PLAYER_INIT_FAILED',
+        rawMessage: notice,
+        failureStage: 'PLAYER_INIT',
+        screen: routeStateRef.current.current.view,
+        playerEngine: 'NATIVE_MEDIA3',
+        legacyV1Diagnostic: legacyDiag,
+      });
     }
   }), []);
 

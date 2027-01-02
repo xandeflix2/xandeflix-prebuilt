@@ -72,6 +72,7 @@ import { ManagerDeviceRegistrationFields } from './ManagerDeviceRegistrationFiel
 import { managerActivationFailure } from './manager-activation-feedback.ts';
 import { AdminInstallationsView } from './AdminInstallationsView.tsx';
 import { AdminAuditView } from './AdminAuditView.tsx';
+import { VirtualizedManagerList, VirtualizedManagerTable } from './VirtualizedManagerTable.tsx';
 import {
   getPublicDeviceActivationService,
   type PublicDeviceActivationSession,
@@ -1582,7 +1583,10 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
 
           <div className="manager-header-actions">
             {(!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || managerProfile.permissions.canViewDevicesInstallations) && (
-              <ManagerPlaybackErrors userId={managerProfile ? managerSession?.userId : undefined} />
+              <ManagerPlaybackErrors
+              userId={managerProfile?.role === 'MASTER' ? managerSession?.userId : undefined}
+              isMaster={managerProfile?.role === 'MASTER'}
+            />
             )}
             {(!managerProfile || managerProfile.role === 'MASTER' || !managerProfile.permissions || managerProfile.permissions.canActivateDevices) && (
               <ManagerActivationRequests userId={managerProfile ? managerSession?.userId : undefined} onOpenClaim={claim => {
@@ -1837,14 +1841,18 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                 Nenhuma solicitação de reativação registrada.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {deviceReactivationRequests.map((request) => {
+              <VirtualizedManagerList
+                items={deviceReactivationRequests}
+                getItemKey={(request) => request.requestId}
+                estimatedItemHeight={84}
+                gapPx={12}
+                ariaLabel="Solicitações de reativação"
+                renderItem={(request) => {
                   const expired = isReactivationRequestExpired(request);
                   const isBusy = reactivationBusyRequestId === request.requestId;
 
                   return (
                     <div
-                      key={request.requestId}
                       style={{
                         backgroundColor: '#151d30',
                         borderRadius: '6px',
@@ -1912,8 +1920,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                }}
+              />
             )}
           </div>
         )}
@@ -2586,21 +2594,27 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                     : 'Nenhuma fonte encontrada com os filtros informados.'}
                 </div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table className="mgr-sources-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
-                        <th style={{ padding: '0.6rem 0.75rem' }}>Fonte</th>
-                        <th style={{ padding: '0.6rem 0.75rem' }}>Origem</th>
-                        <th style={{ padding: '0.6rem 0.75rem' }}>Cliente(s)</th>
-                        <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                        <th style={{ padding: '0.6rem 0.75rem' }}>Aparelhos</th>
-                        <th style={{ padding: '0.6rem 0.75rem' }}>Atualizada em</th>
-                        <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredUnifiedSourceRows.map((row) => {
+                <VirtualizedManagerTable
+                  items={filteredUnifiedSourceRows}
+                  getRowKey={(row) => row.id}
+                  colCount={7}
+                  estimatedRowHeight={58}
+                  ariaLabel="Tabela unificada de fontes"
+                  tableClassName="mgr-sources-table"
+                  tableStyle={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}
+                  layoutVersion={`${editingSourceId || ''}:${expandedSourceId || ''}:${Object.keys(sourceFeedback).join(',')}`}
+                  header={
+                    <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
+                      <th style={{ padding: '0.6rem 0.75rem' }}>Fonte</th>
+                      <th style={{ padding: '0.6rem 0.75rem' }}>Origem</th>
+                      <th style={{ padding: '0.6rem 0.75rem' }}>Cliente(s)</th>
+                      <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+                      <th style={{ padding: '0.6rem 0.75rem' }}>Aparelhos</th>
+                      <th style={{ padding: '0.6rem 0.75rem' }}>Atualizada em</th>
+                      <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
+                    </tr>
+                  }
+                  renderItem={(row) => {
                         if (row.kind === 'SELF_SERVICE') {
                           const { src, deviceCount } = row;
                           return (
@@ -3049,10 +3063,8 @@ export const ManagerPanelPage: React.FC<ManagerPanelPageProps> = ({ onBack }) =>
                             )}
                           </React.Fragment>
                         );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                  }}
+                />
               )}
             </div>
           </>

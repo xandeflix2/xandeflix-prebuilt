@@ -1815,3 +1815,59 @@ Fecha janela real de concorrencia em PlaybackService.navigateEpisode movendo nav
   "hash": "b1d0d432afde3b389171e2205d48e6b6ea5ed3e7"
 }
 ```
+
+## XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01 — 2027-01-01
+
+Virtualizacao vertical reutilizavel das tabelas e listas administrativas do Painel Gestor/Admin (zero dependencias externas, paridade visual/funcional/responsiva e benchmark sinteticamente medido de 100 a 10.000 registros). Evidencia em `docs/evidence/XANDEFLIX_MANAGER_TABLE_VIRTUALIZATION_01_REV01.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01.json",
+  "hash": "0598d8b467ab7016ed8f88177e67b3e10254b7cd"
+}
+```
+
+## XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01 — 2027-01-01
+
+Unificacao dos erros de reproducao no pop-up centralizado sem ruido tecnico ao usuario, historico tecnico em buffer circular (30 eventos/5 min), criptografia hibrida autenticada V2, restricao MASTER-only no backend e homologacao fisica no tablet SM-X610 (consolidado com XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01 no GATE XANDEFLIX-INTEGRATED-RELEASE-01 — REV01). Evidencia em `docs/evidence/XANDEFLIX_SECURE_PLAYBACK_ERROR_01_REV01.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
+  "path": "docs/governance/authorizations/XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01.json",
+  "hash": "5e674c929412469348404bcc712f7dbaa6875f0e"
+}
+```
+
+## XANDEFLIX-INTEGRATED-RELEASE-01-REV02 — 2027-01-01
+
+Preparacao canonica da versao `1.0.61` (`versionCode 61`), remocao da orientacao residual de copiar diagnostico em `LiveTvPage.tsx`, ferramenta local auditavel de provisionamento de chaves MASTER (`scripts/provision-diagnostic-master-keys.mjs`) e changelog consolidado em `docs/evidence/XANDEFLIX_INTEGRATED_RELEASE_01_REV02_CHANGELOG.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02",
+  "path": "docs/governance/authorizations/XANDEFLIX-INTEGRATED-RELEASE-01-REV02.json",
+  "hash": "38e6b2c84c01f244d02d2ef64bf6f25b1a936a47"
+}
+```
+
+## XANDEFLIX-INTEGRATED-RELEASE-01-REV03 — 2027-01-01
+
+Compatibilidade nativa do painel MASTER com o cofre criptografado `XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1` (`scrypt` RFC 7914 + `AES-256-GCM` em memoria), compilacao definitiva `1.0.61` (`versionCode 61`) com a chave publica de producao `prod-master-2027-v1` e evidencia em `docs/evidence/XANDEFLIX_INTEGRATED_RELEASE_01_REV03_EVIDENCE.md`.
+
+<!-- CANON-01:AUTHORIZATION -->
+```json
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
+  "path": "docs/governance/authorizations/XANDEFLIX-INTEGRATED-RELEASE-01-REV03.json",
+  "hash": "b345d3d88d4500c486ea1cf7cfe8c8201056ddfd"
+}
+```

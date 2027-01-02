@@ -1,12 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Browser } from '@capacitor/browser';
-import { getMultiDeviceContactService } from '../../control-plane/client/multi-device-contact.service.ts';
-import { whatsappPlaybackSupportUrl } from '../../playback/playback-support-diagnostic.ts';
-import { createPlaybackReportRequestId, getPlaybackErrorReportService } from '../../control-plane/client/playback-error-report.service.ts';
-import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
+import {
+  createPlaybackReportRequestId,
+  getPlaybackErrorReportService,
+} from '../../control-plane/client/playback-error-report.service.ts';
+import {
+  classifyPlaybackError,
+  containsForbiddenTechnicalNoise,
+} from '../../playback/playback-error-classifier.ts';
+import {
+  clearPlaybackError,
+  getCurrentPlaybackError,
+  subscribePlaybackError,
+  type UnifiedPlaybackErrorNotice,
+} from '../../playback/playback-error-bus.ts';
+import {
+  DIAGNOSTIC_SCHEMA_V2,
+  type PlaybackDiagnosticPayloadV2,
+} from '../../playback/playback-diagnostic-crypto.ts';
+import { playbackActionHistory } from '../../playback/playback-action-history.ts';
 import { navigateErrorControls } from '../dpad-error-controls.ts';
-import { canUsePlaybackWhatsapp } from '../playback-support-profile.ts';
-import { GoogleCast, hasGoogleCast } from '../../playback/google-cast.ts';
 
 interface PlaybackErrorNoticeProps {
   message: string | null;
@@ -14,10 +26,19 @@ interface PlaybackErrorNoticeProps {
   onDismiss: () => void;
 }
 
+/**
+ * Helper mantido exclusivamente para uso interno no painel administrativo MASTER
+ * (ManagerPlaybackErrors.tsx). NUNCA é exposto ao usuário final no pop-up de erro.
+ */
 export async function copyDiagnostic(text: string): Promise<void> {
   try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return; }
-  } catch { /* Some WebViews deny the modern clipboard API; use the local fallback. */ }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    /* Fallback local para WebViews sem Clipboard API */
+  }
   const previous = document.activeElement;
   const field = document.createElement('textarea');
   field.value = text;
@@ -33,141 +54,229 @@ export async function copyDiagnostic(text: string): Promise<void> {
   }
 }
 
-export function PlaybackErrorNotice({ message, diagnostic, onDismiss }: PlaybackErrorNoticeProps): React.JSX.Element | null {
-  const phone = usePhoneLayout();
-  const whatsappCandidate = typeof navigator !== 'undefined'
-    && canUsePlaybackWhatsapp(navigator.userAgent, navigator.maxTouchPoints);
-  const section = useRef<HTMLElement>(null);
+export function PlaybackErrorNotice({
+  message,
+  diagnostic,
+  onDismiss,
+}: PlaybackErrorNoticeProps): React.JSX.Element | null {
+  const [busNotice, setBusNotice] = useState<UnifiedPlaybackErrorNotice | null>(() => getCurrentPlaybackError());
+  const dialogRef = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const reportRequest = useRef<string | null>(null);
   const reportAbort = useRef<AbortController | null>(null);
-  const actionFocus = useRef<{ generation: number; target: Element | null } | null>(null);
-  const dismiss = useRef(onDismiss);
+  const dismissRef = useRef(onDismiss);
   const generation = useRef(0);
   const actionPending = useRef(false);
-  const [whatsapp, setWhatsapp] = useState('');
-  const [whatsappAvailable, setWhatsappAvailable] = useState(whatsappCandidate && !hasGoogleCast());
-  const [feedback, setFeedback] = useState('');
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
+
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [feedbackTone, setFeedbackTone] = useState<'ok' | 'err' | null>(null);
+
+  useEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
+
+  useEffect(() => subscribePlaybackError((next) => setBusNotice(next)), []);
+
+  // Unifica erro vindo do event bus (pré-player/pós-player) ou da prop legada de App.tsx
+  const effectiveNotice: UnifiedPlaybackErrorNotice | null = React.useMemo(() => {
+    if (busNotice) return busNotice;
+    if (!message) return null;
+    const classified = classifyPlaybackError({
+      rawMessage: message,
+      failureStage: 'PLAYER_RUNTIME',
+    });
+    const safeMessage = containsForbiddenTechnicalNoise(message)
+      ? classified.userMessage
+      : message;
+    return {
+      id: `prop-${message.slice(0, 24)}`,
+      classified: { ...classified, userMessage: safeMessage },
+      screen: 'player',
+      frozenHistory: playbackActionHistory.freeze({
+        failureClass: classified.failureClass,
+        failureStage: classified.failureStage,
+        technicalCode: classified.technicalCode,
+        httpStatus: classified.httpStatus,
+        playerEngine: classified.playerEngine,
+      }),
+      legacyV1Diagnostic: diagnostic ?? null,
+    };
+  }, [busNotice, message, diagnostic]);
+
+  const activeKey = effectiveNotice?.id ?? null;
+
   const close = () => {
-    dismiss.current();
-    if (previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true });
+    clearPlaybackError();
+    dismissRef.current();
+    if (previousFocus.current?.isConnected) {
+      previousFocus.current.focus({ preventScroll: true });
+    }
   };
-  useEffect(() => { dismiss.current = onDismiss; }, [onDismiss]);
+
   useEffect(() => {
     generation.current += 1;
     actionPending.current = false;
-    setWhatsapp(''); setFeedback(''); setBusy(false); setHovered(false); setFocused(false); setSent(false);
-    setWhatsappAvailable(whatsappCandidate && !hasGoogleCast());
+    setBusy(false);
+    setSent(false);
+    setFeedback('');
+    setFeedbackTone(null);
     reportRequest.current = null;
-    actionFocus.current = null;
     reportAbort.current?.abort();
-    if (!message || !diagnostic) return;
-    const controller = new AbortController();
-    let active = true;
-    const allowWhatsapp = () => {
-      if (!active) return;
-      setWhatsappAvailable(true);
-      void getMultiDeviceContactService().readPublic(controller.signal)
-        .then(contact => { if (active) setWhatsapp(contact.whatsapp); }).catch(() => {});
-    };
-    if (whatsappCandidate) {
-      if (hasGoogleCast()) void GoogleCast.status().then(status => {
-        if (status.mobile) allowWhatsapp();
-      }).catch(allowWhatsapp);
-      else allowWhatsapp();
-    }
     return () => {
-      active = false; generation.current += 1; controller.abort(); reportAbort.current?.abort();
-      actionFocus.current = null;
+      generation.current += 1;
+      reportAbort.current?.abort();
     };
-  }, [message, diagnostic, phone, whatsappCandidate]);
-  useEffect(() => {
-    if (busy || phone || !actionFocus.current) return;
-    const pending = actionFocus.current;
-    actionFocus.current = null;
-    const notice = section.current, active = document.activeElement;
-    if (pending.generation !== generation.current || !notice
-      || (notice.contains(active) && !(active as HTMLButtonElement)?.disabled)) return;
-    // Run after React commits enabled controls; a clipboard fallback cannot
-    // refocus its original button while the action has it disabled.
-    const target = pending.target instanceof HTMLElement && notice.contains(pending.target)
-      && !(pending.target as HTMLButtonElement).disabled ? pending.target
-      : notice.querySelector<HTMLButtonElement>('button:not([disabled])');
-    target?.focus({ preventScroll: true });
-  }, [busy, feedback, sent, phone, message, diagnostic]);
-  useEffect(() => {
-    if (!message) return;
-    const previous = document.activeElement;
-    previousFocus.current = previous instanceof HTMLElement && !section.current?.contains(previous) ? previous : null;
-    const frame = !phone ? requestAnimationFrame(() => {
-      (section.current?.querySelector<HTMLButtonElement>('[data-report-error]') || section.current?.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: true });
-    }) : null;
-    const back = (event: Event) => { event.preventDefault(); close(); };
-    window.addEventListener('xandeflix:playback-error-back', back);
-    return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      window.removeEventListener('xandeflix:playback-error-back', back);
-    };
-  }, [message, diagnostic, phone]);
-  useEffect(() => {
-    if (!message) return;
-    if (hovered || focused || busy) return;
-    const timeout = window.setTimeout(() => dismiss.current(), 10_000);
-    return () => window.clearTimeout(timeout);
-  }, [message, diagnostic, hovered, focused, busy]);
+  }, [activeKey]);
 
-  const supportAction = async (action: 'copy' | 'whatsapp' | 'manager') => {
-    if (!diagnostic || actionPending.current) return;
-    const current = generation.current;
-    const previousAction = document.activeElement;
-    actionPending.current = true; setBusy(true); setFeedback('');
+  useEffect(() => {
+    if (!activeKey) return;
+    const previous = document.activeElement;
+    previousFocus.current =
+      previous instanceof HTMLElement && !dialogRef.current?.contains(previous) ? previous : null;
+    const frame = requestAnimationFrame(() => {
+      const target =
+        dialogRef.current?.querySelector<HTMLButtonElement>('[data-report-error]') ||
+        dialogRef.current?.querySelector<HTMLButtonElement>('[data-close-error]');
+      target?.focus({ preventScroll: true });
+    });
+    const onBack = (event: Event) => {
+      event.preventDefault();
+      close();
+    };
+    window.addEventListener('xandeflix:playback-error-back', onBack);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('xandeflix:playback-error-back', onBack);
+    };
+  }, [activeKey]);
+
+  const handleSendReport = async () => {
+    if (!effectiveNotice || actionPending.current || sent) return;
+    const currentGen = generation.current;
+    actionPending.current = true;
+    setBusy(true);
+    setFeedback('');
+    setFeedbackTone(null);
     try {
-      if (action === 'manager') {
-        if (sent) return;
-        reportRequest.current ??= createPlaybackReportRequestId();
-        const controller = new AbortController(); reportAbort.current = controller;
-        await getPlaybackErrorReportService().send(diagnostic, reportRequest.current, controller.signal);
-      } else if (action === 'copy') await copyDiagnostic(diagnostic);
-      else await Browser.open({ url: whatsappPlaybackSupportUrl(diagnostic, whatsapp) });
-      if (current === generation.current) {
-        if (action === 'manager') setSent(true);
-        setFeedback(action === 'manager' ? 'Erro enviado ao gestor.' : action === 'copy' ? 'Diagnóstico copiado. Cole na conversa para análise.' : 'Envie o diagnóstico na conversa do WhatsApp.');
+      reportRequest.current ??= createPlaybackReportRequestId();
+      const controller = new AbortController();
+      reportAbort.current = controller;
+      const payloadV2: PlaybackDiagnosticPayloadV2 = {
+        schemaVersion: DIAGNOSTIC_SCHEMA_V2,
+        packageName: 'com.xandeflix.prebuilt',
+        appVersion: effectiveNotice.frozenHistory.appVersion,
+        deviceId: effectiveNotice.frozenHistory.deviceId,
+        capturedAtIso: effectiveNotice.frozenHistory.capturedAtIso,
+        screen: effectiveNotice.screen,
+        failureClass: effectiveNotice.classified.failureClass,
+        failureStage: effectiveNotice.classified.failureStage,
+        technicalCode: effectiveNotice.classified.technicalCode,
+        httpStatus: effectiveNotice.classified.httpStatus,
+        playerEngine: effectiveNotice.classified.playerEngine,
+        legacyV1Summary: effectiveNotice.legacyV1Diagnostic ?? null,
+        history: effectiveNotice.frozenHistory,
+      };
+      // Somente confirma envio após recebimento efetivo criptografado (zero fallback texto claro)
+      await getPlaybackErrorReportService().sendEncryptedV2(
+        payloadV2,
+        reportRequest.current,
+        controller.signal,
+      );
+      if (currentGen === generation.current) {
+        setSent(true);
+        setFeedbackTone('ok');
+        setFeedback('Relato enviado com segurança ao gestor.');
       }
     } catch (error) {
-      if (current === generation.current) setFeedback(action === 'manager'
-        ? (error instanceof Error && error.message === 'REPORT_RATE_LIMIT' ? 'Muitos relatos enviados. Aguarde um minuto e tente novamente.' : 'Não foi possível enviar ao gestor. Verifique a conexão e tente novamente.')
-        : action === 'copy' ? 'Não foi possível copiar. Use Enviar ao gestor.' : 'Não foi possível abrir o WhatsApp. Copie o diagnóstico para enviar.');
+      if (currentGen === generation.current) {
+        setFeedbackTone('err');
+        const code = error instanceof Error ? error.message : '';
+        if (code === 'REPORT_RATE_LIMIT') {
+          setFeedback('Muitos relatos enviados recentemente. Aguarde alguns instantes e tente novamente.');
+        } else if (code === 'DEVICE_IDENTITY_REQUIRED') {
+          setFeedback('Não foi possível validar a identidade deste aparelho para enviar o relato.');
+        } else if (code === 'DIAGNOSTIC_ENCRYPTION_REQUIRED') {
+          setFeedback('O envio seguro de relatos ainda não está ativo neste ambiente. Tente novamente mais tarde.');
+        } else {
+          setFeedback('Não foi possível enviar o relato agora. Verifique sua conexão e tente novamente.');
+        }
+      }
     } finally {
-      if (current === generation.current) {
+      if (currentGen === generation.current) {
         actionPending.current = false;
-        actionFocus.current = !phone ? { generation: current, target: previousAction } : null;
         setBusy(false);
       }
     }
   };
-  if (!message) return null;
+
+  if (!effectiveNotice) return null;
+
+  const safeTitle = containsForbiddenTechnicalNoise(effectiveNotice.classified.userTitle)
+    ? 'Não foi possível reproduzir'
+    : effectiveNotice.classified.userTitle;
+  const safeBody = containsForbiddenTechnicalNoise(effectiveNotice.classified.userMessage)
+    ? 'Ocorreu uma falha ao tentar abrir este conteúdo. Tente novamente ou envie um relato ao gestor.'
+    : effectiveNotice.classified.userMessage;
+
   return (
-    <section ref={section} className="playback-error-notice" role="alert" aria-labelledby="playback-error-heading"
-      onKeyDown={event => navigateErrorControls(event, close)}
-      onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
-      <div>
-        <h2 id="playback-error-heading">Erro na reprodução</h2>
-        <p>{message}</p>
-      </div>
-      <button type="button" className="focusable-item btn-secondary" onClick={close}>
-        Fechar aviso
-      </button>
-      {diagnostic && <div className="playback-error-notice-actions">
-        <button data-report-error type="button" className="focusable-item btn-secondary" disabled={busy || sent} onClick={() => { void supportAction('manager'); }}>{busy ? 'Enviando…' : sent ? 'Enviado ao gestor' : 'Enviar ao gestor'}</button>
-        {whatsappAvailable && <button type="button" className="focusable-item btn-secondary" disabled={busy} onClick={() => { void supportAction('whatsapp'); }}>WhatsApp</button>}
-        <button type="button" className="focusable-item btn-secondary" disabled={busy} onClick={() => { void supportAction('copy'); }}>Copiar diagnóstico</button>
-        {feedback && <p role="status">{feedback}</p>}
-      </div>}
-    </section>
+    <div
+      className="playback-error-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        className="playback-error-notice playback-error-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="playback-error-heading"
+        aria-describedby="playback-error-description"
+        onKeyDown={(event) => navigateErrorControls(event, close)}
+      >
+        <div className="playback-error-modal-body">
+          <h2 id="playback-error-heading">{safeTitle}</h2>
+          <p id="playback-error-description">{safeBody}</p>
+          <p className="playback-error-privacy-note">
+            O relato técnico é criptografado neste aparelho e enviado de forma sigilosa apenas ao gestor.
+          </p>
+        </div>
+
+        <div className="playback-error-notice-actions">
+          <button
+            data-report-error
+            type="button"
+            className="focusable-item btn-primary"
+            disabled={busy || sent}
+            onClick={() => {
+              void handleSendReport();
+            }}
+          >
+            {busy ? 'Enviando relato…' : sent ? 'Relato enviado ao gestor' : 'Enviar relato ao gestor'}
+          </button>
+          <button
+            data-close-error
+            type="button"
+            className="focusable-item btn-secondary"
+            onClick={close}
+          >
+            Fechar
+          </button>
+        </div>
+
+        {feedback && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`playback-error-feedback ${feedbackTone === 'ok' ? 'playback-error-feedback--ok' : 'playback-error-feedback--err'}`}
+          >
+            {feedback}
+          </p>
+        )}
+      </section>
+    </div>
   );
 }

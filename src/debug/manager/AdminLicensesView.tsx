@@ -14,6 +14,7 @@
 import React, { useState } from 'react';
 import './AdminLicensesView.css';
 import { ManagerDeviceDeleteDialog, ManagerLicenseEditor } from './ManagerLicenseEditor.tsx';
+import { VirtualizedManagerTable } from './VirtualizedManagerTable.tsx';
 import { summarizeLicenseDevices } from './license-device-summary.ts';
 import type { RemoteManagerControlPlaneAuthority } from '../../control-plane/client/manager-remote-control-plane-authority.ts';
 import type {
@@ -420,29 +421,38 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
           Nenhuma licença encontrada com os filtros informados.
         </div>
       ) : (
-        <div className="license-table-container">
-          <table className="license-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+        <VirtualizedManagerTable
+          items={filtered}
+          getRowKey={(l) => l.licenseId}
+          colCount={12}
+          estimatedRowHeight={82}
+          ariaLabel="Tabela de licenças e aparelhos"
+          containerClassName="license-table-container"
+          tableClassName="license-table"
+          tableStyle={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}
+          layoutVersion={`${inspectedLicenseId || ''}:${inspectLoading ? '1' : '0'}:${inspectedLicense?.license.licenseId || ''}:${Object.entries(expandedDevices).filter(([, v]) => v).map(([k]) => k).join(',')}`}
+          colgroup={
             <colgroup>
               {[7, 10, 7, 9, 10, 9, 6, 7.5, 6.5, 8, 6, 14].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
             </colgroup>
-            <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Cliente</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Código do dispositivo</th>
-                <th>Local/<wbr />Tipo</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Plataforma / Tipo</th>
-                <th>Vínculo / Mesma fonte</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Visto pela última vez</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Modo</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Slots (Disp.)</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Aparelhos vinculados</th>
-                <th style={{ padding: '0.6rem 0.75rem' }}>Criada em</th>
-                <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((l) => {
+          }
+          header={
+            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', textAlign: 'left' }}>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Cliente</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Código do dispositivo</th>
+              <th>Local/<wbr />Tipo</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Plataforma / Tipo</th>
+              <th>Vínculo / Mesma fonte</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Visto pela última vez</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Modo</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Status</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Slots (Disp.)</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Aparelhos vinculados</th>
+              <th style={{ padding: '0.6rem 0.75rem' }}>Criada em</th>
+              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ações</th>
+            </tr>
+          }
+          renderItem={(l) => {
                 const badge = statusBadge(l.status);
                 const isLegacy = l.customerId === null;
                 const rows = licenseDeviceRows(l);
@@ -888,10 +898,8 @@ export const AdminLicensesView: React.FC<AdminLicensesViewProps> = ({
                     )}
                   </React.Fragment>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
+          }}
+        />
       )}
 
       {/* Modais de Edição e Exclusão */}

@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-MANAGER-TABLE-VIRTUALIZATION-01-REV01",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "OWNER_EXPLICIT_AUTHORIZATION_GATE_MANAGER_TABLE_VIRTUALIZATION_01_REV01",
+  "reason": "Implement reusable zero-dependency VirtualizedManagerTable and VirtualizedManagerList components and integrate them across administrative tables and lists with full visual, functional, responsive, accessibility and permission parity, preserving Android 1.0.60 and LAB 0.4.0.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Escopo estritamente Web/Painel Admin (virtualizacao de tabelas e listas); nenhum APK gerado; Supabase, Vercel, Android 1.0.60, LAB 0.4.0 e Fire TV Stick preservados intocados.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run typecheck",
+    "npm run security:check",
+    "npm run playback:check",
+    "npm run c11:new-device:lock",
+    "npm run site:build",
+    "node scripts/test-c11-manager-table-virtualization.mjs",
+    "node scripts/test-c11-manager-staff-management.mjs",
+    "node scripts/test-c11-manager-inactivity-30d.mjs",
+    "node scripts/test-c11-app-updates.mjs"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_MANAGER_TABLE_VIRTUALIZATION_01_REV01.md",
+  "compatibilityRisk": "LOW_ADMIN_WEB_UI_PERFORMANCE_ONLY",
+  "testChangesReviewed": true,
+  "supersedes": {
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/AdminAuditView.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/AdminCustomerSourcesView.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/AdminCustomersView.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/AdminInstallationsView.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/AdminLicensesView.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/ManagerPanelPage.css": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/ManagerPanelPage.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02",
+    "src/debug/manager/ManagerUsersView.tsx": "XANDEFLIX-MANAGER-CONSOLIDATION-01-REV02"
+  },
+  "changes": [
+    {
+      "path": "scripts/test-c11-manager-table-virtualization.mjs",
+      "before": null,
+      "after": "c7279fd6773f568e683a57817c5b625149dcaa9c"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "f6ddf5c8dafcbaae62e3676a3a9275cde16d3949",
+      "after": "444ed24c3bd931e8cc47388961456a4f289447f9"
+    },
+    {
+      "path": "src/debug/manager/AdminAuditView.tsx",
+      "before": "b40f56bff2ca49e0ef6e9deee85401abf379ba7d",
+      "after": "485f4b1e9dc4e8cdb1509a174e95ae1dc861ddd9"
+    },
+    {
+      "path": "src/debug/manager/AdminCustomerSourcesView.tsx",
+      "before": "7663739ce96a7aacd405e239dd00324394fdf717",
+      "after": "5c9a8bf85f44b0cdb7b1b41ea3448f67059b86c3"
+    },
+    {
+      "path": "src/debug/manager/AdminCustomersView.tsx",
+      "before": "af6427c6ce80fcc15e666594b6e24753c4e0fc5f",
+      "after": "dc29dcf5e62a03ff3b717ab2ac519d33cd983ac2"
+    },
+    {
+      "path": "src/debug/manager/AdminInstallationsView.tsx",
+      "before": "498671536636dc54e1c9fd7fbec20fbff27d2685",
+      "after": "c34373f607d9e28695d09f82fc78d3634b10bac7"
+    },
+    {
+      "path": "src/debug/manager/AdminLicensesView.tsx",
+      "before": "1c30d3e8ca3b73bc1f3d3596d86b47f0d59765a3",
+      "after": "3cb272bb564d0cfd860bfa4b0c140fe5abd99787"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.css",
+      "before": "af76bdca7203dd90cbbd2567be684add814e764d",
+      "after": "6059bf353e3af13a13f1292630a173b37d81bd65"
+    },
+    {
+      "path": "src/debug/manager/ManagerPanelPage.tsx",
+      "before": "4717fd0b9b43055955d9fb653a0edd786d1caf08",
+      "after": "daf923cee6d4e829a4a75d0815c2229d77774496"
+    },
+    {
+      "path": "src/debug/manager/ManagerUsersView.tsx",
+      "before": "8bcf233070af85bdd9c7a0f961f3e7395e3b3fca",
+      "after": "c6d612973abead8aa9d434c6ec69574286a0ef3f"
+    },
+    {
+      "path": "src/debug/manager/VirtualizedManagerTable.css",
+      "before": null,
+      "after": "4b367c3fc45134beda6c66d9749e797c8647cf61"
+    },
+    {
+      "path": "src/debug/manager/VirtualizedManagerTable.tsx",
+      "before": null,
+      "after": "de9be5779e1d939f8b93b417ad2fa32f4fb66288"
+    }
+  ]
+}

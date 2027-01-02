@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "gate": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
+  "parentGate": "CANON-01",
+  "status": "APPROVED_BY_CHAT_MASTER",
+  "referenceCommit": "b3fc8d1e3844bc5601813ab1b298289af5b3f1fd",
+  "authorizationOrigin": "CHAT_MESTRE_EXPLICIT_GATE_XANDEFLIX_INTEGRATED_RELEASE_01_REV03",
+  "authorizationRequestSha256": "589f1af71a03327010f71cd0fc6cf51fae58345cb70c823d6e40f768047291b6",
+  "reason": "Compatibilidade nativa do painel MASTER para desbloqueio em memoria do cofre criptografado XANDEFLIX_MASTER_DIAGNOSTIC_VAULT_V1 (scrypt RFC 7914 + AES-256-GCM), teste T6 de compatibilidade bit-a-bit e verificador local de envelope.",
+  "physicalImpact": "NOT_REQUIRED_JUSTIFIED",
+  "physicalImpactJustification": "Alteracao restrita ao desbloqueio de cofre MASTER em memoria no painel Web e utilitario local; comportamento de reproducao e ativacao Android inalterados.",
+  "requiredTests": [
+    "scripts/validate-device-bootstrap.mjs",
+    "scripts/test-c105-complete-root-search.mjs",
+    "scripts/test-c107-catalog-return-navigation.mjs",
+    "scripts/test-c11-vod-direct-stream-contract.mjs",
+    "scripts/test-c11-playback-session-c9-runtime-wiring.mjs",
+    "scripts/validate-security-recovery.mjs",
+    "scripts/test-c11-phone-ui-orientation.mjs",
+    "scripts/test-c11-landscape-navigation.mjs",
+    "scripts/validate-direct-playback.mjs",
+    "scripts/test-c126-parental-control.mjs"
+  ],
+  "mandatoryCommands": [
+    "npm run canon:check",
+    "npm run canon:test",
+    "npm run c11:new-device:lock"
+  ],
+  "evidence": "docs/evidence/XANDEFLIX_INTEGRATED_RELEASE_01_REV03_EVIDENCE.md",
+  "compatibilityRisk": "LOW — adiciona suporte aditivo ao formato de cofre cifrado preservando compatibilidade com chave PKCS#8 direta e exclusividade MASTER.",
+  "gitCommitAuthorized": true,
+  "gitPushAuthorized": false,
+  "androidBuildAuthorized": true,
+  "supabaseWriteAuthorized": false,
+  "nextGateStarted": false,
+  "testChangesReviewed": true,
+  "amendment": "XANDEFLIX-INTEGRATED-RELEASE-01-REV03",
+  "restrictions": [
+    "NO_MAIN_MERGE",
+    "NO_REMOTE_PUSH",
+    "NO_PRODUCTION_DEPLOY",
+    "NO_SUPABASE_WRITE",
+    "NO_TABLET_INSTALL",
+    "NO_PRIVATE_KEY_ACCESS"
+  ],
+  "supersedes": {
+    "scripts/provision-diagnostic-master-keys.mjs": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02",
+    "scripts/test-c11-secure-playback-error-01.mjs": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02",
+    "scripts/test-canonical-regression.mjs": "XANDEFLIX-INTEGRATED-RELEASE-01-REV02",
+    "src/debug/manager/ManagerPlaybackErrors.tsx": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01",
+    "src/playback/playback-diagnostic-crypto.ts": "XANDEFLIX-SECURE-PLAYBACK-ERROR-01-REV01"
+  },
+  "changes": [
+    {
+      "path": "scripts/provision-diagnostic-master-keys.mjs",
+      "before": "e05f50609501a9c0a6bc0d2f45a3cf9ca7fd17b6",
+      "after": "f2e8eca1838c59d4321262e98233702aa22882cd"
+    },
+    {
+      "path": "scripts/test-c11-secure-playback-error-01.mjs",
+      "before": "8db637c89bb9ee637b6a657efcf1bc35f707d658",
+      "after": "2cabd81b6c845f27be4dd8aef9e4a54612b4a8d7"
+    },
+    {
+      "path": "scripts/test-canonical-regression.mjs",
+      "before": "65a128cc2a9afd715f6ae69394c01daf8ef48c0d",
+      "after": "8feccf91b8484c2bdb8f898e4ea396af82e691fd"
+    },
+    {
+      "path": "src/debug/manager/ManagerPlaybackErrors.tsx",
+      "before": "b729c629f1f955ff37aa47ec52a2165b9997a289",
+      "after": "b59ada7d863944269cea192756dcdcee2016fe45"
+    },
+    {
+      "path": "src/playback/playback-diagnostic-crypto.ts",
+      "before": "d912dbd30b9288d29958a02230b176abe86983aa",
+      "after": "8fc6309e90c74cf083fbd110e9bb6dc071539ca1"
+    }
+  ]
+}
