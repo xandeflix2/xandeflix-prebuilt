@@ -1770,15 +1770,17 @@ export const LiveTvPage: React.FC<LiveTvPageProps> = ({ onBack, onHome, onOpenSo
                       <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>⚠️</div>
                       <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: '#fca5a5' }}>
                         {streamError === 'LIVE_PREVIEW_ACCESS_DENIED'
-                          ? 'Acesso recusado pelo servidor da fonte'
-                          : streamError}
+                          ? 'Não foi possível validar o canal'
+                          : streamError === 'SESSION_LIMIT_REACHED'
+                            ? 'Limite de telas simultâneas atingido'
+                            : 'Não foi possível iniciar o canal'}
                       </h3>
                       <p style={{ fontSize: '0.8rem', color: '#94a3b8', maxWidth: '400px', margin: '0 0 1rem' }}>
                         {streamError === 'LIVE_PREVIEW_ACCESS_DENIED'
-                          ? 'O servidor desta fonte recusou o acesso à transmissão ao vivo (HTTP 401/403). Verifique a autorização ou suporte do provedor.'
+                          ? 'A transmissão deste canal não pôde ser autorizada no momento. Tente novamente ou envie um relato ao gestor.'
                           : streamError === 'SESSION_LIMIT_REACHED'
                             ? 'Limite de sessões simultâneas atingido para esta licença.'
-                            : 'O player nativo Android não pôde iniciar esta transmissão.'}
+                            : 'Não foi possível iniciar esta transmissão no momento. Tente novamente ou envie um relato ao gestor.'}
                       </p>
                       <button
                         type="button"
